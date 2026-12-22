@@ -11,7 +11,7 @@ use crate::session::Sheet;
 use crate::theme;
 use crate::ui::Glyph;
 
-const HEADER: Pixels = px(120.);
+const HEADER: Pixels = px(90.);
 
 impl Desk {
     pub fn parent(&self, spot: Spot) -> Option<Spot> {
@@ -127,11 +127,5 @@ impl Desk {
                     .text_ellipsis()
                     .child(text)
             }))
-            .child(
-                div()
-                    .text_size(px(13.))
-                    .text_color(rgb(theme::FADED))
-                    .child("Temporária. A sessão principal não vê o que acontece aqui."),
-            )
     }
 }
