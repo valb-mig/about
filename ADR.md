@@ -44,7 +44,7 @@
 
 **Context.** O `Textarea` com estilo do kit mede o texto com e sem a margem interna. A largura alterna a cada quadro e o editor quebra o texto inteiro de novo: 207 ms por tecla com 11.600 palavras.
 
-**Decision.** Usar o `Textarea` de `gpui_kit::base`, sem margem, numa coluna de largura fixa. Ele cresce até a altura da janela e depois rola por dentro.
+**Decision.** Usar o `Textarea` de `gpui_kit::base`, sem margem, numa coluna de largura fixa. Ele cresce até metade da janela e depois rola por dentro.
 
 **Consequences.** Cada tecla custa cerca de 9 ms, com mil ou com 11.600 palavras, numa compilação de desenvolvimento. O menu do botão direito do campo com estilo não vem junto.
 
@@ -55,3 +55,11 @@
 **Decision.** Embutir Schibsted Grotesk e Source Serif 4 em arquivos de peso fixo, gerados das fontes variáveis do Google Fonts com o `instancer` do fontTools. As duas têm licença OFL, guardada ao lado delas.
 
 **Consequences.** Um peso novo pede um arquivo novo.
+
+## ADR-008: Escrita no topo, conversa de cima para baixo
+
+**Context.** Com o campo no fim do texto, cada resposta empurrava o lugar de escrever.
+
+**Decision.** O campo fica preso no topo e a troca mais recente aparece logo abaixo. Dentro de uma troca a ordem é a da leitura: pergunta e depois resposta. O estado do agente mora na barra do campo, para nada mudar de altura. A conversa usa a lista virtualizada do GPUI.
+
+**Consequences.** Escrever nunca sai do lugar, e ler uma troca antiga não pula quando chega resposta nova. Conversas longas custam só o que está na tela.

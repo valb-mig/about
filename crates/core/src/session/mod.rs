@@ -49,7 +49,7 @@ impl Session {
         &self.state
     }
 
-    pub fn queue(&self) -> impl Iterator<Item = &str> {
+    pub fn queue(&self) -> impl DoubleEndedIterator<Item = &str> {
         self.queue.iter().map(String::as_str)
     }
 

@@ -1,4 +1,5 @@
 use std::future::ready;
+use std::ops::Range;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Duration;
@@ -18,12 +19,12 @@ use uuid::Uuid;
 
 pub const CONTEXT: &str = "Sheet";
 const PAUSE: Duration = Duration::from_millis(500);
-const ROWS: usize = 6;
+const BLANK_ROWS: usize = 6;
+const ROWS: usize = 3;
+const OVERDRAW: Pixels = px(600.);
 const BLANK: &str = "Escreva o que você quer pensar ou construir";
 const MORE: &str = "Continue escrevendo";
 pub const ROW: Pixels = px(30.);
-const CHROME: Pixels = px(190.);
-const NEAR: Pixels = px(48.);
 
 actions!(sheet, [Stop]);
 
@@ -54,7 +55,8 @@ pub struct Sheet {
     pub(super) folder: PathBuf,
     pub(super) compose: Entity<TextareaState>,
     pub(super) room: Size<Pixels>,
-    pub(super) scroll: ScrollHandle,
+    pub(super) scroll: ListState,
+    pub(super) trades: Vec<Range<usize>>,
     pub(super) loss: Option<String>,
     pub(super) focus: FocusHandle,
     store: Rc<dyn Store>,
@@ -71,7 +73,7 @@ pub struct Sheet {
     manner: String,
     inherit: bool,
     opened: Option<Brief>,
-    rows: usize,
+    rows: (usize, usize),
     _typing: Subscription,
 }
 
@@ -100,7 +102,7 @@ impl Sheet {
         let draft = desktop.store.draft(place, head.id);
         let compose = cx.new(|cx| {
             TextareaState::new(window, cx)
-                .auto_grow(ROWS, ROWS)
+                .auto_grow(ROWS, BLANK_ROWS)
                 .placeholder(hint)
                 .default_value(draft)
         });
@@ -123,7 +125,6 @@ impl Sheet {
                 } => sheet.submit(window, cx),
                 InputEvent::Change => {
                     sheet.jot(cx);
-                    sheet.follow(sheet.near());
                     cx.notify();
                 }
                 _ => {}
@@ -157,14 +158,14 @@ impl Sheet {
             loss,
             focus: cx.focus_handle(),
             compose,
-            rows: ROWS,
+            rows: (0, 0),
             room: Size::default(),
-            scroll: ScrollHandle::new(),
+            scroll: ListState::new(1, ListAlignment::Top, OVERDRAW),
+            trades: Vec::new(),
             _typing: typing,
         };
         sheet.settle(thread);
         sheet.mirror(cx);
-        sheet.follow(true);
         sheet
     }
 
@@ -228,7 +229,7 @@ impl Sheet {
         });
         self.save_draft(cx);
         self.deliver(ready, cx);
-        self.follow(true);
+        self.rise();
         cx.notify();
     }
 
@@ -287,10 +288,12 @@ impl Sheet {
     }
 
     fn hear(&mut self, events: Vec<Event>, cx: &mut Context<Self>) {
-        let near = self.near();
         let busy = !self.session.idle();
         for event in events {
             let lost = event == Event::Lost;
+            if matches!(event, Event::Ask(_)) {
+                self.rise();
+            }
             match event {
                 Event::Closed => self.talk = None,
                 Event::Lost => (self.talk, self.head.agent) = (None, None),
@@ -306,7 +309,6 @@ impl Sheet {
             }
         }
         self.mirror(cx);
-        self.follow(near);
         if busy && self.session.idle() {
             cx.emit(Noted::Ended);
         }
@@ -371,6 +373,7 @@ impl Sheet {
         {
             reply.update(cx, |reply, cx| reply.set_text(&turn.text, cx));
         }
+        self.pair();
         self.keep(cx);
     }
 
@@ -416,27 +419,43 @@ impl Sheet {
     pub(super) fn resume(&mut self, cx: &mut Context<Self>) {
         let ready = self.session.resume();
         self.deliver(ready, cx);
-        self.follow(true);
+        self.rise();
         cx.notify();
     }
 
     pub fn fit(&mut self, room: Size<Pixels>, cx: &mut Context<Self>) {
         self.room = room;
-        let rows = (((room.height - CHROME) / ROW) as usize).max(ROWS);
-        if rows != self.rows {
-            self.rows = rows;
+        let least = if self.session.turns().is_empty() {
+            BLANK_ROWS
+        } else {
+            ROWS
+        };
+        let most = ((room.height / 2. / ROW) as usize).max(least);
+        if self.rows != (least, most) {
+            self.rows = (least, most);
             self.compose
-                .update(cx, |compose, cx| compose.set_auto_grow(ROWS, rows, cx));
+                .update(cx, |compose, cx| compose.set_auto_grow(least, most, cx));
         }
     }
 
-    fn near(&self) -> bool {
-        self.scroll.max_offset().y + self.scroll.offset().y < NEAR
+    fn rise(&self) {
+        self.scroll.scroll_to(ListOffset::default());
     }
 
-    fn follow(&self, near: bool) {
-        if near {
-            self.scroll.scroll_to_bottom();
+    fn pair(&mut self) {
+        let turns = self.session.turns();
+        let starts = (0..turns.len()).filter(|index| turns[*index].voice == Voice::User);
+        let starts = starts.collect::<Vec<_>>();
+        let ends = starts.iter().skip(1).copied().chain([turns.len()]);
+        self.trades = starts
+            .iter()
+            .copied()
+            .zip(ends)
+            .map(|(start, end)| start..end)
+            .collect();
+        let fresh = (self.trades.len() + 1).saturating_sub(self.scroll.item_count());
+        if fresh > 0 {
+            self.scroll.splice(1..1, fresh);
         }
     }
 }

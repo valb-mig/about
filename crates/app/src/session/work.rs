@@ -11,11 +11,11 @@ pub fn band(step: Option<&Step>) -> Div {
     div()
         .flex()
         .items_center()
-        .gap_3()
-        .pl_4()
-        .pr_2()
-        .py_2()
-        .rounded(px(10.))
+        .gap_2()
+        .min_w_0()
+        .h(px(32.))
+        .pl_3()
+        .rounded(px(6.))
         .bg(rgb(theme::WORK_SOFT))
         .child(
             div()
@@ -26,9 +26,9 @@ pub fn band(step: Option<&Step>) -> Div {
         )
         .child(
             div()
-                .flex_1()
                 .min_w_0()
-                .text_size(px(14.))
+                .truncate()
+                .text_size(px(13.))
                 .font_medium()
                 .child(doing(step)),
         )

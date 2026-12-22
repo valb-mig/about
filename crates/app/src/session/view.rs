@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use about_core::session::{State, Voice};
+use about_core::session::State;
 use gpui_kit::base::input::{Paste, Textarea};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::popover::Popover;
@@ -21,54 +21,100 @@ const EDGE: Pixels = px(32.);
 const TOP: Pixels = px(32.);
 
 impl Sheet {
-    fn turns(&self) -> impl Iterator<Item = AnyElement> {
-        self.session
-            .turns()
-            .iter()
-            .zip(&self.replies)
-            .enumerate()
-            .map(|(index, (turn, reply))| {
-                let body = match reply {
-                    Some(reply) => turn::agent(reply).pt_8(),
-                    None => turn::user(index, &turn.text).when(index > 0, |this| this.pt_16()),
-                };
-                turn::menu(index, body, &turn.text).into_any_element()
-            })
+    fn trade(&self, index: usize) -> Option<Div> {
+        let trade = self.trades.iter().rev().nth(index)?;
+        let entries = trade.clone().map(|index| {
+            let turn = &self.session.turns()[index];
+            let body = match &self.replies[index] {
+                Some(reply) => turn::agent(reply).pt_8(),
+                None => turn::user(index, &turn.text),
+            };
+            turn::menu(index, body, &turn.text)
+        });
+        Some(div().pb_16().children(entries))
+    }
+
+    fn item(&mut self, index: usize, _: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let content = match index.checked_sub(1) {
+            Some(index) => self.trade(index),
+            None => Some(
+                div()
+                    .pt_8()
+                    .children(self.fault().map(|fault| fault.pb_8()))
+                    .children(self.asking(cx).map(|ask| ask.pb_16()))
+                    .children(self.waiting(cx).map(|queue| queue.pb_16())),
+            ),
+        };
+        div()
+            .pl(self.left())
+            .child(div().w(self.column()).children(content))
+            .into_any_element()
+    }
+
+    fn fault(&self) -> Option<Div> {
+        let why = self.session.fault().or(self.loss.as_deref())?;
+        Some(
+            div()
+                .text_size(px(14.))
+                .text_color(rgb(theme::WORK))
+                .child(why.to_owned()),
+        )
+    }
+
+    fn wide(&self) -> bool {
+        self.room.width >= COLUMN + GAP + MARGIN + EDGE * 2.
+    }
+
+    fn column(&self) -> Pixels {
+        COLUMN.min(self.room.width - EDGE * 2.)
+    }
+
+    fn left(&self) -> Pixels {
+        let content = if self.wide() {
+            COLUMN + GAP + MARGIN
+        } else {
+            self.column()
+        };
+        (self.room.width - content) / 2.
     }
 
     fn working(&self, cx: &mut Context<Self>) -> Option<Div> {
-        let speaking =
-            matches!(self.session.turns().last(), Some(turn) if turn.voice == Voice::Agent);
-        let body = match self.session.state() {
-            State::Idle => return None,
-            State::Working(step) => work::band(step.as_ref()).child(
+        let State::Working(step) = self.session.state() else {
+            return None;
+        };
+        Some(
+            work::band(step.as_ref()).child(
                 Button::new("stop")
                     .ghost()
                     .icon(Icon::from(Glyph::Stop))
                     .label("Parar")
                     .on_click(cx.listener(|sheet, _, _, cx| sheet.stop(cx))),
             ),
-            State::Waiting(ask) => {
-                let (yes, no) = (ask.id.clone(), ask.id.clone());
-                let (allow, deny) = work::replies(&ask.step);
-                work::ask(ask, cx).child(
-                    div()
-                        .flex()
-                        .gap_2()
-                        .child(Button::new("allow").primary().label(allow).on_click(
-                            cx.listener(move |sheet, _, _, cx| sheet.answer(&yes, true, cx)),
-                        ))
-                        .child(Button::new("deny").ghost().label(deny).on_click(
-                            cx.listener(move |sheet, _, _, cx| sheet.answer(&no, false, cx)),
-                        )),
-                )
-            }
+        )
+    }
+
+    fn asking(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let State::Waiting(ask) = self.session.state() else {
+            return None;
         };
-        Some(if speaking {
-            div().pt_4().child(body)
-        } else {
-            turn::entry(ui::claude()).pt_8().child(body)
-        })
+        let (yes, no) = (ask.id.clone(), ask.id.clone());
+        let (allow, deny) = work::replies(&ask.step);
+        let buttons = div()
+            .flex()
+            .gap_2()
+            .child(
+                Button::new("allow")
+                    .primary()
+                    .label(allow)
+                    .on_click(cx.listener(move |sheet, _, _, cx| sheet.answer(&yes, true, cx))),
+            )
+            .child(
+                Button::new("deny")
+                    .ghost()
+                    .label(deny)
+                    .on_click(cx.listener(move |sheet, _, _, cx| sheet.answer(&no, false, cx))),
+            );
+        Some(turn::entry(ui::claude()).child(work::ask(ask, cx).child(buttons)))
     }
 
     fn waiting(&self, cx: &mut Context<Self>) -> Option<Div> {
@@ -79,8 +125,7 @@ impl Sheet {
                 .flex_col()
                 .items_start()
                 .gap_2()
-                .pt_16()
-                .children(self.session.queue().map(|text| {
+                .children(self.session.queue().rev().map(|text| {
                     turn::written(div())
                         .text_color(rgb(theme::FADED))
                         .child(text.to_owned())
@@ -99,7 +144,6 @@ impl Sheet {
     fn compose(&self, width: Pixels, cx: &mut Context<Self>) -> Div {
         let blank = self.compose.read(cx).value().trim().is_empty();
         turn::entry(ui::user())
-            .when(!self.session.turns().is_empty(), |this| this.pt_16())
             .child(
                 turn::written(div())
                     .w(width)
@@ -112,8 +156,12 @@ impl Sheet {
                     .gap_3()
                     .py_3()
                     .child(self.picker(cx))
-                    .child(div().flex_1())
-                    .child(note("Ctrl Enter"))
+                    .child(div().flex().flex_1().min_w_0().justify_end().child(
+                        match self.working(cx) {
+                            Some(work) => work,
+                            None => note("Ctrl Enter"),
+                        },
+                    ))
                     .child(
                         Button::new("send")
                             .primary()
@@ -131,11 +179,7 @@ impl Sheet {
     fn picker(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let sheet = cx.entity();
         Popover::new("agent")
-            .anchor(if self.session.turns().is_empty() {
-                Anchor::TopLeft
-            } else {
-                Anchor::BottomLeft
-            })
+            .anchor(Anchor::TopLeft)
             .trigger(
                 Button::new("agent-button").ghost().ml(px(-12.)).child(
                     div()
@@ -221,17 +265,9 @@ impl Sheet {
 
 impl Render for Sheet {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let both = COLUMN + GAP + MARGIN;
-        let wide = self.room.width >= both + EDGE * 2.;
-        let column = COLUMN.min(self.room.width - EDGE * 2.);
-        let left = (self.room.width - if wide { both } else { column }) / 2.;
-        let fault = self.session.fault().or(self.loss.as_deref()).map(|why| {
-            div()
-                .pt_8()
-                .text_size(px(14.))
-                .text_color(rgb(theme::WORK))
-                .child(why.to_owned())
-        });
+        let (left, column) = (self.left(), self.column());
+        let top = self.scroll.logical_scroll_top();
+        let resting = top.item_ix == 0 && top.offset_in_item <= px(0.);
         div()
             .key_context(CONTEXT)
             .track_focus(&self.focus)
@@ -239,30 +275,30 @@ impl Render for Sheet {
             .on_action(cx.listener(|sheet, _: &Paste, window, cx| sheet.paste(window, cx)))
             .on_key_down(cx.listener(Self::typed))
             .relative()
+            .flex()
+            .flex_col()
             .size_full()
             .child(
                 div()
-                    .id("sheet")
-                    .size_full()
-                    .overflow_y_scroll()
-                    .track_scroll(&self.scroll)
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .ml(left)
-                            .w(column)
-                            .pt(TOP)
-                            .pb_6()
-                            .children(self.turns())
-                            .children(self.working(cx))
-                            .children(fault)
-                            .children(self.waiting(cx))
-                            .child(self.compose(column, cx)),
-                    ),
+                    .flex_none()
+                    .pl(left)
+                    .pt(TOP)
+                    .pb_2()
+                    .border_b_1()
+                    .border_color(rgb(if resting { theme::PAPER } else { theme::LINE }))
+                    .child(div().w(column).child(self.compose(column, cx))),
             )
-            .vertical_scrollbar(&self.scroll)
-            .when(wide, |this| this.child(self.margin(left + COLUMN + GAP)))
+            .child(
+                div()
+                    .relative()
+                    .flex_1()
+                    .min_h_0()
+                    .child(list(self.scroll.clone(), cx.processor(Self::item)).size_full())
+                    .vertical_scrollbar(&self.scroll),
+            )
+            .when(self.wide(), |this| {
+                this.child(self.margin(left + COLUMN + GAP))
+            })
     }
 }
 

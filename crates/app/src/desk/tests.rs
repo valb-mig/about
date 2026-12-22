@@ -9,8 +9,8 @@ use about_infra::disk::Disk;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
-    AppContext as _, ClipboardItem, ElementId, Entity, Modifiers, MouseButton, TestAppContext,
-    VisualTestContext, point, px, size,
+    AppContext as _, ClipboardItem, ElementId, Entity, Modifiers, MouseButton, Pixels, ScrollDelta,
+    TestAppContext, VisualTestContext, point, px, size,
 };
 use uuid::Uuid;
 
@@ -105,6 +105,14 @@ impl Bench<'_> {
             window.click(id, cx);
         });
         self.cx.run_until_parked();
+    }
+
+    fn top(&mut self, id: impl Into<ElementId>) -> Pixels {
+        let id = id.into();
+        self.cx.update(|window, cx| {
+            window.render_frame(cx);
+            window.find(id).bounds().top()
+        })
     }
 
     fn turns(&mut self) -> Vec<String> {
@@ -476,4 +484,44 @@ fn a_reply_reaches_a_session_of_another_profile(cx: &mut TestAppContext) {
     desk.click("persona");
     desk.click(ElementId::Uuid(first));
     assert_eq!(desk.turns(), ["código", "terminei"]);
+}
+
+#[gpui_kit::test]
+fn the_newest_exchange_is_on_top_and_the_field_stays(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("primeira");
+    desk.say(Event::Text("resposta um".into()));
+    desk.say(Event::Done);
+    let field = desk.top("send");
+    desk.write("segunda");
+    desk.say(Event::Text("resposta dois\n\n".repeat(8)));
+    desk.say(Event::Done);
+    assert_eq!(desk.top("send"), field);
+    let tops = [0usize, 1, 2, 3].map(|index| desk.top(("entry", index)));
+    assert!(field < tops[2], "{tops:?}");
+    assert!(tops[2] < tops[3], "{tops:?}");
+    assert!(tops[3] < tops[0], "{tops:?}");
+    assert!(tops[0] < tops[1], "{tops:?}");
+}
+
+#[gpui_kit::test]
+fn reading_an_old_exchange_is_not_pushed_by_a_new_reply(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    for _ in 0..4 {
+        desk.write("pergunta");
+        desk.say(Event::Text("linha\n\n".repeat(20)));
+        desk.say(Event::Done);
+    }
+    desk.write("mais uma");
+    desk.cx.update(|window, cx| {
+        window.render_frame(cx);
+        let delta = ScrollDelta::Pixels(point(px(0.), px(-1500.)));
+        window.scroll(("entry", 8usize), delta, cx);
+    });
+    let before = desk.top(("entry", 5usize));
+    desk.say(Event::Text("linha\n\n".repeat(30)));
+    desk.say(Event::Done);
+    assert_eq!(desk.top(("entry", 5usize)), before);
 }
