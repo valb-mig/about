@@ -77,8 +77,47 @@ pub enum Request {
         tool_name: String,
         input: Value,
     },
+    McpMessage {
+        message: Value,
+    },
     #[serde(other)]
     Other,
+}
+
+pub const PEERS: &str = "mcp__about__sessions";
+const SERVER: &str = "about";
+
+pub fn start() -> Value {
+    json!({
+        "type": "control_request",
+        "request_id": "start",
+        "request": { "subtype": "initialize", "sdkMcpServers": [SERVER] },
+    })
+}
+
+pub fn greeting(version: &Value) -> Value {
+    json!({
+        "protocolVersion": version,
+        "capabilities": { "tools": {} },
+        "serverInfo": { "name": SERVER, "version": env!("CARGO_PKG_VERSION") },
+    })
+}
+
+pub fn tools() -> Value {
+    json!({ "tools": [{
+        "name": "sessions",
+        "description": "Lists the other conversations of this thread, which other agents may be working on right now, in the same files: title, state and last message. Call it before changing files that another conversation may be touching, or when the user mentions something decided elsewhere.",
+        "inputSchema": { "type": "object", "properties": {} },
+    }] })
+}
+
+pub fn said(text: &str) -> Value {
+    json!({ "content": [{ "type": "text", "text": text }] })
+}
+
+pub fn result(id: &str, rpc: &Value, result: Value) -> Value {
+    let message = json!({ "jsonrpc": "2.0", "id": rpc, "result": result });
+    reply(id, json!({ "mcp_response": message }))
 }
 
 pub fn text(text: &str) -> Value {

@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use uuid::Uuid;
 
 use super::{Turn, Voice};
@@ -13,6 +15,7 @@ pub struct Head {
     pub folder: Option<Uuid>,
     pub agent: Option<Uuid>,
     pub tuning: Option<Tuning>,
+    pub attached: Vec<PathBuf>,
     pub updated: u64,
     pub excerpt: Option<(Voice, String)>,
 }
@@ -25,6 +28,7 @@ impl Head {
             folder,
             agent: None,
             tuning: None,
+            attached: Vec::new(),
             updated: 0,
             excerpt: None,
         }

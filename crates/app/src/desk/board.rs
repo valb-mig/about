@@ -1,3 +1,5 @@
+use std::rc::Rc;
+
 use about_core::session::{Head, Voice};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::menu::ContextMenuExt as _;
@@ -11,7 +13,7 @@ use super::sidebar::mark;
 use super::spot::Spot;
 use super::{Desk, Sign};
 use crate::theme;
-use crate::ui::{Glyph, ago, short};
+use crate::ui::{self, Detach, Glyph, ago};
 
 const EDGE: Pixels = px(32.);
 const GAP: Pixels = px(16.);
@@ -160,6 +162,7 @@ impl Desk {
         });
         let foot = match sign {
             Sign::Working => "trabalhando".to_owned(),
+            Sign::Paused => "pausada".to_owned(),
             _ if head.updated == 0 || head.drafted() => "rascunho".to_owned(),
             _ => ago(head.updated),
         };
@@ -226,41 +229,13 @@ impl Desk {
             .library
             .shelf(thread)
             .map(|shelf| &shelf.thread.attached);
+        let desk = cx.entity();
+        let detach: Detach = Rc::new(move |path, cx| {
+            desk.update(cx, |desk, cx| desk.detach(thread, path, cx));
+        });
         let rows = attached
-            .into_iter()
-            .flatten()
-            .enumerate()
-            .map(|(index, path)| {
-                let glyph = if path.is_dir() {
-                    Glyph::Folder
-                } else {
-                    Glyph::File
-                };
-                let path = path.clone();
-                let desk = cx.entity();
-                div()
-                    .id(("file", index))
-                    .w_full()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .min_h(px(28.))
-                    .text_size(px(13.))
-                    .text_color(rgb(theme::GRAPHITE))
-                    .child(Icon::from(glyph).size(px(16.)))
-                    .child(div().flex_1().min_w_0().truncate().child(short(&path)))
-                    .context_menu(move |menu, _, _| {
-                        let (desk, path) = (desk.clone(), path.clone());
-                        menu.item(
-                            gpui_kit::component::menu::PopupMenuItem::new("Desanexar").on_click(
-                                move |_, _, cx| {
-                                    desk.update(cx, |desk, cx| desk.detach(thread, &path, cx));
-                                },
-                            ),
-                        )
-                    })
-            });
-        let rows = rows.collect::<Vec<_>>();
+            .map(|paths| ui::files(paths, &detach))
+            .unwrap_or_default();
         div()
             .flex()
             .flex_col()

@@ -6,6 +6,7 @@ pub enum Step {
     Run(String),
     Search,
     Plan,
+    Peers,
     Web,
     Delegate(String),
     Other(String),

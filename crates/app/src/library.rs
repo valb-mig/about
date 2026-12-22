@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 use std::rc::Rc;
 
+use about_core::attached::add;
 use about_core::profile::Profile;
 use about_core::session::Head;
 use about_core::store::{Kept, Place, Store};
@@ -141,7 +142,7 @@ impl Library {
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_default();
         let id = self.add_thread(&name);
-        self.edit(id, |thread| thread.attach(path));
+        self.edit(id, |thread| add(&mut thread.attached, path));
         id
     }
 

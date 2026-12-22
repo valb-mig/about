@@ -5,7 +5,11 @@ use std::process::Command;
 use about_core::agent::{Brief, Effort, Mode};
 use serde_json::json;
 
+use super::wire;
+
 pub const PROGRAM: &str = "claude";
+
+const HIDDEN: &str = "AskUserQuestion,ListAgents";
 
 pub fn build(brief: &Brief) -> Command {
     let mut command = Command::new(program());
@@ -15,7 +19,8 @@ pub fn build(brief: &Brief) -> Command {
         .args(["--input-format", "stream-json"])
         .args(["--output-format", "stream-json"])
         .args(["--permission-prompt-tool", "stdio"])
-        .args(["--disallowedTools", "AskUserQuestion"])
+        .args(["--disallowedTools", HIDDEN])
+        .args(["--allowedTools", wire::PEERS])
         .args(["--model", &brief.tuning.model])
         .args(["--permission-mode", mode(brief.tuning.mode)])
         .args([

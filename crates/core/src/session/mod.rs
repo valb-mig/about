@@ -10,12 +10,15 @@ pub use head::Head;
 pub use recall::recall;
 pub use turn::{Turn, Voice};
 
+const PROCEED: &str = "Continue de onde parou.";
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum State {
     #[default]
     Idle,
     Working(Option<Step>),
     Waiting(Ask),
+    Paused,
 }
 
 #[derive(Debug, Default)]
@@ -24,6 +27,7 @@ pub struct Session {
     state: State,
     queue: VecDeque<String>,
     fault: Option<String>,
+    pausing: bool,
 }
 
 impl Session {
@@ -66,7 +70,7 @@ impl Session {
         if text.is_empty() {
             return None;
         }
-        if self.idle() {
+        if self.idle() || self.state == State::Paused {
             return Some(self.begin(text.to_owned()));
         }
         self.queue.push_back(text.to_owned());
@@ -74,7 +78,7 @@ impl Session {
     }
 
     pub fn apply(&mut self, event: Event) -> Option<String> {
-        if self.idle() {
+        if self.idle() || self.state == State::Paused {
             return None;
         }
         match event {
@@ -85,6 +89,8 @@ impl Session {
             Event::Step(step) => self.state = State::Working(Some(step)),
             Event::Ask(ask) => self.state = State::Waiting(ask),
             Event::Done => return self.next(),
+            Event::Call(_) => {}
+            Event::Stopped if std::mem::take(&mut self.pausing) => self.state = State::Paused,
             Event::Stopped => self.state = State::Idle,
             Event::Lost => return self.again(),
             Event::Failed(why) => self.fail(why),
@@ -108,8 +114,34 @@ impl Session {
         }
     }
 
+    pub fn pause(&mut self) -> bool {
+        self.pausing = matches!(self.state, State::Working(_));
+        self.pausing
+    }
+
+    pub fn proceed(&mut self) -> Option<String> {
+        if self.state != State::Paused {
+            return None;
+        }
+        self.state = State::Working(None);
+        if let Some(turn) = self
+            .turns
+            .last_mut()
+            .filter(|turn| turn.voice == Voice::Agent)
+        {
+            turn.text.push_str("\n\n");
+        }
+        Some(PROCEED.to_owned())
+    }
+
+    pub fn halt(&mut self) {
+        self.pausing = false;
+        self.state = State::Idle;
+    }
+
     pub fn fail(&mut self, why: String) {
         self.fault = Some(why);
+        self.pausing = false;
         self.state = State::Idle;
     }
 
@@ -118,8 +150,11 @@ impl Session {
     }
 
     fn again(&self) -> Option<String> {
-        let last = self.turns.last()?;
-        (last.voice == Voice::User).then(|| recall(&self.turns[..self.turns.len() - 1], &last.text))
+        let (last, past) = self.turns.split_last()?;
+        Some(match last.voice {
+            Voice::User => recall(past, &last.text),
+            Voice::Agent => recall(&self.turns, PROCEED),
+        })
     }
 
     fn next(&mut self) -> Option<String> {
@@ -130,6 +165,7 @@ impl Session {
 
     fn begin(&mut self, text: String) -> String {
         self.fault = None;
+        self.pausing = false;
         self.turns.push(Turn::new(Voice::User, text.clone()));
         self.state = State::Working(None);
         text

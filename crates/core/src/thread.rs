@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use uuid::Uuid;
 
@@ -26,12 +26,6 @@ impl Thread {
         }
     }
 
-    pub fn attach(&mut self, path: PathBuf) {
-        if !self.attached.contains(&path) {
-            self.attached.push(path);
-        }
-    }
-
     pub fn fold(&mut self, name: &str) -> Uuid {
         let folder = Folder {
             id: Uuid::now_v7(),
@@ -48,12 +42,5 @@ impl Thread {
 
     pub fn holds(&self, folder: Uuid) -> bool {
         self.folders.iter().any(|item| item.id == folder)
-    }
-
-    pub fn root<'a>(&'a self, home: &'a Path) -> &'a Path {
-        self.attached
-            .iter()
-            .find(|path| path.is_dir())
-            .map_or(home, PathBuf::as_path)
     }
 }

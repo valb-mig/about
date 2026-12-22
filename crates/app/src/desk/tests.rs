@@ -4,25 +4,28 @@ use std::fs;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use about_core::agent::{Agent, Ask, Brief, Event, Fault, Mode, Offer, Sink, Step, Talk};
+use about_core::agent::{
+    Agent, Ask, Brief, Call, Event, Fault, Mode, Offer, Sink, Step, Talk, Tool,
+};
 use about_infra::disk::Disk;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
-    AppContext as _, ClipboardItem, ElementId, Entity, Modifiers, MouseButton, Pixels, ScrollDelta,
-    TestAppContext, VisualTestContext, point, px, size,
+    AppContext as _, ClipboardItem, Context, ElementId, Entity, Modifiers, MouseButton, Pixels,
+    ScrollDelta, TestAppContext, VisualTestContext, point, px, size,
 };
 use uuid::Uuid;
 
 use super::spot::Spot;
 use super::{Desk, bind};
-use crate::session::{self, Desktop};
+use crate::session::{self, Desktop, Sheet};
 
 #[derive(Default)]
 struct Log {
     sent: Vec<String>,
     briefs: Vec<Brief>,
     stops: usize,
+    told: Vec<String>,
     answers: Vec<(String, bool)>,
     sink: Option<Sink>,
 }
@@ -58,6 +61,11 @@ impl Talk for Fake {
 
     fn stop(&mut self) -> Result<(), Fault> {
         self.0.borrow_mut().stops += 1;
+        Ok(())
+    }
+
+    fn tell(&mut self, _: &str, text: &str) -> Result<(), Fault> {
+        self.0.borrow_mut().told.push(text.to_owned());
         Ok(())
     }
 
@@ -128,6 +136,14 @@ impl Bench<'_> {
             window.render_frame(cx);
             window.try_find(id).is_some()
         })
+    }
+
+    fn sheet(&mut self, act: impl FnOnce(&mut Sheet, &mut Context<Sheet>)) {
+        let sheet = self
+            .desk
+            .read_with(self.cx, |desk, _| desk.sheets[&desk.at.id()].0.clone());
+        sheet.update(self.cx, act);
+        self.cx.run_until_parked();
     }
 
     fn turns(&mut self) -> Vec<String> {
@@ -618,4 +634,80 @@ fn a_permission_does_not_pull_who_reads_old_text(cx: &mut TestAppContext) {
     desk.click("reveal");
     desk.frames(2);
     assert!(desk.shows("allow"));
+}
+
+#[gpui_kit::test]
+fn a_paused_reply_goes_on_where_it_was(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("um");
+    desk.say(Event::Text("metade".into()));
+    desk.click("pause");
+    desk.say(Event::Stopped);
+    assert_eq!(desk.fake.0.borrow().stops, 1);
+    desk.click("proceed");
+    assert_eq!(desk.sent().len(), 2);
+    desk.say(Event::Text("resto".into()));
+    desk.say(Event::Done);
+    assert_eq!(desk.turns(), ["um", "metade\n\nresto"]);
+}
+
+#[gpui_kit::test]
+fn an_attached_file_is_told_once_and_read_without_asking(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.sheet(|sheet, cx| sheet.take(vec!["/etc/hostname".into()], cx));
+    desk.write("um");
+    assert!(desk.sent()[0].contains("- /etc/hostname"));
+    assert!(desk.sent()[0].ends_with("um"));
+    assert_eq!(desk.turns(), ["um"]);
+    let read = |path: &str| {
+        Event::Ask(Ask {
+            id: path.into(),
+            step: Step::Read("arquivo".into()),
+            detail: path.into(),
+        })
+    };
+    desk.say(read("/etc/hostname"));
+    desk.say(read("/etc/passwd"));
+    let answers = desk.fake.0.borrow().answers.clone();
+    assert_eq!(answers, [("/etc/hostname".into(), true)]);
+    assert!(desk.shows("allow"));
+    desk.click("deny");
+    desk.say(Event::Done);
+    desk.write("dois");
+    assert_eq!(desk.sent()[1], "dois");
+}
+
+#[gpui_kit::test]
+fn sessions_of_a_thread_know_each_other(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("cuido do reembolso");
+    desk.cx.simulate_keystrokes("ctrl-n");
+    desk.write("cuido do pix");
+    desk.say(Event::Call(Call {
+        id: "c1".into(),
+        tool: Tool::Peers,
+    }));
+    let told = desk.fake.0.borrow().told.clone();
+    assert_eq!(told.len(), 1);
+    assert!(
+        told[0].contains("cuido do reembolso (trabalhando agora"),
+        "{told:?}"
+    );
+    assert!(!told[0].contains("pix"));
+}
+
+#[gpui_kit::test]
+fn a_reply_cut_by_closing_the_app_is_kept(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("um");
+    desk.say(Event::Text("metade".into()));
+    let session = desk.at().id();
+    desk.sheet(|sheet, cx| sheet.leave(cx));
+    let mut desk = open(&room, cx);
+    desk.click(ElementId::Uuid(session));
+    assert_eq!(desk.turns(), ["um", "metade"]);
 }

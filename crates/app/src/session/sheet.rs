@@ -1,11 +1,12 @@
 use std::collections::HashSet;
 use std::future::ready;
 use std::ops::Range;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
 
-use about_core::agent::{Agent, Brief, Event, Fault, Mode, Step, Talk, Tuning};
+use about_core::agent::{Agent, Ask, Brief, Call, Event, Fault, Mode, Step, Talk, Tuning};
+use about_core::attached::{Attached, add};
 use about_core::profile::Profile;
 use about_core::session::{Head, Session, State, Voice};
 use about_core::store::{Place, Store};
@@ -17,6 +18,8 @@ use gpui_kit::component::native_menu::NativeMenu;
 use gpui_kit::component::text::TextViewState;
 use gpui_kit::*;
 use uuid::Uuid;
+
+use crate::ui;
 
 pub const CONTEXT: &str = "Sheet";
 const PAUSE: Duration = Duration::from_millis(500);
@@ -38,6 +41,7 @@ pub fn bind(cx: &mut App) {
 }
 
 pub enum Noted {
+    Call(Call),
     Changed,
     Ended,
 }
@@ -68,7 +72,9 @@ pub struct Sheet {
     place: Place,
     head: Head,
     saved: usize,
-    reach: Vec<PathBuf>,
+    shared: Vec<PathBuf>,
+    attached: Attached,
+    told: Attached,
     talk: Option<Box<dyn Talk>>,
     listen: Option<Task<()>>,
     fresh: Option<Uuid>,
@@ -135,8 +141,7 @@ impl Sheet {
             },
         );
         cx.on_app_quit(|sheet, cx| {
-            sheet.talk = None;
-            sheet.save_draft(cx);
+            sheet.leave(cx);
             ready(())
         })
         .detach();
@@ -152,7 +157,9 @@ impl Sheet {
             store: desktop.store.clone(),
             home: desktop.home.clone(),
             folder: desktop.home.clone(),
-            reach: Vec::new(),
+            shared: Vec::new(),
+            attached: Attached::default(),
+            told: Attached::default(),
             talk: None,
             listen: None,
             fresh: None,
@@ -208,14 +215,54 @@ impl Sheet {
     }
 
     pub fn settle(&mut self, thread: &Thread) {
-        let folder = thread.root(&self.home).to_owned();
-        let reach = thread
-            .attached
-            .iter()
-            .filter(|path| **path != folder && path.is_dir())
-            .cloned()
-            .collect();
-        (self.folder, self.reach) = (folder, reach);
+        self.shared.clone_from(&thread.attached);
+        self.gather();
+    }
+
+    pub(super) fn own(&self) -> &[PathBuf] {
+        &self.head.attached
+    }
+
+    pub(super) fn attach(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let paths = ui::pick(cx);
+        cx.spawn_in(window, async move |sheet, cx| {
+            let paths = paths.await;
+            sheet.update(cx, |sheet, cx| sheet.take(paths, cx)).ok();
+        })
+        .detach();
+    }
+
+    pub fn take(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
+        for path in paths {
+            add(&mut self.head.attached, path);
+        }
+        self.kept(cx);
+    }
+
+    pub(super) fn detach(&mut self, path: &Path, cx: &mut Context<Self>) {
+        self.head.attached.retain(|item| item != path);
+        self.kept(cx);
+    }
+
+    fn kept(&mut self, cx: &mut Context<Self>) {
+        self.gather();
+        if self.head.excerpt.is_some() {
+            let kept = self.store.save_session(self.place, &self.head);
+            self.loss = kept.err().map(|loss| loss.to_string());
+        }
+        cx.emit(Noted::Changed);
+        cx.notify();
+    }
+
+    fn gather(&mut self) {
+        self.attached = Attached::gather(&self.head.attached, &self.shared);
+        self.folder = self.attached.root().unwrap_or(&self.home).to_owned();
+    }
+
+    pub fn tell(&mut self, call: &Call, text: &str) {
+        if let Some(Err(fault)) = self.talk.as_mut().map(|talk| talk.tell(&call.id, text)) {
+            self.session.fail(fault.to_string());
+        }
     }
 
     pub fn refocus(sheet: &Entity<Self>, window: &mut Window, cx: &mut App) {
@@ -241,6 +288,8 @@ impl Sheet {
 
     fn deliver(&mut self, text: Option<String>, cx: &mut Context<Self>) {
         let Some(text) = text else { return };
+        let text = self.attached.notice(&self.told, &text);
+        self.told.clone_from(&self.attached);
         let sent = self.reach(cx).and_then(|talk| talk.send(&text));
         if let Err(fault) = sent {
             self.talk = None;
@@ -255,7 +304,7 @@ impl Sheet {
             session: known.unwrap_or_else(Uuid::now_v7),
             resumed: known.is_some(),
             folder: self.folder.clone(),
-            reach: self.reach.clone(),
+            reach: self.attached.reach(),
             guarded: self.folder == self.home,
             tuning: self.tuning.clone(),
             manner: self.manner.clone(),
@@ -302,9 +351,20 @@ impl Sheet {
             }
             match event {
                 Event::Closed => self.talk = None,
-                Event::Lost => (self.talk, self.head.agent) = (None, None),
+                Event::Lost => {
+                    (self.talk, self.head.agent) = (None, None);
+                    self.told = Attached::default();
+                }
                 Event::Text(_) | Event::Done if self.fresh.is_some() => {
                     self.head.agent = self.fresh.take();
+                }
+                _ => {}
+            }
+            match &event {
+                Event::Call(call) => cx.emit(Noted::Call(call.clone())),
+                Event::Ask(ask) if self.covered(ask) => {
+                    self.reply(&ask.id, true);
+                    continue;
                 }
                 _ => {}
             }
@@ -326,6 +386,13 @@ impl Sheet {
             cx.background_executor().timer(PAUSE).await;
             sheet.update(cx, |sheet, cx| sheet.save_draft(cx)).ok();
         }));
+    }
+
+    pub fn leave(&mut self, cx: &mut Context<Self>) {
+        self.talk = None;
+        self.session.halt();
+        self.keep(cx);
+        self.save_draft(cx);
     }
 
     pub fn save_draft(&mut self, cx: &mut Context<Self>) {
@@ -397,13 +464,48 @@ impl Sheet {
     }
 
     pub(super) fn stop(&mut self, cx: &mut Context<Self>) {
-        if self.session.idle() {
-            return;
+        match self.session.state() {
+            State::Idle => return,
+            State::Paused => {
+                self.session.halt();
+                self.keep(cx);
+            }
+            _ => self.interrupt(),
         }
+        cx.notify();
+    }
+
+    pub(super) fn pause(&mut self, cx: &mut Context<Self>) {
+        if self.session.pause() {
+            self.interrupt();
+        }
+        cx.notify();
+    }
+
+    pub(super) fn proceed(&mut self, cx: &mut Context<Self>) {
+        let ready = self.session.proceed();
+        self.deliver(ready, cx);
+        cx.notify();
+    }
+
+    fn interrupt(&mut self) {
         if let Some(Err(fault)) = self.talk.as_mut().map(|talk| talk.stop()) {
             self.session.fail(fault.to_string());
         }
-        cx.notify();
+    }
+
+    fn covered(&self, ask: &Ask) -> bool {
+        matches!(ask.step, Step::Read(_)) && self.attached.covers(Path::new(&ask.detail))
+    }
+
+    fn reply(&mut self, ask: &str, allow: bool) -> bool {
+        match self.talk.as_mut().map(|talk| talk.answer(ask, allow)) {
+            Some(Err(fault)) => {
+                self.session.fail(fault.to_string());
+                false
+            }
+            _ => true,
+        }
     }
 
     pub(super) fn answer(&mut self, ask: &str, allow: bool, cx: &mut Context<Self>) {
@@ -414,9 +516,8 @@ impl Sheet {
                 opened.tuning.mode = Mode::Ask;
             }
         }
-        match self.talk.as_mut().map(|talk| talk.answer(ask, allow)) {
-            Some(Err(fault)) => self.session.fail(fault.to_string()),
-            _ => self.session.answered(),
+        if self.reply(ask, allow) {
+            self.session.answered();
         }
         self.mirror(cx);
         cx.notify();

@@ -234,6 +234,7 @@ pub fn mark(sign: Sign) -> Option<Div> {
     let (color, text) = match sign {
         Sign::Quiet => return None,
         Sign::Working => (theme::WORK, None),
+        Sign::Paused => (theme::FADED, Some("pausada")),
         Sign::Yours => (theme::PENCIL, Some("sua vez")),
     };
     Some(

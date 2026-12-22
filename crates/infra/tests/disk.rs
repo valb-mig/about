@@ -75,7 +75,7 @@ fn everything_comes_back_as_it_was() {
     });
     profile.manner = "Fale de arquitetura.\n".into();
     let mut thread = Thread::new("Loja de café");
-    thread.attach("/tmp".into());
+    thread.attached.push("/tmp".into());
     let folder = thread.fold("Pagamento");
     let place = Place {
         profile: profile.id,
@@ -83,6 +83,7 @@ fn everything_comes_back_as_it_was() {
     };
     let mut head = Head::new(Some(folder));
     head.tuning.clone_from(&profile.tuning);
+    head.attached.push("/etc/hostname".into());
     let turns = [
         turn(Voice::User, "Pix:\n\"já\" ❤️"),
         turn(Voice::Agent, "ok"),

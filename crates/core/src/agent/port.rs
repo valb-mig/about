@@ -44,5 +44,6 @@ pub trait Agent {
 pub trait Talk {
     fn send(&mut self, text: &str) -> Result<(), Fault>;
     fn stop(&mut self) -> Result<(), Fault>;
+    fn tell(&mut self, call: &str, text: &str) -> Result<(), Fault>;
     fn answer(&mut self, ask: &str, allow: bool) -> Result<(), Fault>;
 }

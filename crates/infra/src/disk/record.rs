@@ -38,6 +38,8 @@ pub struct HeadRecord {
     title: String,
     #[serde(default)]
     updated: u64,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    attached: Vec<PathBuf>,
     #[serde(skip_serializing_if = "Option::is_none")]
     agent: Option<Uuid>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -132,6 +134,7 @@ impl HeadRecord {
         Head {
             id,
             title: self.title,
+            attached: self.attached,
             folder: self.folder,
             agent: self.agent,
             tuning: self.tuning.map(Into::into),
@@ -147,6 +150,7 @@ impl From<&Head> for HeadRecord {
     fn from(head: &Head) -> Self {
         Self {
             title: head.title.clone(),
+            attached: head.attached.clone(),
             agent: head.agent,
             tuning: head.tuning.as_ref().map(Into::into),
             updated: head.updated,

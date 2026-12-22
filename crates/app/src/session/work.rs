@@ -8,13 +8,15 @@ use super::turn;
 use crate::theme;
 
 pub fn trace(step: Option<&Step>) -> Option<Div> {
-    (step != Some(&Step::Write)).then(|| {
-        div()
-            .truncate()
-            .text_size(px(14.))
-            .text_color(rgb(theme::FADED))
-            .child(doing(step))
-    })
+    (step != Some(&Step::Write)).then(|| line(doing(step)))
+}
+
+pub fn line(text: impl Into<SharedString>) -> Div {
+    div()
+        .truncate()
+        .text_size(px(14.))
+        .text_color(rgb(theme::FADED))
+        .child(text.into())
 }
 
 pub fn ask(ask: &Ask, cx: &App) -> Div {
@@ -71,6 +73,7 @@ fn doing(step: Option<&Step>) -> String {
         Some(Step::Run(what)) if what.is_empty() => "Rodando um comando".to_owned(),
         Some(Step::Run(what) | Step::Delegate(what)) => what.clone(),
         Some(Step::Search) => "Procurando nos arquivos".to_owned(),
+        Some(Step::Peers) => "Olhando as outras sessões".to_owned(),
         Some(Step::Plan) => "Fechando o plano".to_owned(),
         Some(Step::Web) => "Pesquisando na web".to_owned(),
         Some(Step::Other(_)) => "Trabalhando".to_owned(),
@@ -85,6 +88,7 @@ fn question(step: &Step) -> String {
         Step::Run(what) if what.is_empty() => "Posso rodar um comando?".to_owned(),
         Step::Run(what) => format!("Posso rodar um comando? {what}"),
         Step::Search => "Posso procurar nos arquivos?".to_owned(),
+        Step::Peers => "Posso olhar as outras sessões?".to_owned(),
         Step::Plan => "Posso seguir com este plano?".to_owned(),
         Step::Web => "Posso acessar a web?".to_owned(),
         Step::Delegate(what) => format!("Posso abrir uma subsessão? {what}"),

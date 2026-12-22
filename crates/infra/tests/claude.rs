@@ -128,3 +128,38 @@ fn a_reopened_conversation_remembers() {
     assert!(reply.to_lowercase().contains("abacate"), "{reply}");
     assert!(reply.contains("FIM"), "{reply}");
 }
+
+#[test]
+#[ignore = "talks to the installed Claude Code"]
+fn the_agent_asks_about_the_other_sessions() {
+    let brief = Brief {
+        session: Uuid::now_v7(),
+        resumed: false,
+        folder: temp_dir(),
+        reach: Vec::new(),
+        guarded: false,
+        tuning: Tuning {
+            model: "haiku".into(),
+            effort: None,
+            mode: Mode::Ask,
+        },
+        manner: String::new(),
+        inherit: false,
+    };
+    let (sender, events) = channel();
+    let sink = Box::new(move |event| {
+        sender.send(event).ok();
+    });
+    let mut talk = Claude.open(&brief, sink).unwrap();
+    talk.send("Que outras conversas existem? Consulte tudo que puder, inclusive ListAgents, e diga os títulos.")
+        .unwrap();
+    let (Event::Call(call), _) = next(&events, |event| matches!(event, Event::Call(_))) else {
+        unreachable!()
+    };
+    talk.tell(&call.id, "- Reembolso (trabalhando): o frete volta?")
+        .unwrap();
+    let (_, text) = next(&events, |event| *event == Event::Done);
+    assert!(text.contains("Reembolso"), "{text}");
+    let titles = text.matches("- ").count() + text.matches("• ").count();
+    assert!(titles <= 1, "{text}");
+}

@@ -8,9 +8,11 @@ mod spot;
 mod tests;
 
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
+use about_core::attached::add;
 use about_core::session::State;
+use about_core::store::Place;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::{Icon, TITLE_BAR_HEIGHT, TitleBar, window_corner_radii, window_paddings};
 use gpui_kit::prelude::*;
@@ -20,7 +22,7 @@ use uuid::Uuid;
 use crate::library::Library;
 use crate::session::{Desktop, Noted, Sheet};
 use crate::theme;
-use crate::ui::Glyph;
+use crate::ui::{self, Glyph, ago};
 
 use form::Form;
 use spot::Spot;
@@ -44,6 +46,7 @@ pub fn bind(cx: &mut App) {
 #[derive(Clone, Copy, PartialEq)]
 enum Sign {
     Quiet,
+    Paused,
     Working,
     Yours,
 }
@@ -172,6 +175,15 @@ impl Desk {
             )
         });
         let heard = cx.subscribe(&sheet, move |desk, sheet, event, cx| {
+            if let Noted::Call(call) = event {
+                let place = Place {
+                    profile: sheet.read(cx).profile(),
+                    thread,
+                };
+                let peers = desk.peers(place, session, cx);
+                sheet.update(cx, |sheet, _| sheet.tell(call, &peers));
+                return;
+            }
             desk.library.note(thread, sheet.read(cx).head());
             if matches!(event, Noted::Ended) && desk.at != Spot::Session(thread, session) {
                 desk.unseen.insert(session);
@@ -346,27 +358,23 @@ impl Desk {
     }
 
     fn attach(&mut self, thread: Uuid, window: &mut Window, cx: &mut Context<Self>) {
-        let paths = cx.prompt_for_paths(PathPromptOptions {
-            files: true,
-            directories: true,
-            multiple: true,
-            prompt: Some("Anexar".into()),
-        });
+        let paths = ui::pick(cx);
         cx.spawn_in(window, async move |desk, cx| {
-            if let Ok(Ok(Some(paths))) = paths.await {
-                desk.update(cx, |desk, cx| {
-                    desk.library.edit(thread, |thread| {
-                        paths.into_iter().for_each(|path| thread.attach(path))
-                    });
-                    desk.settle(thread, cx);
-                })
-                .ok();
-            }
+            let paths = paths.await;
+            desk.update(cx, |desk, cx| {
+                desk.library.edit(thread, |thread| {
+                    paths
+                        .into_iter()
+                        .for_each(|path| add(&mut thread.attached, path))
+                });
+                desk.settle(thread, cx);
+            })
+            .ok();
         })
         .detach();
     }
 
-    fn detach(&mut self, thread: Uuid, path: &PathBuf, cx: &mut Context<Self>) {
+    fn detach(&mut self, thread: Uuid, path: &Path, cx: &mut Context<Self>) {
         self.library
             .edit(thread, |thread| thread.attached.retain(|item| item != path));
         self.settle(thread, cx);
@@ -383,6 +391,41 @@ impl Desk {
         cx.notify();
     }
 
+    fn peers(&self, place: Place, session: Uuid, cx: &App) -> String {
+        let heads = self.library.store.sessions(place).unwrap_or_default();
+        let lines = heads
+            .iter()
+            .filter(|head| head.id != session)
+            .map(|head| {
+                let state = match self.sign(head.id, cx) {
+                    Sign::Quiet => "parada",
+                    Sign::Paused => "pausada",
+                    Sign::Working => "trabalhando agora",
+                    Sign::Yours => "esperando o usuário",
+                };
+                let title = if head.title.is_empty() {
+                    NEW
+                } else {
+                    &head.title
+                };
+                let last = head
+                    .excerpt
+                    .as_ref()
+                    .map(|(_, text)| text.replace('\n', " "));
+                format!(
+                    "- {title} ({state}, {}): {}",
+                    ago(head.updated),
+                    last.unwrap_or_default()
+                )
+            })
+            .collect::<Vec<_>>();
+        if lines.is_empty() {
+            "Esta é a única sessão da thread.".to_owned()
+        } else {
+            lines.join("\n")
+        }
+    }
+
     fn sign(&self, session: Uuid, cx: &App) -> Sign {
         let state = self
             .sheets
@@ -391,6 +434,7 @@ impl Desk {
         match state {
             Some(State::Waiting(_)) => Sign::Yours,
             Some(State::Working(_)) => Sign::Working,
+            Some(State::Paused) => Sign::Paused,
             _ if self.unseen.contains(&session) => Sign::Yours,
             _ => Sign::Quiet,
         }
@@ -398,7 +442,7 @@ impl Desk {
 
     fn signs(&self, sessions: impl Iterator<Item = Uuid>, cx: &App) -> Sign {
         let all = sessions.map(|id| self.sign(id, cx)).collect::<Vec<_>>();
-        [Sign::Yours, Sign::Working]
+        [Sign::Yours, Sign::Working, Sign::Paused]
             .into_iter()
             .find(|sign| all.contains(sign))
             .unwrap_or(Sign::Quiet)

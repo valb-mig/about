@@ -138,3 +138,39 @@ fn an_answered_plan_stays_in_the_text() {
     session.apply(Event::Text("feito".into()));
     assert_eq!(session.turns()[1].text, "1. fazer\n\nfeito");
 }
+
+#[test]
+fn a_paused_session_goes_on_in_the_same_reply() {
+    let mut session = Session::default();
+    session.write("um");
+    session.write("dois");
+    session.apply(Event::Text("metade".into()));
+    assert!(session.pause());
+    session.apply(Event::Stopped);
+    assert_eq!(session.state(), &State::Paused);
+    assert!(session.proceed().is_some());
+    session.apply(Event::Text("resto".into()));
+    assert_eq!(session.turns().len(), 2);
+    assert_eq!(session.turns()[1].text, "metade\n\nresto");
+    assert_eq!(session.apply(Event::Done), Some("dois".into()));
+}
+
+#[test]
+fn writing_while_paused_goes_right_away() {
+    let mut session = Session::default();
+    session.write("um");
+    session.pause();
+    session.apply(Event::Stopped);
+    assert_eq!(session.write("muda de ideia"), Some("muda de ideia".into()));
+}
+
+#[test]
+fn stopping_after_a_pause_leaves_it_idle() {
+    let mut session = Session::default();
+    assert!(!session.pause());
+    session.write("um");
+    session.pause();
+    session.apply(Event::Stopped);
+    session.halt();
+    assert!(session.idle());
+}

@@ -1,10 +1,10 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use about_core::agent::{Ask, Event, Step};
+use about_core::agent::{Ask, Call, Event, Step, Tool};
 use serde_json::Value;
 
-use super::wire::{Block, Delta, Line, Request, Stream};
+use super::wire::{self, Block, Delta, Line, Request, Stream};
 
 const LOST: &str = "No conversation found";
 
@@ -12,6 +12,8 @@ const LOST: &str = "No conversation found";
 pub struct Reader {
     spoke: bool,
     asks: HashMap<String, Value>,
+    calls: HashMap<String, Value>,
+    replies: Vec<Value>,
 }
 
 impl Reader {
@@ -47,6 +49,10 @@ impl Reader {
                 self.asks.insert(request_id, input);
                 vec![Event::Ask(ask)]
             }
+            Line::ControlRequest {
+                request_id,
+                request: Request::McpMessage { message },
+            } => self.serve(request_id, &message).into_iter().collect(),
             Line::Result {
                 is_error,
                 result,
@@ -71,6 +77,33 @@ impl Reader {
         self.asks.remove(ask)
     }
 
+    pub fn replies(&mut self) -> Vec<Value> {
+        std::mem::take(&mut self.replies)
+    }
+
+    pub fn tell(&mut self, call: &str, text: &str) -> Option<Value> {
+        let rpc = self.calls.remove(call)?;
+        Some(wire::result(call, &rpc, wire::said(text)))
+    }
+
+    fn serve(&mut self, id: String, message: &Value) -> Option<Event> {
+        let rpc = &message["id"];
+        let result = match message["method"].as_str() {
+            Some("initialize") => wire::greeting(&message["params"]["protocolVersion"]),
+            Some("tools/list") => wire::tools(),
+            Some("tools/call") => {
+                self.calls.insert(id.clone(), rpc.clone());
+                return Some(Event::Call(Call {
+                    id,
+                    tool: Tool::Peers,
+                }));
+            }
+            _ => Value::Object(Default::default()),
+        };
+        self.replies.push(wire::result(&id, rpc, result));
+        None
+    }
+
     fn stream(&mut self, event: Stream) -> Option<Event> {
         match event {
             Stream::ContentBlockStart {
@@ -93,6 +126,7 @@ fn step(tool: &str, input: &Value) -> Step {
         "Edit" | "Write" | "NotebookEdit" => Step::Edit(file(input)),
         "Bash" => Step::Run(field(input, "description")),
         "ExitPlanMode" => Step::Plan,
+        wire::PEERS => Step::Peers,
         "Grep" | "Glob" => Step::Search,
         "WebSearch" | "WebFetch" => Step::Web,
         "Agent" | "Task" => Step::Delegate(field(input, "description")),

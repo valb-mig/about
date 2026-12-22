@@ -11,7 +11,7 @@ use super::wire;
 
 pub struct Pipe {
     child: Child,
-    input: ChildStdin,
+    input: Arc<Mutex<ChildStdin>>,
     reader: Arc<Mutex<Reader>>,
 }
 
@@ -37,10 +37,18 @@ impl Pipe {
             text
         });
         let reader = Arc::new(Mutex::new(Reader::default()));
+        let input = Arc::new(Mutex::new(input));
         let shared = reader.clone();
+        let back = input.clone();
         thread::spawn(move || {
             for line in BufReader::new(output).lines().map_while(Result::ok) {
-                let events = lock(&shared).read(&line);
+                let (events, replies) = {
+                    let mut reader = lock(&shared);
+                    (reader.read(&line), reader.replies())
+                };
+                for reply in replies {
+                    put(&back, &reply).ok();
+                }
                 events.into_iter().for_each(&sink);
             }
             let text = complaint.join().unwrap_or_default();
@@ -50,29 +58,28 @@ impl Pipe {
             });
             sink(Event::Closed);
         });
-        let mut pipe = Self {
+        let pipe = Self {
             child,
             input,
             reader,
         };
-        pipe.put(&wire::request("start", "initialize"))?;
+        put(&pipe.input, &wire::start())?;
         Ok(pipe)
-    }
-
-    fn put(&mut self, message: &Value) -> Result<(), Fault> {
-        writeln!(self.input, "{message}")
-            .and_then(|()| self.input.flush())
-            .map_err(broken)
     }
 }
 
 impl Talk for Pipe {
     fn send(&mut self, text: &str) -> Result<(), Fault> {
-        self.put(&wire::text(text))
+        put(&self.input, &wire::text(text))
     }
 
     fn stop(&mut self) -> Result<(), Fault> {
-        self.put(&wire::request("stop", "interrupt"))
+        put(&self.input, &wire::request("stop", "interrupt"))
+    }
+
+    fn tell(&mut self, call: &str, text: &str) -> Result<(), Fault> {
+        let reply = lock(&self.reader).tell(call, text);
+        reply.map_or(Ok(()), |reply| put(&self.input, &reply))
     }
 
     fn answer(&mut self, ask: &str, allow: bool) -> Result<(), Fault> {
@@ -84,7 +91,7 @@ impl Talk for Pipe {
         } else {
             wire::deny(ask)
         };
-        self.put(&reply)
+        put(&self.input, &reply)
     }
 }
 
@@ -95,8 +102,15 @@ impl Drop for Pipe {
     }
 }
 
-fn lock(reader: &Mutex<Reader>) -> MutexGuard<'_, Reader> {
-    reader.lock().unwrap_or_else(PoisonError::into_inner)
+fn put(input: &Mutex<ChildStdin>, message: &Value) -> Result<(), Fault> {
+    let mut input = lock(input);
+    writeln!(input, "{message}")
+        .and_then(|()| input.flush())
+        .map_err(broken)
+}
+
+fn lock<T>(shared: &Mutex<T>) -> MutexGuard<'_, T> {
+    shared.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn broken(error: std::io::Error) -> Fault {

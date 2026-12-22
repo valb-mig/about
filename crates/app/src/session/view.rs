@@ -12,7 +12,7 @@ use gpui_kit::*;
 use super::sheet::{CONTEXT, Sheet, Stop};
 use super::{turn, work};
 use crate::theme;
-use crate::ui::{self, Change, Glyph, ago, short};
+use crate::ui::{self, Change, Detach, Glyph, ago};
 
 const COLUMN: Pixels = px(720.);
 const MARGIN: Pixels = px(240.);
@@ -134,10 +134,11 @@ impl Sheet {
     }
 
     fn trace(&self) -> Option<Div> {
-        let State::Working(step) = self.session.state() else {
-            return None;
-        };
-        work::trace(step.as_ref())
+        match self.session.state() {
+            State::Working(step) => work::trace(step.as_ref()),
+            State::Paused => Some(work::line("Pausado")),
+            _ => None,
+        }
     }
 
     fn activity(&self, cx: &mut Context<Self>) -> Option<Div> {
@@ -151,20 +152,33 @@ impl Sheet {
         })
     }
 
-    fn aside(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn aside(&self, cx: &mut Context<Self>) -> Div {
+        let act = |id: &'static str, glyph: Glyph, label: &'static str| {
+            Button::new(id).ghost().icon(Icon::from(glyph)).label(label)
+        };
+        let stop = act("stop", Glyph::Stop, "Parar")
+            .on_click(cx.listener(|sheet, _, _, cx| sheet.stop(cx)));
+        let side = div().flex().items_center();
         match self.session.state() {
-            State::Idle => note("Ctrl Enter").into_any_element(),
-            State::Working(_) => Button::new("stop")
-                .ghost()
-                .icon(Icon::from(Glyph::Stop))
-                .label("Parar")
-                .on_click(cx.listener(|sheet, _, _, cx| sheet.stop(cx)))
-                .into_any_element(),
-            State::Waiting(_) => Button::new("reveal")
-                .ghost()
-                .label("Ver pedido")
-                .on_click(cx.listener(|sheet, _, _, cx| sheet.reveal(cx)))
-                .into_any_element(),
+            State::Idle => side.child(note("Ctrl Enter")),
+            State::Working(_) => side
+                .child(
+                    act("pause", Glyph::Pause, "Pausar")
+                        .on_click(cx.listener(|sheet, _, _, cx| sheet.pause(cx))),
+                )
+                .child(stop),
+            State::Paused => side
+                .child(
+                    act("proceed", Glyph::Play, "Retomar")
+                        .on_click(cx.listener(|sheet, _, _, cx| sheet.proceed(cx))),
+                )
+                .child(stop),
+            State::Waiting(_) => side.child(
+                Button::new("reveal")
+                    .ghost()
+                    .label("Ver pedido")
+                    .on_click(cx.listener(|sheet, _, _, cx| sheet.reveal(cx))),
+            ),
         }
     }
 
@@ -231,16 +245,23 @@ impl Sheet {
                     .gap_3()
                     .py_3()
                     .child(self.picker(cx))
+                    .child(
+                        Button::new("attach")
+                            .ghost()
+                            .icon(Icon::from(Glyph::Attach))
+                            .label("Anexar")
+                            .on_click(cx.listener(|sheet, _, window, cx| sheet.attach(window, cx))),
+                    )
                     .child(div().flex_1())
                     .child(self.aside(cx))
                     .child(
                         Button::new("send")
                             .primary()
                             .disabled(blank)
-                            .label(if self.session.idle() {
-                                "Enviar"
-                            } else {
-                                "Enviar em seguida"
+                            .label(match self.session.state() {
+                                State::Idle => "Enviar",
+                                State::Paused => "Enviar e retomar",
+                                _ => "Enviar em seguida",
                             })
                             .on_click(cx.listener(|sheet, _, window, cx| sheet.submit(window, cx))),
                     ),
@@ -288,33 +309,33 @@ impl Sheet {
             })
     }
 
-    fn margin(&self, left: Pixels) -> Div {
+    fn margin(&self, left: Pixels, cx: &mut Context<Self>) -> Div {
+        let sheet = cx.entity();
+        let detach: Detach = Rc::new(move |path, cx| {
+            sheet.update(cx, |sheet, cx| sheet.detach(path, cx));
+        });
+        let part = |name: String| {
+            div()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .child(div().text_size(px(17.)).font_semibold().child(name))
+        };
         div()
-            .flex()
-            .flex_col()
-            .flex_none()
             .absolute()
             .top(TOP)
             .left(left)
+            .flex()
+            .flex_col()
+            .gap_6()
             .w(MARGIN)
             .pt_1()
-            .gap_2()
-            .child(
-                div()
-                    .text_size(px(17.))
-                    .font_semibold()
-                    .child(format!("{} roda em", self.agent.name())),
-            )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .text_size(px(13.))
-                    .text_color(rgb(theme::GRAPHITE))
-                    .child(Icon::from(Glyph::Folder).size(px(16.)))
-                    .child(short(&self.folder)),
-            )
+            .child(part(format!("{} roda em", self.agent.name())).child(ui::file(&self.folder)))
+            .when(!self.own().is_empty(), |this| {
+                this.child(
+                    part("Só desta sessão".to_owned()).children(ui::files(self.own(), &detach)),
+                )
+            })
     }
 
     fn typed(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -370,7 +391,7 @@ impl Render for Sheet {
                     .vertical_scrollbar(&self.scroll),
             )
             .when(self.wide(), |this| {
-                this.child(self.margin(left + COLUMN + GAP))
+                this.child(self.margin(left + COLUMN + GAP, cx))
             })
     }
 }
