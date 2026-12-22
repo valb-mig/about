@@ -30,6 +30,7 @@ const PAUSE: Duration = Duration::from_millis(500);
 const BLANK_ROWS: usize = 6;
 const ROWS: usize = 3;
 pub const NEWEST: usize = 1;
+const BREATH: Pixels = px(16.);
 const OVERDRAW: Pixels = px(600.);
 const BLANK: &str = "Escreva o que você quer pensar ou construir";
 const APART: &str = "Pergunte à parte";
@@ -888,6 +889,14 @@ impl Sheet {
         self.scroll
             .scroll_by(-self.scroll.viewport_bounds().size.height);
         cx.notify();
+    }
+
+    pub(super) fn follow(&mut self, bottom: Pixels, cx: &mut Context<Self>) {
+        let hidden = bottom + BREATH - self.scroll.viewport_bounds().bottom();
+        if hidden > px(0.) {
+            self.scroll.scroll_by(hidden);
+            cx.notify();
+        }
     }
 
     fn rise(&self) {

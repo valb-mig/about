@@ -25,6 +25,7 @@ pub struct Answer {
     pub input: Entity<TextareaState>,
     pub fresh: bool,
     top: Rc<Cell<Pixels>>,
+    grown: Rc<Cell<bool>>,
     _typing: Subscription,
 }
 
@@ -112,6 +113,7 @@ impl Sheet {
         };
         let answer = self.editor(id, window, cx);
         let (input, top) = (answer.input.clone(), answer.top.clone());
+        let (grown, sheet) = (answer.grown.clone(), cx.entity());
         let ready = !blank(&input, cx);
         let target = input.clone();
         div()
@@ -124,7 +126,15 @@ impl Sheet {
             .pt_10()
             .flex()
             .gap(GAP)
-            .on_prepaint(move |bounds, _, _| top.set(bounds.top()))
+            .on_prepaint(move |bounds, _, cx| {
+                top.set(bounds.top());
+                if grown.take() {
+                    let sheet = sheet.clone();
+                    cx.defer(move |cx| {
+                        sheet.update(cx, |sheet, cx| sheet.follow(bounds.bottom(), cx));
+                    });
+                }
+            })
             .child(ui::face())
             .child(
                 div()
@@ -181,6 +191,7 @@ impl Sheet {
                         InputEvent::Change => {
                             if let Some(answer) = sheet.answers.get_mut(&topic) {
                                 answer.fresh = true;
+                                answer.grown.set(true);
                             }
                             sheet.jot(cx);
                             cx.notify();
@@ -194,6 +205,7 @@ impl Sheet {
                     input,
                     fresh: false,
                     top: Rc::default(),
+                    grown: Rc::default(),
                     _typing: typing,
                 },
             );

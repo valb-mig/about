@@ -1439,3 +1439,24 @@ fn requests_of_every_session_wait_in_line_in_the_sidebar(cx: &mut TestAppContext
     let answers = desk.fake.0.borrow().answers.clone();
     assert_eq!(answers, [("a1".to_owned(), true), ("a2".to_owned(), false)]);
 }
+
+#[gpui_kit::test]
+fn a_growing_answer_stays_in_sight(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("um");
+    desk.say(Event::Text("linha\n\n".repeat(9)));
+    desk.say(Event::Done);
+    desk.click(("answer", 0usize));
+    for _ in 0..8 {
+        desk.cx.simulate_input("texto");
+        desk.cx.simulate_keystrokes("enter");
+        desk.frames(2);
+    }
+    let bottom = desk.cx.update(|window, cx| {
+        window.render_frame(cx);
+        window.find(("answer", 0usize)).bounds().bottom()
+    });
+    assert!(bottom <= desk.top("add-topic"), "{bottom:?}");
+    assert!(bottom > px(700.), "{bottom:?}");
+}
