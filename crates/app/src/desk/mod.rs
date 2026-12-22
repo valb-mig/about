@@ -620,6 +620,30 @@ impl Desk {
         )
     }
 
+    fn fold(&mut self, cx: &mut Context<Self>) {
+        self.sidebar = !self.sidebar;
+        cx.notify();
+    }
+
+    fn folder(&self, cx: &mut Context<Self>) -> Div {
+        let tip = if self.sidebar {
+            "Esconder a lateral (Ctrl B)"
+        } else {
+            "Mostrar a lateral (Ctrl B)"
+        };
+        div()
+            .flex_none()
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .child(
+                Button::new("fold-sidebar")
+                    .ghost()
+                    .small()
+                    .icon(Icon::from(Glyph::Sidebar).text_color(rgb(theme::FADED)))
+                    .tooltip(tip)
+                    .on_click(cx.listener(|desk, _, _, cx| desk.fold(cx))),
+            )
+    }
+
     fn trail(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let thread = Spot::Thread(self.at.thread());
         let folder = match self.parent(self.at).unwrap_or(self.at) {
@@ -780,8 +804,7 @@ impl Render for Desk {
                 }
             }))
             .on_action(cx.listener(|desk, _: &ToggleSidebar, _, cx| {
-                desk.sidebar = !desk.sidebar;
-                cx.notify();
+                desk.fold(cx);
             }))
             .relative()
             .flex()
@@ -806,7 +829,8 @@ impl Render for Desk {
                                 .justify_between()
                                 .gap_3()
                                 .pr_2()
-                                .child(self.trail(cx))
+                                .when(width >= NARROW, |this| this.child(self.folder(cx)))
+                                .child(div().flex_1().min_w_0().child(self.trail(cx)))
                                 .children(self.adder(cx)),
                         ),
                     )

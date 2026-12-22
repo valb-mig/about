@@ -1388,3 +1388,14 @@ fn a_wide_window_lists_the_topics_beside_the_chosen_one(cx: &mut TestAppContext)
     desk.cx.run_until_parked();
     assert!(!desk.shows(("index", 0usize)) && desk.shows(("trade", 0usize)));
 }
+
+#[gpui_kit::test]
+fn the_sidebar_folds_and_comes_back(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    assert!(desk.shows("new-thread"));
+    desk.click("fold-sidebar");
+    assert!(!desk.shows("new-thread"));
+    desk.cx.simulate_keystrokes("ctrl-b");
+    assert!(desk.shows("new-thread"));
+}
