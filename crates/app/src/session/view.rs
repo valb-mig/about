@@ -26,9 +26,9 @@ const TOP: Pixels = px(32.);
 const INDEX: Pixels = px(200.);
 const STATUS: Pixels = px(36.);
 pub const SHARED: &str =
-    "Sai da thread, e nenhuma sessão dela enxerga mais. Continua no computador.";
-const OWN: &str = "Sai dos anexos desta sessão. Continua no computador.";
-const CITED: &str = "Sai desta lista. Continua na conversa e no computador.";
+    "Será removido de todas as sessões desta thread. O original não será apagado do computador.";
+const OWN: &str = "Será removido desta sessão. O original não será apagado do computador.";
+const CITED: &str = "Será removido só desta lista. A conversa não muda, e o original não será apagado do computador.";
 const TIGHT: Pixels = px(600.);
 
 impl Sheet {

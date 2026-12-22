@@ -177,7 +177,7 @@ impl Files {
         let remove = Button::new(ElementId::Name(format!("remove-{id}").into()))
             .xsmall()
             .icon(Icon::from(Glyph::Close))
-            .tooltip("Tirar")
+            .tooltip("Remover")
             .on_click(move |_, window, cx| {
                 cx.stop_propagation();
                 confirm(same.clone(), again.clone(), farewell, window, cx)
@@ -198,9 +198,11 @@ impl Files {
             )
             .context_menu(move |menu, _, _| {
                 let (path, detach) = (path.clone(), detach.clone());
-                menu.item(PopupMenuItem::new("Tirar").on_click(move |_, window, cx| {
-                    confirm(path.clone(), detach.clone(), farewell, window, cx)
-                }))
+                menu.item(
+                    PopupMenuItem::new("Remover").on_click(move |_, window, cx| {
+                        confirm(path.clone(), detach.clone(), farewell, window, cx)
+                    }),
+                )
             })
             .into_any_element()
     }
@@ -214,7 +216,7 @@ fn confirm(
     cx: &mut App,
 ) {
     let name = path.file_name().unwrap_or(path.as_os_str());
-    let title = format!("Tirar {}?", name.to_string_lossy());
+    let title = format!("Remover {}?", name.to_string_lossy());
     window.open_alert_dialog(cx, move |alert, _, _| {
         let (path, detach) = (path.clone(), detach.clone());
         alert
@@ -222,7 +224,7 @@ fn confirm(
             .description(farewell)
             .show_cancel(true)
             .cancel_text("Cancelar")
-            .ok_text("Tirar")
+            .ok_text("Remover")
             .on_ok(move |_, _, cx| {
                 detach(&path, cx);
                 true
