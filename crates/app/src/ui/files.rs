@@ -3,6 +3,7 @@ use std::rc::Rc;
 
 use gpui_kit::component::Icon;
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
@@ -31,10 +32,10 @@ pub fn files(paths: &[PathBuf], detach: &Detach) -> Vec<AnyElement> {
 }
 
 pub fn file(path: &Path) -> Div {
-    let glyph = if path.is_dir() {
-        Glyph::Folder
-    } else {
-        Glyph::File
+    let whole = short(path);
+    let (glyph, label) = match path.file_name() {
+        Some(name) if !path.is_dir() => (Glyph::File, name.to_string_lossy().into_owned()),
+        _ => (Glyph::Folder, whole.clone()),
     };
     div()
         .w_full()
@@ -45,5 +46,13 @@ pub fn file(path: &Path) -> Div {
         .text_size(px(13.))
         .text_color(rgb(theme::GRAPHITE))
         .child(Icon::from(glyph).size(px(16.)).flex_none())
-        .child(div().flex_1().min_w_0().truncate().child(short(path)))
+        .child(
+            div()
+                .id(ElementId::Name(whole.clone().into()))
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .tooltip(move |window, cx| Tooltip::new(whole.clone()).build(window, cx))
+                .child(label),
+        )
 }

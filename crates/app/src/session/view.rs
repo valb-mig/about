@@ -170,6 +170,9 @@ impl Sheet {
                     .w(width)
                     .child(Textarea::new(&self.compose)),
             )
+            .when(!self.wide() && !self.own().is_empty(), |this| {
+                this.child(div().children(ui::files(self.own(), &self.detacher(cx))))
+            })
             .child(
                 div()
                     .flex()
@@ -177,7 +180,7 @@ impl Sheet {
                     .gap_3()
                     .py_3()
                     .child(self.picker(cx))
-                    .child(ui::attach(self.tight(), take))
+                    .child(ui::attach(self.tight(), self.folder.clone(), take))
                     .when(self.branches(), |this| {
                         this.child(
                             Button::new("branch")
@@ -254,11 +257,15 @@ impl Sheet {
             })
     }
 
-    fn details(&self, cx: &mut Context<Self>) -> Div {
+    fn detacher(&self, cx: &mut Context<Self>) -> Detach {
         let sheet = cx.entity();
-        let detach: Detach = Rc::new(move |path, cx| {
+        Rc::new(move |path, cx| {
             sheet.update(cx, |sheet, cx| sheet.detach(path, cx));
-        });
+        })
+    }
+
+    fn details(&self, cx: &mut Context<Self>) -> Div {
+        let detach = self.detacher(cx);
         let part = |name: String| {
             div()
                 .flex()
@@ -351,6 +358,15 @@ impl Render for Sheet {
             .key_context(CONTEXT)
             .track_focus(&self.focus)
             .on_action(cx.listener(|sheet, _: &Stop, window, cx| sheet.escape(window, cx)))
+            .capture_action(cx.listener(|sheet, _: &Paste, window, cx| {
+                if sheet.paste_files(window, cx) {
+                    cx.stop_propagation();
+                }
+            }))
+            .drag_over::<ExternalPaths>(|style, _, _, _| style.bg(rgb(theme::PENCIL_WASH)))
+            .on_drop(cx.listener(|sheet, paths: &ExternalPaths, window, cx| {
+                sheet.bring(paths.paths().to_vec(), window, cx)
+            }))
             .on_action(cx.listener(|sheet, _: &Paste, window, cx| sheet.paste(window, cx)))
             .on_key_down(cx.listener(Self::typed))
             .relative()

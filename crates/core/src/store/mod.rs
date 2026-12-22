@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use uuid::Uuid;
 
 use crate::context::Context;
@@ -35,6 +37,7 @@ pub trait Store {
     fn save_thread(&self, profile: Uuid, thread: &Thread) -> Kept<()>;
     fn save_session(&self, place: Place, head: &Head) -> Kept<()>;
     fn save_context(&self, place: Place, context: &Context) -> Kept<()>;
+    fn save_image(&self, place: Place, session: Uuid, kind: &str, bytes: &[u8]) -> Kept<PathBuf>;
     fn append(&self, place: Place, session: Uuid, turns: &[Turn]) -> Kept<()>;
 
     fn save_draft(&self, place: Place, session: Uuid, topic: Option<Uuid>, text: &str) -> Kept<()>;

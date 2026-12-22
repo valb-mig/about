@@ -1,3 +1,4 @@
+mod browse;
 mod file;
 mod record;
 
@@ -11,6 +12,7 @@ use about_core::store::{Kept, Place, Store};
 use about_core::thread::Thread;
 use uuid::Uuid;
 
+pub use browse::{Entry, browse};
 use record::{HeadRecord, ProfileRecord, ProposalRecord, ThreadRecord, TurnRecord};
 
 const CURRENT: &str = "current";
@@ -143,7 +145,7 @@ impl Store for Disk {
     }
 
     fn save_current(&self, profile: Uuid) -> Kept<()> {
-        file::save(&self.root.join(CURRENT), &format!("{profile}\n"))
+        file::save(&self.root.join(CURRENT), format!("{profile}\n"))
     }
 
     fn save_thread(&self, profile: Uuid, thread: &Thread) -> Kept<()> {
@@ -174,6 +176,15 @@ impl Store for Disk {
             Some(record) => file::store(&path.join(PROPOSAL), &record),
             None => file::remove(&path.join(PROPOSAL)),
         }
+    }
+
+    fn save_image(&self, place: Place, session: Uuid, kind: &str, bytes: &[u8]) -> Kept<PathBuf> {
+        let folder = self.session(place, session).join("images");
+        let path = (1..)
+            .map(|index| folder.join(format!("imagem-{index}.{kind}")))
+            .find(|path| !path.exists())
+            .unwrap_or(folder);
+        file::save(&path, bytes).map(|()| path)
     }
 
     fn append(&self, place: Place, session: Uuid, turns: &[Turn]) -> Kept<()> {

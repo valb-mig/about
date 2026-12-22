@@ -50,12 +50,12 @@ pub fn store(path: &Path, record: &impl Serialize) -> Kept<()> {
     save(path, &text)
 }
 
-pub fn save(path: &Path, text: &str) -> Kept<()> {
+pub fn save(path: &Path, text: impl AsRef<[u8]>) -> Kept<()> {
     let fresh = path.with_extension("new");
     parent(path)
         .and_then(|()| {
             let mut file = File::create(&fresh)?;
-            file.write_all(text.as_bytes())?;
+            file.write_all(text.as_ref())?;
             file.sync_all()?;
             fs::rename(&fresh, path)
         })

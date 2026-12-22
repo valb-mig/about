@@ -591,6 +591,56 @@ impl Sheet {
         self.keep(cx);
     }
 
+    pub(super) fn paste_files(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some(clipboard) = cx.read_from_clipboard() else {
+            return false;
+        };
+        if clipboard.text().is_some_and(|text| !text.trim().is_empty()) {
+            return false;
+        }
+        let mut paths = Vec::new();
+        for entry in clipboard.into_entries() {
+            match entry {
+                ClipboardEntry::ExternalPaths(copied) => paths.extend_from_slice(copied.paths()),
+                ClipboardEntry::Image(image) => {
+                    let kind = image.format.extension();
+                    let head = self.head.id;
+                    match self.store.save_image(self.place, head, kind, &image.bytes) {
+                        Ok(path) => paths.push(path),
+                        Err(loss) => self.loss = Some(loss.to_string()),
+                    }
+                }
+                ClipboardEntry::String(_) => {}
+            }
+        }
+        let found = !paths.is_empty();
+        if found {
+            self.bring(paths, window, cx);
+        }
+        found
+    }
+
+    pub(super) fn bring(
+        &mut self,
+        paths: Vec<PathBuf>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let names = paths.iter().filter_map(|path| path.file_name());
+        let names = names.map(|name| name.to_string_lossy().into_owned());
+        let text = format!("{} ", names.collect::<Vec<_>>().join(", "));
+        self.take(paths, cx);
+        let answers = self.answers.values().map(|answer| &answer.input);
+        let writing = answers
+            .into_iter()
+            .find(|input| input.focus_handle(cx).is_focused(window))
+            .cloned();
+        match writing {
+            Some(input) => input.update(cx, |input, cx| input.insert(text, window, cx)),
+            None => self.insert(&text, window, cx),
+        }
+    }
+
     pub(super) fn paste(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
             self.insert(&text, window, cx);
