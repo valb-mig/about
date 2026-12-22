@@ -143,6 +143,7 @@ impl Desk {
 
     fn text(&self, thread: Uuid, context: &Note, cx: &mut Context<Self>) -> Div {
         let (id, text) = (context.id, context.text.clone());
+        let title = format!("Remover \"{}\"?", context.name);
         let act = |id: &'static str, label: &'static str| Button::new(id).label(label);
         div()
             .flex()
@@ -167,16 +168,22 @@ impl Desk {
                             desk.draft(Draft::Text, text.clone(), window, cx)
                         },
                     )))
-                    .child(
-                        act("discard", "Mover para a lixeira")
-                            .ghost()
-                            .on_click(cx.listener(move |desk, _, _, cx| {
-                                let place = desk.library.place(thread);
-                                desk.panel = None;
-                                desk.library.drop_context(place, id);
-                                desk.share(place, cx);
-                            })),
-                    ),
+                    .child(act("discard", "Remover").ghost().on_click(cx.listener(
+                        move |_, _, window, cx| {
+                            let desk = cx.entity();
+                            let act = move |_: &mut Window, cx: &mut App| {
+                                desk.update(cx, |desk, cx| {
+                                    let place = desk.library.place(thread);
+                                    desk.panel = None;
+                                    desk.library.drop_context(place, id);
+                                    desk.share(place, cx);
+                                });
+                            };
+                            let text =
+                                "As sessões que usam este contexto deixam de contar com ele.";
+                            ui::confirm(title.clone(), text, act, window, cx);
+                        },
+                    ))),
             )
     }
 

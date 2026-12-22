@@ -6,11 +6,11 @@ use about_core::image::drawn;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
 use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::{Icon, Sizable as _, StyledExt as _, WindowExt as _};
+use gpui_kit::component::{Icon, Sizable as _, StyledExt as _};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
-use super::{Glyph, short};
+use super::{Glyph, confirm, short};
 use crate::theme;
 
 const TILE: Pixels = px(110.);
@@ -174,13 +174,13 @@ impl Files {
         let farewell = (self.farewell)(path);
         let (path, again) = (path.to_owned(), detach.clone());
         let same = path.clone();
-        let remove = Button::new(ElementId::Name(format!("remove-{id}").into()))
+        let cross = Button::new(ElementId::Name(format!("remove-{id}").into()))
             .xsmall()
             .icon(Icon::from(Glyph::Close))
             .tooltip("Remover")
             .on_click(move |_, window, cx| {
                 cx.stop_propagation();
-                confirm(same.clone(), again.clone(), farewell, window, cx)
+                remove(same.clone(), again.clone(), farewell, window, cx)
             });
         body.relative()
             .group(id.clone())
@@ -194,13 +194,13 @@ impl Files {
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .rounded(px(6.))
                     .when(picture, |this| this.shadow_md())
-                    .child(remove),
+                    .child(cross),
             )
             .context_menu(move |menu, _, _| {
                 let (path, detach) = (path.clone(), detach.clone());
                 menu.item(
                     PopupMenuItem::new("Remover").on_click(move |_, window, cx| {
-                        confirm(path.clone(), detach.clone(), farewell, window, cx)
+                        remove(path.clone(), detach.clone(), farewell, window, cx)
                     }),
                 )
             })
@@ -208,7 +208,7 @@ impl Files {
     }
 }
 
-fn confirm(
+fn remove(
     path: PathBuf,
     detach: Detach,
     farewell: &'static str,
@@ -216,20 +216,9 @@ fn confirm(
     cx: &mut App,
 ) {
     let name = path.file_name().unwrap_or(path.as_os_str());
-    let title = format!("Remover {}?", name.to_string_lossy());
-    window.open_alert_dialog(cx, move |alert, _, _| {
-        let (path, detach) = (path.clone(), detach.clone());
-        alert
-            .title(title.clone())
-            .description(farewell)
-            .show_cancel(true)
-            .cancel_text("Cancelar")
-            .ok_text("Remover")
-            .on_ok(move |_, _, cx| {
-                detach(&path, cx);
-                true
-            })
-    });
+    let title = format!("Remover \"{}\"?", name.to_string_lossy());
+    let act = move |_: &mut Window, cx: &mut App| detach(&path, cx);
+    confirm(title, farewell, act, window, cx);
 }
 
 pub fn picture(path: &Path) -> bool {

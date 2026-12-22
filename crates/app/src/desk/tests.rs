@@ -947,6 +947,7 @@ fn a_context_is_edited_asked_for_and_thrown_away(cx: &mut TestAppContext) {
     desk.visit(board);
     desk.click(ElementId::Uuid(id));
     desk.click("discard");
+    desk.click("ok");
     assert!(desk.contexts().is_empty());
 }
 
@@ -1629,4 +1630,28 @@ fn a_link_is_copied_from_its_menu(cx: &mut TestAppContext) {
     };
     assert_eq!(menu(&mut desk, 52.), "https://docs.rs/gpui");
     assert!(menu(&mut desk, 12.).contains("fim"));
+}
+
+#[gpui_kit::test]
+fn a_session_and_a_thread_leave_only_after_you_confirm(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("um");
+    let session = desk.at();
+    let thread = Spot::Thread(session.thread());
+    let whole = desk.desk.clone();
+    let remove = |desk: &mut Bench, spot: Spot, choice: &'static str| {
+        desk.cx
+            .update(|window, cx| whole.update(cx, |desk, cx| desk.remove(spot, window, cx)));
+        desk.cx.run_until_parked();
+        desk.click(choice);
+        desk.desk.read_with(desk.cx, |desk, _| {
+            let shelf = desk.library.shelf(spot.thread());
+            shelf.map(|shelf| shelf.heads.len())
+        })
+    };
+    assert_eq!(remove(&mut desk, session, "cancel"), Some(1));
+    assert_eq!(remove(&mut desk, session, "ok"), Some(0));
+    assert_eq!(remove(&mut desk, thread, "cancel"), Some(0));
+    assert_eq!(remove(&mut desk, thread, "ok"), None);
 }

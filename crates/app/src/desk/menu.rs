@@ -2,9 +2,10 @@ use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
 use gpui_kit::*;
 use uuid::Uuid;
 
-use super::Desk;
 use super::scope::Scope;
 use super::spot::Spot;
+use super::{Desk, Sign};
+use crate::ui;
 
 type Act = fn(&mut Desk, Spot, &mut Window, &mut Context<Desk>);
 
@@ -70,14 +71,64 @@ impl Desk {
         };
         let away = match spot {
             Spot::Folder(..) => "Desfazer pasta",
-            _ => "Mover para a lixeira",
+            _ => "Remover",
         };
         menu.item(item("Renomear", |desk, spot, window, cx| {
             desk.name(spot, window, cx)
         }))
         .item(item(away, |desk, spot, window, cx| {
-            desk.discard(spot, window, cx)
+            desk.remove(spot, window, cx)
         }))
+    }
+
+    pub fn remove(&mut self, spot: Spot, window: &mut Window, cx: &mut Context<Self>) {
+        let text = match spot {
+            Spot::Folder(..) => return self.discard(spot, window, cx),
+            Spot::Thread(id) => {
+                let count = self
+                    .library
+                    .shelf(id)
+                    .map_or(0, |shelf| shelf.mains().count());
+                match count {
+                    0 => "Ela não tem sessões.".to_owned(),
+                    1 => "A sessão dela também será removida.".to_owned(),
+                    _ => format!("As {count} sessões dela também serão removidas."),
+                }
+            }
+            Spot::Session(thread, id) => {
+                let shelf = self.library.shelf(thread);
+                match shelf.map_or(0, |shelf| shelf.branches(id).count()) {
+                    0 => "A conversa inteira será removida.".to_owned(),
+                    1 => "A conversa inteira e a subsessão dela serão removidas.".to_owned(),
+                    count => {
+                        format!("A conversa inteira e as {count} subsessões dela serão removidas.")
+                    }
+                }
+            }
+        };
+        let text = if self.toiling(spot, cx) {
+            format!("{text} O agente está trabalhando e será interrompido.")
+        } else {
+            text
+        };
+        let title = format!("Remover \"{}\"?", self.label(spot));
+        let desk = cx.entity();
+        let act = move |window: &mut Window, cx: &mut App| {
+            desk.update(cx, |desk, cx| desk.discard(spot, window, cx));
+        };
+        ui::confirm(title, text, act, window, cx);
+    }
+
+    fn toiling(&self, spot: Spot, cx: &App) -> bool {
+        let shelf = self.library.shelf(spot.thread());
+        let mut heads = shelf.into_iter().flat_map(|shelf| &shelf.heads);
+        heads.any(|head| {
+            let inside = match spot {
+                Spot::Session(_, id) => head.id == id || head.within(id),
+                _ => true,
+            };
+            inside && matches!(self.sign(head.id, cx), Sign::Working | Sign::Paused)
+        })
     }
 
     fn folders(desk: &Entity<Self>, spot: Spot, cx: &App) -> Vec<(SharedString, Option<Uuid>)> {

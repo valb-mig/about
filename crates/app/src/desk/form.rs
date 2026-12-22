@@ -140,8 +140,17 @@ impl Render for Form {
                 this.child(
                     Button::new("discard")
                         .ghost()
-                        .label("Mover para a lixeira")
-                        .on_click(cx.listener(|_, _, _, cx| cx.emit(Verdict::Discard))),
+                        .label("Remover perfil")
+                        .on_click(cx.listener(|form, _, window, cx| {
+                            let title = format!("Remover \"{}\"?", form.profile.name);
+                            let form = cx.entity();
+                            let act = move |_: &mut Window, cx: &mut App| {
+                                form.update(cx, |_, cx| cx.emit(Verdict::Discard));
+                            };
+                            let text =
+                                "Todas as threads e sessões deste perfil também serão removidas.";
+                            ui::confirm(title, text, act, window, cx);
+                        })),
                 )
             })
             .child(div().flex_1())
