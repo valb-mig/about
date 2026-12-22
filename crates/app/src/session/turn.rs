@@ -1,6 +1,7 @@
 use std::rc::Rc;
 
 use about_core::agent::{Face, Step};
+use about_core::place::target;
 use gpui_kit::base::input::Copy;
 use gpui_kit::base::{SelectableText, TextSelection};
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
@@ -33,8 +34,12 @@ pub fn menu(index: usize, body: Div, text: &str, asker: Option<Asker>) -> impl I
             let text = text.clone();
             let selected = TextSelection::has_selection(window, cx);
             let menu = menu.when_some(ui::pointed(cx), |menu, link| {
-                let copy = PopupMenuItem::new("Copiar link").on_click(move |_, _, cx| {
-                    cx.write_to_clipboard(ClipboardItem::new_string(link.to_string()))
+                let (label, text) = match target(&link) {
+                    Some(path) => ("Copiar caminho", path.display().to_string()),
+                    None => ("Copiar link", link.to_string()),
+                };
+                let copy = PopupMenuItem::new(label).on_click(move |_, _, cx| {
+                    cx.write_to_clipboard(ClipboardItem::new_string(text.clone()))
                 });
                 menu.item(copy).separator()
             });

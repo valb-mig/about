@@ -10,6 +10,7 @@ use about_core::agent::{
 use about_core::attached::{Attached, add};
 use about_core::context::{Context as Note, brief};
 use about_core::image::{captioned, mentions};
+use about_core::place::linked;
 use about_core::profile::Profile;
 use about_core::session::{Errand, Head, Origin, Session, State, Topic, Voice, recall, topics};
 use about_core::store::{Place, Store};
@@ -665,13 +666,15 @@ impl Sheet {
             self.replies.push(match turn.voice {
                 Voice::User => None,
                 Voice::Agent => {
-                    Some(cx.new(|cx| TextViewState::markdown(&captioned(&turn.text), cx)))
+                    let dressed = self.dress(&turn.text);
+                    Some(cx.new(|cx| TextViewState::markdown(&dressed, cx)))
                 }
             });
         }
         if let (Some(turn), Some(Some(reply))) = (self.session.turns().last(), self.replies.last())
         {
-            reply.update(cx, |reply, cx| reply.set_text(&captioned(&turn.text), cx));
+            let dressed = self.dress(&turn.text);
+            reply.update(cx, |reply, cx| reply.set_text(&dressed, cx));
         }
         self.illustrate();
         self.arrange();
@@ -684,7 +687,7 @@ impl Sheet {
         let found = turns.iter().map(|turn| {
             let names = mentions(&turn.text).into_iter();
             let mut paths = Vec::new();
-            for path in names.filter_map(|name| self.find(&name)) {
+            for path in names.filter_map(|name| self.find(&name, ui::picture)) {
                 add(&mut paths, path);
             }
             paths
@@ -693,7 +696,7 @@ impl Sheet {
         self.pictures.extend(found);
     }
 
-    fn find(&self, name: &str) -> Option<PathBuf> {
+    fn find(&self, name: &str, fits: fn(&Path) -> bool) -> Option<PathBuf> {
         let path = match name.strip_prefix("~/") {
             Some(rest) => self.home.join(rest),
             None => self.folder.join(name),
@@ -702,7 +705,11 @@ impl Sheet {
         [Some(path), known]
             .into_iter()
             .flatten()
-            .find(|path| ui::picture(path))
+            .find(|path| fits(path))
+    }
+
+    fn dress(&self, text: &str) -> String {
+        linked(&captioned(text), |name| self.find(name, Path::exists))
     }
 
     pub(super) fn mine(&self) -> Vec<PathBuf> {
