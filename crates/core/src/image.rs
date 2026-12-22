@@ -27,3 +27,34 @@ pub fn mentions(text: &str) -> Vec<String> {
     }
     found
 }
+
+pub fn captioned(text: &str) -> String {
+    let parts = text.split('`').enumerate();
+    let parts = parts.map(|(index, part)| match index % 2 {
+        0 => captions(part),
+        _ => part.to_owned(),
+    });
+    parts.collect::<Vec<_>>().join("`")
+}
+
+fn captions(text: &str) -> String {
+    let mut shown = String::new();
+    let mut rest = text;
+    while let Some((before, after)) = rest.split_once("![") {
+        let image = after
+            .split_once("](")
+            .and_then(|(name, tail)| Some((name, tail.split_once(')')?)));
+        shown.push_str(before);
+        match image {
+            Some((name, (target, tail))) if drawn(Path::new(target)) => {
+                shown.push_str(name);
+                rest = tail;
+            }
+            _ => {
+                shown.push_str("![");
+                rest = after;
+            }
+        }
+    }
+    shown + rest
+}

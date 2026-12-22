@@ -1,4 +1,4 @@
-use about_core::image::mentions;
+use about_core::image::{captioned, mentions};
 
 #[test]
 fn images_are_found_however_they_are_written() {
@@ -18,4 +18,13 @@ fn images_are_found_however_they_are_written() {
 #[test]
 fn a_name_is_found_once_and_other_files_are_not() {
     assert_eq!(mentions("`a.png` e a.png, main.rs, png"), ["a.png"]);
+}
+
+#[test]
+fn an_image_written_in_the_text_leaves_only_its_name() {
+    let text = "Olha: ![Tela](/tmp/a.png) e `![x](b.png)`, ![solta e [link](c.md).";
+    assert_eq!(
+        captioned(text),
+        "Olha: Tela e `![x](b.png)`, ![solta e [link](c.md)."
+    );
 }

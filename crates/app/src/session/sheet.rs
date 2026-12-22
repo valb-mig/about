@@ -9,7 +9,7 @@ use about_core::agent::{
 };
 use about_core::attached::{Attached, add};
 use about_core::context::{Context as Note, brief};
-use about_core::image::mentions;
+use about_core::image::{captioned, mentions};
 use about_core::profile::Profile;
 use about_core::session::{Errand, Head, Origin, Session, State, Topic, Voice, recall, topics};
 use about_core::store::{Place, Store};
@@ -592,12 +592,14 @@ impl Sheet {
         for turn in &self.session.turns()[self.replies.len()..] {
             self.replies.push(match turn.voice {
                 Voice::User => None,
-                Voice::Agent => Some(cx.new(|cx| TextViewState::markdown(&turn.text, cx))),
+                Voice::Agent => {
+                    Some(cx.new(|cx| TextViewState::markdown(&captioned(&turn.text), cx)))
+                }
             });
         }
         if let (Some(turn), Some(Some(reply))) = (self.session.turns().last(), self.replies.last())
         {
-            reply.update(cx, |reply, cx| reply.set_text(&turn.text, cx));
+            reply.update(cx, |reply, cx| reply.set_text(&captioned(&turn.text), cx));
         }
         self.illustrate();
         self.arrange();
