@@ -172,7 +172,7 @@ impl Sheet {
             )
             .when(!self.wide() && !self.own().is_empty(), |this| {
                 let own = Files::new("strip", self.own(), self.looker(cx));
-                this.child(own.detach(self.detacher(cx)).strip())
+                this.child(own.detach(self.detacher(cx), self.own()).strip())
             })
             .child(
                 div()
@@ -258,7 +258,7 @@ impl Sheet {
             })
     }
 
-    fn looker(&self, cx: &mut Context<Self>) -> Look {
+    pub(super) fn looker(&self, cx: &mut Context<Self>) -> Look {
         let sheet = cx.entity();
         Rc::new(move |images, index, _, cx| {
             sheet.update(cx, |_, cx| cx.emit(Noted::Look(images, index)));
@@ -273,7 +273,7 @@ impl Sheet {
     }
 
     fn details(&self, cx: &mut Context<Self>) -> Div {
-        let (detach, around) = (self.detacher(cx), self.around());
+        let (detach, around, mine) = (self.detacher(cx), self.around(), self.mine());
         let part = |name: String| {
             div()
                 .flex()
@@ -310,9 +310,9 @@ impl Sheet {
                         this.child(note("Desligar não apaga o que o agente já leu."))
                     }),
             )
-            .when(!self.own().is_empty(), |this| {
-                let own = Files::new("own", self.own(), self.looker(cx)).detach(detach);
-                this.child(part("Só desta sessão".to_owned()).child(own.groups(MARGIN)))
+            .when(!mine.is_empty(), |this| {
+                let own = Files::new("own", &mine, self.looker(cx)).detach(detach, self.own());
+                this.child(part("Sessão".to_owned()).child(own.groups(MARGIN)))
             })
             .when(!around.is_empty(), |this| {
                 let shared = Files::new("shared", &around, self.looker(cx));
@@ -365,6 +365,7 @@ impl Render for Sheet {
         let (left, column) = (self.left(), self.column());
         let resting = self.resting();
         div()
+            .image_cache(retain_all("pictures"))
             .key_context(CONTEXT)
             .track_focus(&self.focus)
             .on_action(cx.listener(|sheet, _: &Stop, window, cx| sheet.escape(window, cx)))

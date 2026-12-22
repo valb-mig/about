@@ -2,6 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+use about_core::image::drawn;
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{Icon, StyledExt as _};
@@ -16,7 +17,7 @@ const GAP: Pixels = px(8.);
 const LEAST: Pixels = px(40.);
 const THUMB: Pixels = px(56.);
 const HEAVY: u64 = 12_000_000;
-const IMAGES: [&str; 6] = ["png", "jpg", "jpeg", "webp", "gif", "svg"];
+const TALL: Pixels = px(200.);
 
 pub type Detach = Rc<dyn Fn(&Path, &mut App)>;
 pub type Look = Rc<dyn Fn(Vec<PathBuf>, usize, &mut Window, &mut App)>;
@@ -27,6 +28,7 @@ pub struct Files {
     plain: Vec<PathBuf>,
     images: Vec<PathBuf>,
     detach: Option<Detach>,
+    loose: Vec<PathBuf>,
     look: Look,
 }
 
@@ -36,18 +38,20 @@ impl Files {
             .iter()
             .cloned()
             .partition::<Vec<_>, _>(|path| path.is_dir());
-        let (images, plain) = files.into_iter().partition(|path| image(path));
+        let (images, plain) = files.into_iter().partition(|path| picture(path));
         Self {
             scope,
             folders,
             plain,
             images,
             detach: None,
+            loose: Vec::new(),
             look,
         }
     }
 
-    pub fn detach(mut self, detach: Detach) -> Self {
+    pub fn detach(mut self, detach: Detach, loose: &[PathBuf]) -> Self {
+        self.loose = loose.to_vec();
         self.detach = Some(detach);
         self
     }
@@ -118,6 +122,13 @@ impl Files {
             })
     }
 
+    pub fn gallery(&self) -> Div {
+        div().flex().flex_wrap().gap(GAP).pt_3().children(
+            (0..self.images.len())
+                .map(|index| self.image(index, |picture| picture.h(TALL).max_w_full())),
+        )
+    }
+
     fn rows(&self, paths: &[PathBuf]) -> Vec<AnyElement> {
         let rows = paths.iter().map(|path| self.menu(path, file(path)));
         rows.collect()
@@ -133,7 +144,10 @@ impl Files {
             .cursor_pointer()
             .rounded(px(6.))
             .overflow_hidden()
+            .border_1()
+            .border_color(rgb(theme::LINE))
             .min_h(LEAST)
+            .min_w(LEAST)
             .bg(rgb(theme::DESK))
             .hover(|style| style.opacity(0.85))
             .on_click(move |_, window, cx| look(images.clone(), index, window, cx))
@@ -147,7 +161,8 @@ impl Files {
         let body = body
             .id(ElementId::Name(id))
             .tooltip(move |window, cx| Tooltip::new(whole.clone()).build(window, cx));
-        let Some(detach) = self.detach.clone() else {
+        let loose = self.loose.iter().any(|item| item == path);
+        let Some(detach) = self.detach.clone().filter(|_| loose) else {
             return body.into_any_element();
         };
         let path = path.to_owned();
@@ -159,10 +174,9 @@ impl Files {
     }
 }
 
-fn image(path: &Path) -> bool {
-    let kind = path.extension().and_then(|kind| kind.to_str());
-    let known = kind.is_some_and(|kind| IMAGES.contains(&kind.to_lowercase().as_str()));
-    known && fs::metadata(path).is_ok_and(|facts| facts.len() < HEAVY)
+pub fn picture(path: &Path) -> bool {
+    let light = |facts: fs::Metadata| facts.is_file() && facts.len() < HEAVY;
+    drawn(path) && fs::metadata(path).is_ok_and(light)
 }
 
 fn group(name: &'static str) -> Div {

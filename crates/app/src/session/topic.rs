@@ -16,7 +16,7 @@ use super::sheet::{NEWEST, Noted, Sheet};
 use super::turn::{self, Asker};
 use super::view::note;
 use crate::theme;
-use crate::ui::{self, Glyph, Judge, ago};
+use crate::ui::{self, Files, Glyph, Judge, ago};
 
 pub const GUTTER: Pixels = px(24.);
 const ROWS: (usize, usize) = (1, 10);
@@ -46,12 +46,17 @@ impl Sheet {
         let first = topic.turns[0];
         let asker = self.asker(topic.id, cx);
         let face = self.agent.face();
+        let look = self.looker(cx);
         let entries = topic.turns.iter().map(|index| {
             let turn = &self.session.turns()[*index];
             let body = match &self.replies[*index] {
                 Some(reply) => turn::agent(&face, reply).pt_8(),
                 None => turn::user(*index, &turn.text).when(*index != first, |this| this.pt_10()),
             };
+            let pictures = &self.pictures[*index];
+            let body = body.when(!pictures.is_empty(), |this| {
+                this.child(Files::new("picture", pictures, look.clone()).gallery())
+            });
             turn::menu(*index, body, &turn.text, asker.clone())
         });
         let activity = newest.then(|| self.activity(cx)).flatten();

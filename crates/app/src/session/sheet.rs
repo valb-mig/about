@@ -9,6 +9,7 @@ use about_core::agent::{
 };
 use about_core::attached::{Attached, add};
 use about_core::context::{Context as Note, brief};
+use about_core::image::mentions;
 use about_core::profile::Profile;
 use about_core::session::{Errand, Head, Origin, Session, State, Topic, Voice, recall, topics};
 use about_core::store::{Place, Store};
@@ -22,7 +23,7 @@ use uuid::Uuid;
 
 use super::field::Field;
 use super::topic::{Answer, blank};
-use crate::ui::Verdict;
+use crate::ui::{self, Verdict};
 
 pub const CONTEXT: &str = "Sheet";
 const PAUSE: Duration = Duration::from_millis(500);
@@ -64,6 +65,7 @@ pub struct Desktop {
 pub struct Sheet {
     pub(super) session: Session,
     pub(super) replies: Vec<Option<Entity<TextViewState>>>,
+    pub(super) pictures: Vec<Vec<PathBuf>>,
     pub(super) agent: Rc<dyn Agent>,
     pub(super) folder: PathBuf,
     pub(super) compose: Entity<TextareaState>,
@@ -159,6 +161,7 @@ impl Sheet {
             saved: turns.len(),
             session: Session::restore(turns),
             replies: Vec::new(),
+            pictures: Vec::new(),
             tuning,
             manner: profile.manner.clone(),
             inherit: profile.inherit,
@@ -596,8 +599,45 @@ impl Sheet {
         {
             reply.update(cx, |reply, cx| reply.set_text(&turn.text, cx));
         }
+        self.illustrate();
         self.arrange();
         self.keep(cx);
+    }
+
+    fn illustrate(&mut self) {
+        self.pictures.pop();
+        let turns = &self.session.turns()[self.pictures.len()..];
+        let found = turns.iter().map(|turn| {
+            let names = mentions(&turn.text).into_iter();
+            let mut paths = Vec::new();
+            for path in names.filter_map(|name| self.find(&name)) {
+                add(&mut paths, path);
+            }
+            paths
+        });
+        let found = found.collect::<Vec<_>>();
+        self.pictures.extend(found);
+    }
+
+    fn find(&self, name: &str) -> Option<PathBuf> {
+        let path = match name.strip_prefix("~/") {
+            Some(rest) => self.home.join(rest),
+            None => self.folder.join(name),
+        };
+        let known = self.attached.named(name).map(Path::to_owned);
+        [Some(path), known]
+            .into_iter()
+            .flatten()
+            .find(|path| ui::picture(path))
+    }
+
+    pub(super) fn mine(&self) -> Vec<PathBuf> {
+        let mut paths = self.head.attached.clone();
+        let fresh = self.pictures.iter().flatten();
+        for path in fresh.filter(|path| !self.shared.contains(path)) {
+            add(&mut paths, path.clone());
+        }
+        paths
     }
 
     pub(super) fn paste_files(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {

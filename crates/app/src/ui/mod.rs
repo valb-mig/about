@@ -12,7 +12,7 @@ pub mod viewer;
 
 pub use attach::{Take, attach};
 pub use avatar::{agent, emblem, face, user};
-pub use files::{Detach, Files, Look};
+pub use files::{Detach, Files, Look, picture};
 pub use glyph::Glyph;
 pub use margin::margin;
 pub use path::short;

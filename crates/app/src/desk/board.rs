@@ -315,7 +315,7 @@ impl Desk {
             desk.update(cx, |desk, cx| desk.look(images, index, window, cx));
         });
         let paths = attached.map_or(&[][..], |paths| paths);
-        let files = Files::new("board", paths, look).detach(detach);
+        let files = Files::new("board", paths, look).detach(detach, paths);
         let desk = cx.entity();
         let take: Take = Rc::new(move |paths, cx| {
             desk.update(cx, |desk, cx| desk.attach(thread, paths, cx));

@@ -20,6 +20,11 @@ impl Attached {
         self.folders().skip(1).map(Path::to_owned).collect()
     }
 
+    pub fn named(&self, name: &str) -> Option<&Path> {
+        let mut paths = self.0.iter().map(PathBuf::as_path);
+        paths.find(|path| path.file_name().is_some_and(|own| own == name))
+    }
+
     pub fn covers(&self, path: &Path) -> bool {
         let plain = path.components().all(|part| part.as_os_str() != "..");
         plain && self.0.iter().any(|item| path.starts_with(item))

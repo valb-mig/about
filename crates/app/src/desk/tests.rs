@@ -1236,3 +1236,25 @@ fn an_image_grows_with_the_wheel_and_moves_with_the_mouse(cx: &mut TestAppContex
     assert_eq!(zoom, 1.);
     assert_eq!(offset.map(|side| side.round()), Point::default());
 }
+
+#[gpui_kit::test]
+fn an_image_the_agent_mentions_shows_in_the_reply_and_in_the_session(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let folder = room.0.join("mesa");
+    fs::create_dir_all(folder.join("arte")).unwrap();
+    fs::write(folder.join("arte/capa.png"), "").unwrap();
+    let mut desk = open(&room, cx);
+    desk.cx.simulate_resize(size(px(1600.), px(900.)));
+    let own = folder.clone();
+    desk.sheet(|sheet, cx| sheet.take(vec![own], cx));
+    desk.write("faz a capa");
+    desk.say(Event::Text(
+        "Salvei em `arte/capa.png`, sem `falta.png`.".into(),
+    ));
+    desk.say(Event::Done);
+    let picture = ("picture", 2usize);
+    assert!(desk.shows(picture) && !desk.shows(("picture", 3usize)));
+    assert!(desk.shows(("own", 2usize)));
+    desk.click(picture);
+    assert!(desk.shows("viewer-close"));
+}
