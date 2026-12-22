@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::future::ready;
 use std::ops::Range;
 use std::path::PathBuf;
@@ -57,6 +58,7 @@ pub struct Sheet {
     pub(super) room: Size<Pixels>,
     pub(super) scroll: ListState,
     pub(super) trades: Vec<Range<usize>>,
+    pub(super) unfolded: HashSet<usize>,
     pub(super) loss: Option<String>,
     pub(super) focus: FocusHandle,
     store: Rc<dyn Store>,
@@ -162,6 +164,7 @@ impl Sheet {
             room: Size::default(),
             scroll: ListState::new(1, ListAlignment::Top, OVERDRAW),
             trades: Vec::new(),
+            unfolded: HashSet::new(),
             _typing: typing,
         };
         sheet.settle(thread);
@@ -228,8 +231,8 @@ impl Sheet {
             compose.set_placeholder(MORE, window, cx);
         });
         self.save_draft(cx);
-        self.deliver(ready, cx);
         self.rise();
+        self.deliver(ready, cx);
         cx.notify();
     }
 
@@ -418,8 +421,8 @@ impl Sheet {
 
     pub(super) fn resume(&mut self, cx: &mut Context<Self>) {
         let ready = self.session.resume();
-        self.deliver(ready, cx);
         self.rise();
+        self.deliver(ready, cx);
         cx.notify();
     }
 
@@ -442,7 +445,21 @@ impl Sheet {
         self.scroll.scroll_to(ListOffset::default());
     }
 
+    pub(super) fn resting(&self) -> bool {
+        let top = self.scroll.logical_scroll_top();
+        top.item_ix == 0 && top.offset_in_item <= px(0.)
+    }
+
+    pub(super) fn flip(&mut self, trade: usize, cx: &mut Context<Self>) {
+        if !self.unfolded.remove(&trade) {
+            self.unfolded.insert(trade);
+        }
+        cx.notify();
+    }
+
     fn pair(&mut self) {
+        let newest = self.trades.last().map(|trade| trade.start);
+        let reading = newest.filter(|_| !self.resting());
         let turns = self.session.turns();
         let starts = (0..turns.len()).filter(|index| turns[*index].voice == Voice::User);
         let starts = starts.collect::<Vec<_>>();
@@ -455,6 +472,9 @@ impl Sheet {
             .collect();
         let fresh = (self.trades.len() + 1).saturating_sub(self.scroll.item_count());
         if fresh > 0 {
+            if let Some(reading) = reading {
+                self.unfolded.insert(reading);
+            }
             self.scroll.splice(1..1, fresh);
         }
     }

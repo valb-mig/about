@@ -60,6 +60,6 @@
 
 **Context.** Com o campo no fim do texto, cada resposta empurrava o lugar de escrever.
 
-**Decision.** O campo fica preso no topo e a troca mais recente aparece logo abaixo. Dentro de uma troca a ordem é a da leitura: pergunta e depois resposta. O que o agente faz agora é uma linha discreta embaixo da resposta dele, só com a última coisa, e o botão de parar mora na barra do campo. A conversa usa a lista virtualizada do GPUI.
+**Decision.** O campo fica preso no topo e a troca mais recente aparece logo abaixo. Dentro de uma troca a ordem é a da leitura: pergunta e depois resposta. O que o agente faz agora é uma linha discreta embaixo da resposta dele, só com a última coisa, e o botão de parar mora na barra do campo. As trocas antigas ficam numa linha só, com o texto do usuário, e abrem com um clique; a que está sendo lida não fecha sozinha. A conversa usa a lista virtualizada do GPUI.
 
 **Consequences.** Escrever nunca sai do lugar, e ler uma troca antiga não pula quando chega resposta nova. Conversas longas custam só o que está na tela.

@@ -115,6 +115,14 @@ impl Bench<'_> {
         })
     }
 
+    fn shows(&mut self, id: impl Into<ElementId>) -> bool {
+        let id = id.into();
+        self.cx.update(|window, cx| {
+            window.render_frame(cx);
+            window.try_find(id).is_some()
+        })
+    }
+
     fn turns(&mut self) -> Vec<String> {
         self.desk.read_with(self.cx, |desk, cx| {
             let sheet = &desk.sheets[&desk.at.id()].0;
@@ -498,6 +506,7 @@ fn the_newest_exchange_is_on_top_and_the_field_stays(cx: &mut TestAppContext) {
     desk.say(Event::Text("resposta dois\n\n".repeat(8)));
     desk.say(Event::Done);
     assert_eq!(desk.top("send"), field);
+    desk.click(("trade", 0usize));
     let tops = [0usize, 1, 2, 3].map(|index| desk.top(("entry", index)));
     assert!(field < tops[2], "{tops:?}");
     assert!(tops[2] < tops[3], "{tops:?}");
@@ -515,6 +524,8 @@ fn reading_an_old_exchange_is_not_pushed_by_a_new_reply(cx: &mut TestAppContext)
         desk.say(Event::Done);
     }
     desk.write("mais uma");
+    desk.click(("trade", 4usize));
+    desk.click(("trade", 6usize));
     desk.cx.update(|window, cx| {
         window.render_frame(cx);
         let delta = ScrollDelta::Pixels(point(px(0.), px(-1500.)));
@@ -524,4 +535,42 @@ fn reading_an_old_exchange_is_not_pushed_by_a_new_reply(cx: &mut TestAppContext)
     desk.say(Event::Text("linha\n\n".repeat(30)));
     desk.say(Event::Done);
     assert_eq!(desk.top(("entry", 5usize)), before);
+}
+
+#[gpui_kit::test]
+fn old_exchanges_show_only_what_was_written(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    for text in ["primeira", "segunda"] {
+        desk.write(text);
+        desk.say(Event::Text("resposta".into()));
+        desk.say(Event::Done);
+    }
+    assert!(desk.shows(("entry", 3usize)));
+    assert!(desk.shows(("trade", 0usize)));
+    assert!(!desk.shows(("entry", 1usize)));
+    desk.cx.update(|window, cx| {
+        window.click_at(("trade", 0usize), point(px(8.), px(20.)), cx);
+    });
+    assert!(desk.shows(("entry", 1usize)));
+    desk.click(("fold", 0usize));
+    assert!(!desk.shows(("entry", 1usize)));
+}
+
+#[gpui_kit::test]
+fn a_reply_being_read_does_not_fold(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("um");
+    desk.write("dois");
+    desk.say(Event::Text("linha\n\n".repeat(40)));
+    desk.cx.update(|window, cx| {
+        window.render_frame(cx);
+        let delta = ScrollDelta::Pixels(point(px(0.), px(-400.)));
+        window.scroll(("entry", 0usize), delta, cx);
+    });
+    let before = desk.top(("entry", 1usize));
+    desk.say(Event::Done);
+    assert_eq!(desk.sent(), ["um", "dois"]);
+    assert!((desk.top(("entry", 1usize)) - before).abs() < px(40.));
 }

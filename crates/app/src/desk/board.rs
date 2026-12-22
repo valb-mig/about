@@ -1,5 +1,3 @@
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use about_core::session::{Head, Voice};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::menu::ContextMenuExt as _;
@@ -13,7 +11,7 @@ use super::sidebar::mark;
 use super::spot::Spot;
 use super::{Desk, Sign};
 use crate::theme;
-use crate::ui::{Glyph, short};
+use crate::ui::{Glyph, ago, short};
 
 const EDGE: Pixels = px(32.);
 const GAP: Pixels = px(16.);
@@ -285,19 +283,5 @@ impl Desk {
                         cx.listener(move |desk, _, window, cx| desk.attach(thread, window, cx)),
                     ),
             )
-    }
-}
-
-fn ago(at: u64) -> String {
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|time| time.as_secs())
-        .unwrap_or_default();
-    match now.saturating_sub(at) / 60 {
-        0 => "agora".to_owned(),
-        minutes @ 1..60 => format!("há {minutes} min"),
-        minutes @ 60..1440 => format!("há {} h", minutes / 60),
-        minutes @ 1440..2880 => format!("ontem, há {} h", minutes / 60),
-        minutes => format!("há {} dias", minutes / 1440),
     }
 }

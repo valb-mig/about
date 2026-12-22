@@ -12,17 +12,23 @@ use gpui_kit::*;
 use super::sheet::{CONTEXT, Sheet, Stop};
 use super::{turn, work};
 use crate::theme;
-use crate::ui::{self, Change, Glyph, short};
+use crate::ui::{self, Change, Glyph, ago, short};
 
 const COLUMN: Pixels = px(720.);
 const MARGIN: Pixels = px(240.);
 const GAP: Pixels = px(48.);
 const EDGE: Pixels = px(32.);
+const GUTTER: Pixels = px(24.);
 const TOP: Pixels = px(32.);
 
 impl Sheet {
-    fn trade(&self, index: usize) -> Option<Div> {
+    fn trade(&self, index: usize, cx: &mut Context<Self>) -> Option<AnyElement> {
         let trade = self.trades.iter().rev().nth(index)?;
+        let start = trade.start;
+        let newest = index == 0;
+        if !newest && !self.unfolded.contains(&start) {
+            return Some(self.folded(start, cx).into_any_element());
+        }
         let entries = trade.clone().map(|index| {
             let turn = &self.session.turns()[index];
             let body = match &self.replies[index] {
@@ -31,19 +37,68 @@ impl Sheet {
             };
             turn::menu(index, body, &turn.text)
         });
-        let trace = (index == 0).then(|| self.trace()).flatten();
-        Some(div().pb_16().children(entries).children(trace))
+        let trace = newest.then(|| self.trace()).flatten();
+        Some(
+            div()
+                .relative()
+                .pb_12()
+                .when(!newest, |this| {
+                    this.pt_6().child(
+                        arrow(Glyph::Down, px(30.))
+                            .id(("fold", start))
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |sheet, _, _, cx| sheet.flip(start, cx)))
+                            .test_support(),
+                    )
+                })
+                .children(entries)
+                .children(trace)
+                .into_any_element(),
+        )
+    }
+
+    fn folded(&self, start: usize, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let turn = &self.session.turns()[start];
+        let line = turn.text.split_whitespace().collect::<Vec<_>>().join(" ");
+        let row = div()
+            .relative()
+            .flex()
+            .items_center()
+            .gap_4()
+            .h(px(40.))
+            .child(arrow(Glyph::Right, px(12.)))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_size(px(16.))
+                    .font_medium()
+                    .child(line),
+            )
+            .child(note(ago(turn.at)).flex_none());
+        div()
+            .id(("trade", start))
+            .ml(-GUTTER)
+            .pl(GUTTER)
+            .test_support()
+            .cursor_pointer()
+            .text_color(rgb(theme::GRAPHITE))
+            .hover(|style| style.text_color(rgb(theme::PENCIL)))
+            .on_click(cx.listener(move |sheet, _, _, cx| sheet.flip(start, cx)))
+            .child(turn::menu(start, row, &turn.text))
     }
 
     fn item(&mut self, index: usize, _: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let content = match index.checked_sub(1) {
-            Some(index) => self.trade(index),
+            Some(index) => self.trade(index, cx),
             None => Some(
                 div()
                     .pt_8()
                     .children(self.fault().map(|fault| fault.pb_8()))
                     .children(self.asking(cx).map(|ask| ask.pb_16()))
-                    .children(self.waiting(cx).map(|queue| queue.pb_16())),
+                    .children(self.waiting(cx).map(|queue| queue.pb_16()))
+                    .into_any_element(),
             ),
         };
         div()
@@ -275,8 +330,7 @@ impl Sheet {
 impl Render for Sheet {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (left, column) = (self.left(), self.column());
-        let top = self.scroll.logical_scroll_top();
-        let resting = top.item_ix == 0 && top.offset_in_item <= px(0.);
+        let resting = self.resting();
         div()
             .key_context(CONTEXT)
             .track_focus(&self.focus)
@@ -309,6 +363,16 @@ impl Render for Sheet {
                 this.child(self.margin(left + COLUMN + GAP))
             })
     }
+}
+
+fn arrow(glyph: Glyph, top: Pixels) -> Div {
+    div()
+        .absolute()
+        .top(top)
+        .left(-GUTTER)
+        .size(px(16.))
+        .text_color(rgb(theme::FADED))
+        .child(Icon::from(glyph).size(px(16.)))
 }
 
 fn note(text: impl Into<SharedString>) -> Div {
