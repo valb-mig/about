@@ -1157,3 +1157,24 @@ fn a_pasted_image_is_attached_and_named_in_the_text(cx: &mut TestAppContext) {
     desk.write("e esta");
     assert_eq!(desk.turns()[1], "imagem-2.png e esta");
 }
+
+#[gpui_kit::test]
+fn an_attached_image_opens_in_the_viewer(cx: &mut TestAppContext) {
+    let room = Room::new();
+    fs::create_dir_all(&room.0).unwrap();
+    let paths = ["a.png", "nota.txt", "b.PNG"].map(|name| room.0.join(name));
+    paths.iter().for_each(|path| fs::write(path, "").unwrap());
+    let mut desk = open(&room, cx);
+    let thread = desk.at().thread();
+    desk.visit(Spot::Thread(thread));
+    let whole = desk.desk.clone();
+    whole.update(desk.cx, |desk, cx| desk.attach(thread, paths.to_vec(), cx));
+    assert!(!desk.shows(("board", 4usize)));
+    desk.click(("board", 3usize));
+    assert!(desk.shows("viewer-next"));
+    desk.cx.simulate_keystrokes("right");
+    desk.click("picture");
+    assert!(desk.shows("picture"));
+    desk.cx.simulate_keystrokes("escape");
+    assert!(!desk.shows("viewer-next"));
+}

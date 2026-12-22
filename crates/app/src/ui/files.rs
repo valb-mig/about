@@ -1,41 +1,184 @@
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use gpui_kit::component::Icon;
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
 use gpui_kit::component::tooltip::Tooltip;
+use gpui_kit::component::{Icon, StyledExt as _};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use super::{Glyph, short};
 use crate::theme;
 
-pub type Detach = Rc<dyn Fn(&Path, &mut App)>;
+const TILE: Pixels = px(110.);
+const GAP: Pixels = px(8.);
+const LEAST: Pixels = px(40.);
+const THUMB: Pixels = px(56.);
+const HEAVY: u64 = 12_000_000;
+const IMAGES: [&str; 6] = ["png", "jpg", "jpeg", "webp", "gif", "svg"];
 
-pub fn files(paths: &[PathBuf], detach: &Detach) -> Vec<AnyElement> {
-    paths
-        .iter()
-        .enumerate()
-        .map(|(index, path)| {
-            let (path, detach) = (path.clone(), detach.clone());
-            file(&path)
-                .id(("file", index))
-                .context_menu(move |menu, _, _| {
-                    let (path, detach) = (path.clone(), detach.clone());
-                    menu.item(
-                        PopupMenuItem::new("Desanexar").on_click(move |_, _, cx| detach(&path, cx)),
-                    )
-                })
-                .into_any_element()
-        })
-        .collect()
+pub type Detach = Rc<dyn Fn(&Path, &mut App)>;
+pub type Look = Rc<dyn Fn(Vec<PathBuf>, usize, &mut Window, &mut App)>;
+
+pub struct Files {
+    scope: &'static str,
+    folders: Vec<PathBuf>,
+    plain: Vec<PathBuf>,
+    images: Vec<PathBuf>,
+    detach: Option<Detach>,
+    look: Look,
 }
 
-pub fn file(path: &Path) -> Div {
-    let whole = short(path);
+impl Files {
+    pub fn new(scope: &'static str, paths: &[PathBuf], look: Look) -> Self {
+        let (folders, files) = paths
+            .iter()
+            .cloned()
+            .partition::<Vec<_>, _>(|path| path.is_dir());
+        let (images, plain) = files.into_iter().partition(|path| image(path));
+        Self {
+            scope,
+            folders,
+            plain,
+            images,
+            detach: None,
+            look,
+        }
+    }
+
+    pub fn detach(mut self, detach: Detach) -> Self {
+        self.detach = Some(detach);
+        self
+    }
+
+    pub fn groups(&self, width: Pixels) -> Div {
+        let count = ((width + GAP) / (TILE + GAP)).floor().max(1.);
+        let tile = (width - GAP * (count - 1.)) / count;
+        let mut columns = vec![Vec::new(); count as usize];
+        for index in 0..self.images.len() {
+            let column = index % columns.len();
+            columns[column].push(index);
+        }
+        let grid = div()
+            .image_cache(retain_all((self.scope, 1usize)))
+            .flex()
+            .items_start()
+            .gap(GAP)
+            .pt_1()
+            .children(columns.into_iter().map(|column| {
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_none()
+                    .w(tile)
+                    .gap(GAP)
+                    .children(
+                        column
+                            .into_iter()
+                            .map(|index| self.image(index, |picture| picture.w(tile))),
+                    )
+            }));
+        div()
+            .w_full()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .when(!self.folders.is_empty(), |this| {
+                this.child(group("Pastas").children(self.rows(&self.folders)))
+            })
+            .when(!self.plain.is_empty() || !self.images.is_empty(), |this| {
+                this.child(
+                    group("Arquivos")
+                        .children(self.rows(&self.plain))
+                        .when(!self.images.is_empty(), |this| this.child(grid)),
+                )
+            })
+    }
+
+    pub fn strip(&self) -> Div {
+        div()
+            .w_full()
+            .children(self.rows(&self.folders))
+            .children(self.rows(&self.plain))
+            .when(!self.images.is_empty(), |this| {
+                this.child(
+                    div()
+                        .image_cache(retain_all((self.scope, 1usize)))
+                        .flex()
+                        .flex_wrap()
+                        .gap(GAP)
+                        .pt_1()
+                        .children((0..self.images.len()).map(|index| {
+                            self.image(index, |picture| {
+                                picture.size(THUMB).object_fit(ObjectFit::Cover)
+                            })
+                        })),
+                )
+            })
+    }
+
+    fn rows(&self, paths: &[PathBuf]) -> Vec<AnyElement> {
+        let rows = paths.iter().map(|path| self.menu(path, file(path)));
+        rows.collect()
+    }
+
+    fn image(&self, index: usize, shape: impl Fn(Img) -> Img) -> AnyElement {
+        let path = &self.images[index];
+        let (images, look) = (self.images.clone(), self.look.clone());
+        let picture = shape(img(path.clone())).rounded(px(6.));
+        let frame = div()
+            .id((self.scope, index + 2))
+            .test_support()
+            .cursor_pointer()
+            .rounded(px(6.))
+            .overflow_hidden()
+            .min_h(LEAST)
+            .bg(rgb(theme::DESK))
+            .hover(|style| style.opacity(0.85))
+            .on_click(move |_, window, cx| look(images.clone(), index, window, cx))
+            .child(picture);
+        self.menu(path, div().child(frame))
+    }
+
+    fn menu(&self, path: &Path, body: Div) -> AnyElement {
+        let id = SharedString::from(format!("{}:{}", self.scope, path.display()));
+        let whole = short(path);
+        let body = body
+            .id(ElementId::Name(id))
+            .tooltip(move |window, cx| Tooltip::new(whole.clone()).build(window, cx));
+        let Some(detach) = self.detach.clone() else {
+            return body.into_any_element();
+        };
+        let path = path.to_owned();
+        body.context_menu(move |menu, _, _| {
+            let (path, detach) = (path.clone(), detach.clone());
+            menu.item(PopupMenuItem::new("Desanexar").on_click(move |_, _, cx| detach(&path, cx)))
+        })
+        .into_any_element()
+    }
+}
+
+fn image(path: &Path) -> bool {
+    let kind = path.extension().and_then(|kind| kind.to_str());
+    let known = kind.is_some_and(|kind| IMAGES.contains(&kind.to_lowercase().as_str()));
+    known && fs::metadata(path).is_ok_and(|facts| facts.len() < HEAVY)
+}
+
+fn group(name: &'static str) -> Div {
+    div().w_full().flex().flex_col().child(
+        div()
+            .text_size(px(13.))
+            .font_medium()
+            .text_color(rgb(theme::FADED))
+            .child(name),
+    )
+}
+
+fn file(path: &Path) -> Div {
     let (glyph, label) = match path.file_name() {
         Some(name) if !path.is_dir() => (Glyph::File, name.to_string_lossy().into_owned()),
-        _ => (Glyph::Folder, whole.clone()),
+        _ => (Glyph::Folder, short(path)),
     };
     div()
         .w_full()
@@ -46,13 +189,5 @@ pub fn file(path: &Path) -> Div {
         .text_size(px(13.))
         .text_color(rgb(theme::GRAPHITE))
         .child(Icon::from(glyph).size(px(16.)).flex_none())
-        .child(
-            div()
-                .id(ElementId::Name(whole.clone().into()))
-                .flex_1()
-                .min_w_0()
-                .truncate()
-                .tooltip(move |window, cx| Tooltip::new(whole.clone()).build(window, cx))
-                .child(label),
-        )
+        .child(div().flex_1().min_w_0().truncate().child(label))
 }

@@ -29,7 +29,7 @@ use uuid::Uuid;
 use crate::library::Library;
 use crate::session::{Desktop, Noted, Sheet};
 use crate::theme;
-use crate::ui::{Glyph, ago};
+use crate::ui::{Glyph, Viewer, ago, viewer};
 
 use form::Form;
 use panel::Panel;
@@ -45,6 +45,7 @@ const BRANCH: &str = "Subsessão nova";
 actions!(desk, [NewSession, NewThread, ToggleSidebar]);
 
 pub fn bind(cx: &mut App) {
+    viewer::bind(cx);
     cx.bind_keys([
         KeyBinding::new("ctrl-n", NewSession, Some(CONTEXT)),
         KeyBinding::new("ctrl-shift-n", NewThread, Some(CONTEXT)),
@@ -75,6 +76,7 @@ pub struct Desk {
     naming: Option<Naming>,
     form: Option<(Entity<Form>, Subscription)>,
     panel: Option<Panel>,
+    viewer: Option<(Entity<Viewer>, Subscription)>,
     stood: HashMap<Uuid, Spot>,
     at: Spot,
     sidebar: bool,
@@ -110,6 +112,7 @@ impl Desk {
             naming: None,
             form: None,
             panel: None,
+            viewer: None,
             stood: HashMap::new(),
             at: Spot::Thread(thread),
             sidebar: true,
@@ -192,6 +195,9 @@ impl Desk {
                 Noted::Judged(context, verdict) => {
                     let place = sheet.read(cx).place();
                     desk.judge(place, *context, verdict, cx);
+                }
+                Noted::Look(images, index) => {
+                    return desk.look(images.clone(), *index, window, cx);
                 }
                 Noted::Branch(topic, passage) => {
                     return desk.open_branch(sheet, *topic, passage, window, cx);
@@ -399,6 +405,23 @@ impl Desk {
                 .for_each(|path| add(&mut thread.attached, path))
         });
         self.settle(thread, cx);
+    }
+
+    pub fn look(
+        &mut self,
+        images: Vec<PathBuf>,
+        index: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let viewer = cx.new(|cx| Viewer::new(images, index, window, cx));
+        let closed = cx.subscribe_in(&viewer, window, |desk, _, _: &DismissEvent, window, cx| {
+            desk.viewer = None;
+            desk.return_focus(window, cx);
+            cx.notify();
+        });
+        self.viewer = Some((viewer, closed));
+        cx.notify();
     }
 
     fn detach(&mut self, thread: Uuid, path: &Path, cx: &mut Context<Self>) {
@@ -630,6 +653,7 @@ impl Render for Desk {
                     .into_any_element(),
             ),
         };
+        let viewer = self.viewer.as_ref().map(|(viewer, _)| viewer.clone());
         let loss = self.library.loss.clone();
         div()
             .key_context(CONTEXT)
@@ -642,6 +666,7 @@ impl Render for Desk {
                 desk.sidebar = !desk.sidebar;
                 cx.notify();
             }))
+            .relative()
             .flex()
             .size_full()
             .text_color(rgb(theme::INK))
@@ -678,5 +703,13 @@ impl Render for Desk {
                     }))
                     .child(div().flex_1().min_h_0().children(content)),
             )
+            .children(viewer.map(|viewer| {
+                div()
+                    .absolute()
+                    .inset_0()
+                    .rounded(corners.top_left)
+                    .overflow_hidden()
+                    .child(viewer)
+            }))
     }
 }

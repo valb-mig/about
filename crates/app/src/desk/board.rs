@@ -15,7 +15,7 @@ use super::spot::Spot;
 use super::{Desk, Sign};
 use crate::library::Shelf;
 use crate::theme;
-use crate::ui::{self, Detach, Glyph, Take, ago};
+use crate::ui::{self, Detach, Files, Glyph, Look, Take, ago};
 
 const EDGE: Pixels = px(32.);
 const GAP: Pixels = px(16.);
@@ -79,7 +79,7 @@ impl Desk {
                 .child(self.cards(thread, &inside, card, cx))
         });
         let folders = folders.collect::<Vec<_>>();
-        let extras = self.extras(shelf, cx);
+        let extras = self.extras(shelf, MARGIN, cx);
         div()
             .relative()
             .h_full()
@@ -142,17 +142,11 @@ impl Desk {
                             this.child(self.cards(thread, &loose, card, cx))
                         })
                         .children(folders)
-                        .when(!wide, |this| this.child(self.extras(shelf, cx))),
+                        .when(!wide, |this| this.child(self.extras(shelf, width, cx))),
                 ),
             )
             .when(wide, |this| {
-                this.child(
-                    extras
-                        .absolute()
-                        .top(EDGE)
-                        .left(left + width + SPLIT)
-                        .w(MARGIN),
-                )
+                this.child(ui::margin(left + width + SPLIT, MARGIN).child(extras.pt(EDGE).pb_8()))
             })
     }
 
@@ -254,13 +248,13 @@ impl Desk {
             .into_any_element()
     }
 
-    fn extras(&self, shelf: &Shelf, cx: &mut Context<Self>) -> Div {
+    fn extras(&self, shelf: &Shelf, width: Pixels, cx: &mut Context<Self>) -> Div {
         div()
             .flex()
             .flex_col()
             .gap_8()
             .child(self.notes(shelf, cx))
-            .child(self.files(shelf.thread.id, cx))
+            .child(self.files(shelf.thread.id, width, cx))
     }
 
     fn notes(&self, shelf: &Shelf, cx: &mut Context<Self>) -> Div {
@@ -307,7 +301,7 @@ impl Desk {
         section("Contextos", about).children(rows)
     }
 
-    fn files(&self, thread: Uuid, cx: &mut Context<Self>) -> Div {
+    fn files(&self, thread: Uuid, width: Pixels, cx: &mut Context<Self>) -> Div {
         let attached = self
             .library
             .shelf(thread)
@@ -316,15 +310,20 @@ impl Desk {
         let detach: Detach = Rc::new(move |path, cx| {
             desk.update(cx, |desk, cx| desk.detach(thread, path, cx));
         });
-        let rows = attached
-            .map(|paths| ui::files(paths, &detach))
-            .unwrap_or_default();
+        let desk = cx.entity();
+        let look: Look = Rc::new(move |images, index, window, cx| {
+            desk.update(cx, |desk, cx| desk.look(images, index, window, cx));
+        });
+        let paths = attached.map_or(&[][..], |paths| paths);
+        let files = Files::new("board", paths, look).detach(detach);
         let desk = cx.entity();
         let take: Take = Rc::new(move |paths, cx| {
             desk.update(cx, |desk, cx| desk.attach(thread, paths, cx));
         });
         section("Arquivos", "Todas as sessões enxergam.")
-            .children(rows)
+            .when(!paths.is_empty(), |this| {
+                this.child(files.groups(width).pt_2())
+            })
             .child(ui::attach(false, take))
     }
 }

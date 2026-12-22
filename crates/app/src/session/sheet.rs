@@ -48,6 +48,7 @@ pub enum Noted {
     Call(Call),
     Judged(Uuid, Verdict),
     Branch(Uuid, String),
+    Look(Vec<PathBuf>, usize),
     Changed,
     Ended,
 }
@@ -241,6 +242,14 @@ impl Sheet {
 
     pub(super) fn own(&self) -> &[PathBuf] {
         &self.head.attached
+    }
+
+    pub(super) fn around(&self) -> Vec<PathBuf> {
+        let mut paths = self.shared.clone();
+        if self.attached.root().is_none() {
+            paths.push(self.home.clone());
+        }
+        paths
     }
 
     pub fn take(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {

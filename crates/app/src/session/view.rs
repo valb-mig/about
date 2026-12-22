@@ -15,7 +15,7 @@ use super::sheet::{CONTEXT, Noted, Sheet, Stop};
 use super::topic::blank;
 use super::{turn, work};
 use crate::theme;
-use crate::ui::{self, Change, Detach, Glyph, Take};
+use crate::ui::{self, Change, Detach, Files, Glyph, Look, Take};
 
 const COLUMN: Pixels = px(720.);
 const MARGIN: Pixels = px(240.);
@@ -171,7 +171,8 @@ impl Sheet {
                     .child(Textarea::new(&self.compose)),
             )
             .when(!self.wide() && !self.own().is_empty(), |this| {
-                this.child(div().children(ui::files(self.own(), &self.detacher(cx))))
+                let own = Files::new("strip", self.own(), self.looker(cx));
+                this.child(own.detach(self.detacher(cx)).strip())
             })
             .child(
                 div()
@@ -257,6 +258,13 @@ impl Sheet {
             })
     }
 
+    fn looker(&self, cx: &mut Context<Self>) -> Look {
+        let sheet = cx.entity();
+        Rc::new(move |images, index, _, cx| {
+            sheet.update(cx, |_, cx| cx.emit(Noted::Look(images, index)));
+        })
+    }
+
     fn detacher(&self, cx: &mut Context<Self>) -> Detach {
         let sheet = cx.entity();
         Rc::new(move |path, cx| {
@@ -265,7 +273,7 @@ impl Sheet {
     }
 
     fn details(&self, cx: &mut Context<Self>) -> Div {
-        let detach = self.detacher(cx);
+        let (detach, around) = (self.detacher(cx), self.around());
         let part = |name: String| {
             div()
                 .flex()
@@ -303,11 +311,13 @@ impl Sheet {
                     }),
             )
             .when(!self.own().is_empty(), |this| {
-                this.child(
-                    part("Só desta sessão".to_owned()).children(ui::files(self.own(), &detach)),
-                )
+                let own = Files::new("own", self.own(), self.looker(cx)).detach(detach);
+                this.child(part("Só desta sessão".to_owned()).child(own.groups(MARGIN)))
             })
-            .child(part("Arquivos".to_owned()).child(ui::file(&self.folder)))
+            .when(!around.is_empty(), |this| {
+                let shared = Files::new("shared", &around, self.looker(cx));
+                this.child(part("Arquivos".to_owned()).child(shared.groups(MARGIN)))
+            })
     }
 
     fn summary(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -395,11 +405,8 @@ impl Render for Sheet {
             )
             .when(self.wide(), |this| {
                 this.child(
-                    self.details(cx)
-                        .absolute()
-                        .top(TOP)
-                        .left(left + COLUMN + GAP)
-                        .pt_1(),
+                    ui::margin(left + COLUMN + GAP, MARGIN)
+                        .child(self.details(cx).pt(TOP + px(4.)).pb_8()),
                 )
             })
     }
