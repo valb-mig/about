@@ -51,6 +51,7 @@ pub enum Noted {
     Judged(Uuid, Verdict),
     Branch(Uuid, String),
     Look(Vec<PathBuf>, usize),
+    Detach(PathBuf),
     Changed,
     Ended,
 }
@@ -296,6 +297,10 @@ impl Sheet {
         self.gather();
     }
 
+    pub(super) fn shared(&self) -> &[PathBuf] {
+        &self.shared
+    }
+
     pub(super) fn own(&self) -> &[PathBuf] {
         &self.head.attached
     }
@@ -316,7 +321,11 @@ impl Sheet {
     }
 
     pub(super) fn detach(&mut self, path: &Path, cx: &mut Context<Self>) {
-        self.head.attached.retain(|item| item != path);
+        if self.own().iter().any(|item| item == path) {
+            self.head.attached.retain(|item| item != path);
+        } else {
+            add(&mut self.head.hidden, path.to_owned());
+        }
         self.kept(cx);
     }
 
@@ -690,7 +699,9 @@ impl Sheet {
     pub(super) fn mine(&self) -> Vec<PathBuf> {
         let mut paths = self.head.attached.clone();
         let fresh = self.pictures.iter().flatten();
-        for path in fresh.filter(|path| !self.shared.contains(path)) {
+        let listed =
+            |path: &&PathBuf| !self.shared.contains(path) && !self.head.hidden.contains(path);
+        for path in fresh.filter(listed) {
             add(&mut paths, path.clone());
         }
         paths

@@ -289,6 +289,7 @@ impl Desk {
                 Noted::Look(images, index) => {
                     return desk.look(images.clone(), *index, window, cx);
                 }
+                Noted::Detach(path) => return desk.detach(thread, path, cx),
                 Noted::Branch(topic, passage) => {
                     return desk.open_branch(sheet, *topic, passage, window, cx);
                 }

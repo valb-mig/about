@@ -1522,3 +1522,37 @@ fn an_attachment_leaves_only_after_you_confirm(cx: &mut TestAppContext) {
     }
     assert!(paths[1].exists());
 }
+
+#[gpui_kit::test]
+fn the_session_margin_removes_what_was_cited_and_what_is_shared(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let folder = room.0.join("mesa");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join("capa.png"), "").unwrap();
+    let mut desk = open(&room, cx);
+    desk.cx.simulate_resize(size(px(1800.), px(900.)));
+    desk.cx.run_until_parked();
+    let thread = desk.at().thread();
+    let (whole, shared) = (desk.desk.clone(), folder.clone());
+    whole.update(desk.cx, |desk, cx| desk.attach(thread, vec![shared], cx));
+    desk.write("faz a capa");
+    desk.say(Event::Text("Salvei em `capa.png`.".into()));
+    desk.say(Event::Done);
+    let mut remove = |scope: &str, path: PathBuf| {
+        let id = format!("{scope}:{}", path.display());
+        desk.cx.update(|window, cx| {
+            window.render_frame(cx);
+            window.hover(ElementId::Name(id.clone().into()), cx);
+        });
+        desk.click(ElementId::Name(format!("remove-{id}").into()));
+        desk.click("ok");
+        desk.shows(ElementId::Name(id.into()))
+    };
+    assert!(!remove("own", folder.join("capa.png")));
+    assert!(!remove("shared", folder.clone()));
+    assert!(desk.shows(("picture", 2usize)));
+    let left = desk.desk.read_with(desk.cx, |desk, _| {
+        desk.library.shelf(thread).unwrap().thread.attached.len()
+    });
+    assert_eq!(left, 0);
+}

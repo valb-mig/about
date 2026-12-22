@@ -21,6 +21,7 @@ const HEAVY: u64 = 12_000_000;
 const TALL: Pixels = px(200.);
 
 pub type Detach = Rc<dyn Fn(&Path, &mut App)>;
+pub type Farewell = Rc<dyn Fn(&Path) -> &'static str>;
 pub type Look = Rc<dyn Fn(Vec<PathBuf>, usize, &mut Window, &mut App)>;
 
 pub struct Files {
@@ -30,6 +31,7 @@ pub struct Files {
     images: Vec<PathBuf>,
     detach: Option<Detach>,
     loose: Vec<PathBuf>,
+    farewell: Farewell,
     look: Look,
 }
 
@@ -47,11 +49,13 @@ impl Files {
             images,
             detach: None,
             loose: Vec::new(),
+            farewell: Rc::new(|_| ""),
             look,
         }
     }
 
-    pub fn detach(mut self, detach: Detach, loose: &[PathBuf]) -> Self {
+    pub fn detach(mut self, detach: Detach, loose: &[PathBuf], farewell: Farewell) -> Self {
+        self.farewell = farewell;
         self.loose = loose.to_vec();
         self.detach = Some(detach);
         self
@@ -167,6 +171,7 @@ impl Files {
         let Some(detach) = self.detach.clone().filter(|_| loose) else {
             return body.into_any_element();
         };
+        let farewell = (self.farewell)(path);
         let (path, again) = (path.to_owned(), detach.clone());
         let same = path.clone();
         let remove = Button::new(ElementId::Name(format!("remove-{id}").into()))
@@ -175,7 +180,7 @@ impl Files {
             .tooltip("Tirar")
             .on_click(move |_, window, cx| {
                 cx.stop_propagation();
-                confirm(same.clone(), again.clone(), window, cx)
+                confirm(same.clone(), again.clone(), farewell, window, cx)
             });
         body.relative()
             .group(id.clone())
@@ -194,23 +199,27 @@ impl Files {
             .context_menu(move |menu, _, _| {
                 let (path, detach) = (path.clone(), detach.clone());
                 menu.item(PopupMenuItem::new("Tirar").on_click(move |_, window, cx| {
-                    confirm(path.clone(), detach.clone(), window, cx)
+                    confirm(path.clone(), detach.clone(), farewell, window, cx)
                 }))
             })
             .into_any_element()
     }
 }
 
-fn confirm(path: PathBuf, detach: Detach, window: &mut Window, cx: &mut App) {
+fn confirm(
+    path: PathBuf,
+    detach: Detach,
+    farewell: &'static str,
+    window: &mut Window,
+    cx: &mut App,
+) {
     let name = path.file_name().unwrap_or(path.as_os_str());
     let title = format!("Tirar {}?", name.to_string_lossy());
     window.open_alert_dialog(cx, move |alert, _, _| {
         let (path, detach) = (path.clone(), detach.clone());
         alert
             .title(title.clone())
-            .description(
-                "Continua no computador. Só sai dos anexos, e o agente deixa de contar com ele.",
-            )
+            .description(farewell)
             .show_cancel(true)
             .cancel_text("Cancelar")
             .ok_text("Tirar")

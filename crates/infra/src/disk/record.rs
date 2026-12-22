@@ -42,6 +42,8 @@ pub struct HeadRecord {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     attached: Vec<PathBuf>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    hidden: Vec<PathBuf>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     contexts: Vec<Uuid>,
     #[serde(skip_serializing_if = "Option::is_none")]
     agent: Option<Uuid>,
@@ -160,6 +162,7 @@ impl HeadRecord {
                 .filter_map(KnownRecord::restore)
                 .collect(),
             attached: self.attached,
+            hidden: self.hidden,
             folder: self.folder,
             origin: self.origin.map(|origin| Origin {
                 session: origin.session,
@@ -184,6 +187,7 @@ impl From<&Head> for HeadRecord {
             contexts: head.contexts.clone(),
             known: head.known.iter().map(KnownRecord::from).collect(),
             attached: head.attached.clone(),
+            hidden: head.hidden.clone(),
             agent: head.agent,
             tuning: head.tuning.as_ref().map(Into::into),
             updated: head.updated,

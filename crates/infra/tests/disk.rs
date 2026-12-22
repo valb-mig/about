@@ -85,6 +85,7 @@ fn everything_comes_back_as_it_was() {
     let mut head = Head::new(Some(folder));
     head.tuning.clone_from(&profile.tuning);
     head.attached.push("/etc/hostname".into());
+    head.hidden.push("/tmp/citada.png".into());
     head.contexts.push(folder);
     head.origin = Some(Origin {
         session: folder,

@@ -15,7 +15,7 @@ use super::sheet::{CONTEXT, Noted, Sheet, Stop};
 use super::topic::blank;
 use super::{turn, work};
 use crate::theme;
-use crate::ui::{self, Change, Detach, Files, Glyph, Look, Take};
+use crate::ui::{self, Change, Detach, Farewell, Files, Glyph, Look, Take};
 
 const COLUMN: Pixels = px(720.);
 const MARGIN: Pixels = px(240.);
@@ -25,6 +25,10 @@ const EDGE: Pixels = px(32.);
 const TOP: Pixels = px(32.);
 const INDEX: Pixels = px(200.);
 const STATUS: Pixels = px(36.);
+pub const SHARED: &str =
+    "Sai da thread, e nenhuma sessão dela enxerga mais. Continua no computador.";
+const OWN: &str = "Sai dos anexos desta sessão. Continua no computador.";
+const CITED: &str = "Sai desta lista. Continua na conversa e no computador.";
 const TIGHT: Pixels = px(600.);
 
 impl Sheet {
@@ -181,7 +185,10 @@ impl Sheet {
             )
             .when(!self.wide() && !self.own().is_empty(), |this| {
                 let own = Files::new("strip", self.own(), self.looker(cx));
-                this.child(own.detach(self.detacher(cx), self.own()).strip())
+                this.child(
+                    own.detach(self.detacher(cx), self.own(), Rc::new(|_| OWN))
+                        .strip(),
+                )
             })
             .child(
                 div()
@@ -271,6 +278,17 @@ impl Sheet {
         })
     }
 
+    fn farewell(&self) -> Farewell {
+        let own = self.own().to_vec();
+        Rc::new(move |path| {
+            if own.iter().any(|item| item == path) {
+                OWN
+            } else {
+                CITED
+            }
+        })
+    }
+
     fn detacher(&self, cx: &mut Context<Self>) -> Detach {
         let sheet = cx.entity();
         Rc::new(move |path, cx| {
@@ -317,11 +335,21 @@ impl Sheet {
                     }),
             )
             .when(!mine.is_empty(), |this| {
-                let own = Files::new("own", &mine, self.looker(cx)).detach(detach, self.own());
+                let own = Files::new("own", &mine, self.looker(cx)).detach(
+                    detach,
+                    &mine,
+                    self.farewell(),
+                );
                 this.child(part("Sessão".to_owned()).child(own.groups(MARGIN)))
             })
             .when(!around.is_empty(), |this| {
+                let sheet = cx.entity();
+                let detach: Detach = Rc::new(move |path, cx| {
+                    let path = path.to_owned();
+                    sheet.update(cx, |_, cx| cx.emit(Noted::Detach(path)));
+                });
                 let shared = Files::new("shared", &around, self.looker(cx));
+                let shared = shared.detach(detach, self.shared(), Rc::new(|_| SHARED));
                 this.child(part("Arquivos".to_owned()).child(shared.groups(MARGIN)))
             })
     }
