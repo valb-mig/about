@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use about_core::agent::Face;
-use gpui_kit::base::input::{Copy, Paste};
+use gpui_kit::base::input::Copy;
 use gpui_kit::base::{SelectableText, TextSelection};
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
 use gpui_kit::component::text::{TextView, TextViewState};
@@ -36,8 +36,6 @@ pub fn menu(index: usize, body: Div, text: &str, asker: Option<Asker>) -> impl I
                         cx.write_to_clipboard(ClipboardItem::new_string(text.to_string()))
                     }),
                 )
-                .separator()
-                .menu("Colar", Box::new(Paste))
                 .when_some(asker.clone(), |menu, asker| {
                     let passage = TextSelection::selected_text(window, cx);
                     let label = if passage.trim().is_empty() {
