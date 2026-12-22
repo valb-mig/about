@@ -306,7 +306,7 @@ impl Sheet {
                     part("Só desta sessão".to_owned()).children(ui::files(self.own(), &detach)),
                 )
             })
-            .child(part(format!("{} roda em", self.agent.name())).child(ui::file(&self.folder)))
+            .child(part("Arquivos".to_owned()).child(ui::file(&self.folder)))
     }
 
     fn summary(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
