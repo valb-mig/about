@@ -55,6 +55,16 @@ Modelo, esforço e modo valem a partir da próxima mensagem: antes de mandar o t
 
 Aprovar um plano tira a sessão do modo "Só planeja", e o plano fica no texto.
 
+## Anexos e sessões irmãs
+
+Anexos da sessão vêm antes dos da thread. A primeira pasta é onde o agente roda, as outras entram no alcance dele, e a lista vai junto da mensagem só quando muda. Ler algo anexado não pede permissão, porque anexar já é permitir.
+
+O about oferece ao agente uma ferramenta, `sessions`, que devolve as outras sessões da thread com estado e última fala. O pedido chega como `Event::Call`, e a janela responde com `Talk::tell`.
+
+## Pausar
+
+Pausar interrompe o turno e guarda onde parou; retomar pede para o agente continuar, e o texto segue na mesma resposta. Um comando interrompido no meio pode ter ficado pela metade. Fechar o app guarda a resposta parcial.
+
 ## Outra IA
 
 Uma nova IA implementa `Agent` e `Talk` em `infra` e declara em `Offer` os modelos, esforços e modos que tem. O core e a folha não mudam.

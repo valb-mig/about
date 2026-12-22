@@ -22,6 +22,8 @@
 
 **Decision.** Abrir o processo com `--setting-sources ""` e `--strict-mcp-config`. Na Home, onde o agente roda quando nada está anexado, ler, procurar e rodar comandos sempre pedem permissão.
 
+A lista de sessões do próprio Claude Code (`ListAgents`) também fica escondida, porque mostraria conversas de fora do perfil.
+
 **Consequences.** Cada perfil parte do zero. Quem quiser as regras globais liga "Usar as minhas regras do Claude Code" no perfil.
 
 ## ADR-004: Arquivos são a fonte da verdade
