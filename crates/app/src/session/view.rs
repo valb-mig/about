@@ -22,6 +22,7 @@ const MARGIN: Pixels = px(240.);
 const GAP: Pixels = px(48.);
 const EDGE: Pixels = px(32.);
 const TOP: Pixels = px(32.);
+const STATUS: Pixels = px(36.);
 const TIGHT: Pixels = px(600.);
 
 impl Sheet {
@@ -180,8 +181,7 @@ impl Sheet {
                     .items_center()
                     .gap_3()
                     .py_3()
-                    .child(self.picker(cx))
-                    .child(ui::attach(self.tight(), take))
+                    .child(div().ml(px(-10.)).child(ui::attach(self.tight(), take)))
                     .when(self.branches(), |this| {
                         this.child(
                             Button::new("branch")
@@ -218,23 +218,21 @@ impl Sheet {
     fn picker(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let sheet = cx.entity();
         Popover::new("agent")
-            .anchor(Anchor::TopLeft)
+            .anchor(Anchor::BottomLeft)
             .trigger(
-                Button::new("agent-button").ghost().ml(px(-12.)).child(
+                Button::new("agent-button").ghost().small().child(
                     div()
                         .flex()
                         .items_center()
                         .gap_2()
                         .child(ui::emblem(&self.agent.face()))
                         .child(ui::summary(&self.tuning))
-                        .when(!self.tight(), |this| {
-                            this.child(
-                                div()
-                                    .font_normal()
-                                    .text_color(rgb(theme::FADED))
-                                    .child(ui::mode(self.tuning.mode)),
-                            )
-                        }),
+                        .child(
+                            div()
+                                .font_normal()
+                                .text_color(rgb(theme::FADED))
+                                .child(ui::mode(self.tuning.mode)),
+                        ),
                 ),
             )
             .content(move |_, _, cx| {
@@ -380,36 +378,55 @@ impl Render for Sheet {
             }))
             .on_action(cx.listener(|sheet, _: &Paste, window, cx| sheet.paste(window, cx)))
             .on_key_down(cx.listener(Self::typed))
-            .relative()
             .flex()
             .flex_col()
             .size_full()
-            .when(self.composing(), |this| {
-                this.child(
-                    div()
-                        .flex_none()
-                        .pl(left)
-                        .pt(TOP)
-                        .pb_2()
-                        .border_b_1()
-                        .border_color(rgb(if resting { theme::PAPER } else { theme::LINE }))
-                        .child(div().w(column).child(self.writing(column, cx))),
-                )
-            })
             .child(
                 div()
                     .relative()
+                    .flex()
+                    .flex_col()
                     .flex_1()
                     .min_h_0()
-                    .child(list(self.scroll.clone(), cx.processor(Self::item)).size_full())
-                    .vertical_scrollbar(&self.scroll),
+                    .when(self.composing(), |this| {
+                        let line = if resting { theme::PAPER } else { theme::LINE };
+                        this.child(
+                            div().flex_none().pl(left).pt(TOP).child(
+                                div()
+                                    .w(column)
+                                    .pb_2()
+                                    .border_b_1()
+                                    .border_color(rgb(line))
+                                    .child(self.writing(column, cx)),
+                            ),
+                        )
+                    })
+                    .child(
+                        div()
+                            .relative()
+                            .flex_1()
+                            .min_h_0()
+                            .child(list(self.scroll.clone(), cx.processor(Self::item)).size_full())
+                            .vertical_scrollbar(&self.scroll),
+                    )
+                    .when(self.wide(), |this| {
+                        this.child(
+                            ui::margin(left + COLUMN + GAP, MARGIN)
+                                .child(self.details(cx).pt(TOP + px(4.)).pb_8()),
+                        )
+                    }),
             )
-            .when(self.wide(), |this| {
-                this.child(
-                    ui::margin(left + COLUMN + GAP, MARGIN)
-                        .child(self.details(cx).pt(TOP + px(4.)).pb_8()),
-                )
-            })
+            .child(
+                div()
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .h(STATUS)
+                    .px_3()
+                    .border_t_1()
+                    .border_color(rgb(theme::LINE))
+                    .child(self.picker(cx)),
+            )
     }
 }
 

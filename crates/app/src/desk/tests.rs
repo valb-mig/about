@@ -455,7 +455,6 @@ fn a_new_mode_counts_from_the_next_message(cx: &mut TestAppContext) {
     desk.say(Event::Done);
     assert_eq!(desk.fake.0.borrow().briefs.len(), 1);
 
-    desk.click("add-topic");
     desk.click("agent-button");
     desk.click(("mode", 0usize));
     desk.cx.simulate_keystrokes("escape");
