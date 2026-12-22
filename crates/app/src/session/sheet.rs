@@ -94,6 +94,7 @@ pub struct Sheet {
     manner: String,
     inherit: bool,
     opened: Option<Brief>,
+    pub(super) expanded: bool,
     rows: (usize, usize),
     moving: bool,
     _typing: Subscription,
@@ -179,6 +180,7 @@ impl Sheet {
             loss,
             focus: cx.focus_handle(),
             compose,
+            expanded: false,
             rows: (0, 0),
             room: Size::default(),
             scroll: ListState::new(1, ListAlignment::Top, OVERDRAW),
@@ -339,6 +341,13 @@ impl Sheet {
         compose.update(cx, |compose, cx| compose.focus(window, cx));
     }
 
+    pub(super) fn expand(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.expanded = !self.expanded;
+        self.compose
+            .update(cx, |compose, cx| compose.focus(window, cx));
+        cx.notify();
+    }
+
     pub(super) fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let text = self.compose.read(cx).value();
         if text.trim().is_empty() {
@@ -349,6 +358,7 @@ impl Sheet {
             compose.set_value("", window, cx);
             compose.set_placeholder(MORE, window, cx);
         });
+        self.expanded = false;
         self.save_draft(cx);
         self.rise();
         self.send(ready, cx);
@@ -682,6 +692,7 @@ impl Sheet {
             ROWS
         };
         let most = ((room.height / 2. / ROW) as usize).max(least);
+        let least = if self.expanded { most } else { least };
         if self.rows != (least, most) {
             self.rows = (least, most);
             self.compose

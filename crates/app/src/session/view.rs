@@ -6,7 +6,7 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::popover::Popover;
 use gpui_kit::component::scroll::ScrollableElement as _;
-use gpui_kit::component::{Disableable as _, Icon, StyledExt as _};
+use gpui_kit::component::{Disableable as _, Icon, Sizable as _, StyledExt as _};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use uuid::Uuid;
@@ -169,7 +169,28 @@ impl Sheet {
 
     fn compose(&self, width: Pixels, cx: &mut Context<Self>) -> Div {
         let blank = blank(&self.compose, cx);
-        turn::entry(ui::user())
+        let (glyph, tip) = if self.expanded {
+            (Glyph::Shrink, "Recolher o campo")
+        } else {
+            (Glyph::Expand, "Expandir o campo")
+        };
+        let topics = !self.session.turns().is_empty();
+        let author = div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .child(ui::user())
+            .when(topics, |this| {
+                this.child(
+                    Button::new("expand")
+                        .ghost()
+                        .small()
+                        .icon(Icon::from(glyph))
+                        .tooltip(tip)
+                        .on_click(cx.listener(|sheet, _, window, cx| sheet.expand(window, cx))),
+                )
+            });
+        turn::entry(author)
             .child(
                 turn::written(div())
                     .w(width)

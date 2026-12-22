@@ -1090,3 +1090,21 @@ fn a_selected_passage_opens_a_branch_about_it(cx: &mut TestAppContext) {
     let sent = desk.sent()[1].clone();
     assert!(sent.contains("> palavra"), "{sent}");
 }
+
+#[gpui_kit::test]
+fn the_field_expands_until_the_text_is_sent(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    assert!(!desk.shows("expand"));
+    desk.write("um");
+    desk.say(Event::Done);
+    let resting = desk.top("send");
+    desk.click("expand");
+    assert!(desk.top("send") > resting + px(150.));
+    desk.click("expand");
+    assert_eq!(desk.top("send"), resting);
+    desk.click("expand");
+    desk.write("dois");
+    desk.frames(2);
+    assert_eq!(desk.top("send"), resting);
+}
