@@ -34,7 +34,7 @@ flowchart LR
 │       │   └── proposal.toml mudança que espera aprovação e a sessão que propôs
 │       └── sessions/<uuid>/
 │           ├── session.toml  título, pasta, trecho, ajuste, contextos ligados, origem da subsessão e id da conversa no agente
-│           ├── log.jsonl     uma fala por linha, com o tópico dela
+│           ├── log.jsonl     uma fala por linha, com o tópico e as ferramentas usadas
 │           ├── draft.md      texto escrito e não enviado
 │           ├── images/       imagens coladas
 │           └── drafts/       respostas não enviadas, uma por tópico

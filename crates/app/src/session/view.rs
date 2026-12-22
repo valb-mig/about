@@ -12,6 +12,7 @@ use gpui_kit::*;
 use uuid::Uuid;
 
 use super::sheet::{CONTEXT, Noted, Sheet, Stop};
+use super::tools::header;
 use super::topic::blank;
 use super::{turn, work};
 use crate::theme;
@@ -125,7 +126,7 @@ impl Sheet {
         Some(if speaking {
             div().pt_4().child(doing)
         } else {
-            turn::entry(ui::agent(&self.agent.face()))
+            turn::entry(header(ui::agent(&self.agent.face()), self.session.tools()))
                 .pt_8()
                 .child(doing)
         })

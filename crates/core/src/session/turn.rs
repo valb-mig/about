@@ -2,6 +2,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use uuid::Uuid;
 
+use crate::agent::Step;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Voice {
     User,
@@ -15,6 +17,7 @@ pub struct Turn {
     pub text: String,
     pub at: u64,
     pub agent: Option<String>,
+    pub tools: Vec<Step>,
 }
 
 impl Turn {
@@ -25,6 +28,7 @@ impl Turn {
             text,
             at: now(),
             agent: None,
+            tools: Vec::new(),
         }
     }
 }

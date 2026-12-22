@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use about_core::agent::{Effort, Mode, Tuning};
+use about_core::agent::{Effort, Mode, Step, Tuning};
 use about_core::context::{Context, Known, Proposal};
 use about_core::profile::Profile;
 use about_core::session::{Head, Origin, Turn, Voice};
@@ -85,6 +85,8 @@ pub struct TurnRecord {
     at: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     agent: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    tools: Vec<ToolRecord>,
 }
 
 #[derive(Clone, Copy, Deserialize, Serialize)]
@@ -216,6 +218,7 @@ impl TurnRecord {
             text: self.text,
             at: self.at,
             agent: self.agent,
+            tools: self.tools.into_iter().map(Step::from).collect(),
         }
     }
 }
@@ -228,6 +231,7 @@ impl From<&Turn> for TurnRecord {
             text: turn.text.clone(),
             at: turn.at,
             agent: turn.agent.clone(),
+            tools: turn.tools.iter().filter_map(ToolRecord::of).collect(),
         }
     }
 }
@@ -399,4 +403,54 @@ pub fn context(id: Uuid, text: &str, record: Option<ProposalRecord>) -> Option<C
             topic: record.topic,
         }),
     })
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(tag = "kind", content = "what", rename_all = "snake_case")]
+enum ToolRecord {
+    Read(String),
+    Edit(String),
+    Run(String),
+    Search(String),
+    Web(String),
+    Connector { server: String, tool: String },
+    Peers,
+    Propose(String),
+    Delegate(String),
+    Other(String),
+}
+
+impl ToolRecord {
+    fn of(step: &Step) -> Option<Self> {
+        Some(match step.clone() {
+            Step::Read(file) => Self::Read(file),
+            Step::Edit(file) => Self::Edit(file),
+            Step::Run(what) => Self::Run(what),
+            Step::Search(what) => Self::Search(what),
+            Step::Web(what) => Self::Web(what),
+            Step::Connector { server, tool } => Self::Connector { server, tool },
+            Step::Peers => Self::Peers,
+            Step::Propose(name) => Self::Propose(name),
+            Step::Delegate(what) => Self::Delegate(what),
+            Step::Other(name) => Self::Other(name),
+            Step::Write | Step::Plan => return None,
+        })
+    }
+}
+
+impl From<ToolRecord> for Step {
+    fn from(record: ToolRecord) -> Self {
+        match record {
+            ToolRecord::Read(file) => Self::Read(file),
+            ToolRecord::Edit(file) => Self::Edit(file),
+            ToolRecord::Run(what) => Self::Run(what),
+            ToolRecord::Search(what) => Self::Search(what),
+            ToolRecord::Web(what) => Self::Web(what),
+            ToolRecord::Connector { server, tool } => Self::Connector { server, tool },
+            ToolRecord::Peers => Self::Peers,
+            ToolRecord::Propose(name) => Self::Propose(name),
+            ToolRecord::Delegate(what) => Self::Delegate(what),
+            ToolRecord::Other(name) => Self::Other(name),
+        }
+    }
 }

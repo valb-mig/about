@@ -46,7 +46,7 @@ impl Sheet {
         let entries = topic.turns.iter().map(|index| {
             let turn = &self.session.turns()[*index];
             let body = match &self.replies[*index] {
-                Some(reply) => turn::agent(&face, reply).pt_8(),
+                Some(reply) => turn::agent(&face, &turn.tools, reply).pt_8(),
                 None => turn::user(*index, &turn.text).when(*index != first, |this| this.pt_10()),
             };
             let pictures = &self.pictures[*index];

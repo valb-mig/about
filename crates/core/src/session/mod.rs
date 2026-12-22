@@ -47,6 +47,7 @@ pub struct Session {
     errands: Vec<Errand>,
     ended: Option<Uuid>,
     waking: Option<Uuid>,
+    tools: Vec<Step>,
 }
 
 impl Session {
@@ -139,7 +140,10 @@ impl Session {
                 self.reply().push_str(&text);
                 self.advance(Step::Write);
             }
-            Event::Step(step) => self.advance(step),
+            Event::Step(step) => {
+                self.equip(&step);
+                self.advance(step);
+            }
             Event::Ask(ask) if self.waiting() => self.asks.push_back(ask),
             Event::Ask(ask) => self.state = State::Waiting(ask),
             Event::Done => return self.next(),
@@ -232,6 +236,20 @@ impl Session {
         matches!(self.state, State::Waiting(_))
     }
 
+    fn equip(&mut self, step: &Step) {
+        if !step.tool() {
+            return;
+        }
+        let last = self.turns.last_mut();
+        let last = last.filter(|turn| turn.voice == Voice::Agent && self.waking.is_none());
+        let tools = last.map_or(&mut self.tools, |turn| &mut turn.tools);
+        tools.push(step.clone());
+    }
+
+    pub fn tools(&self) -> &[Step] {
+        &self.tools
+    }
+
     fn advance(&mut self, step: Step) {
         if !self.waiting() {
             self.state = State::Working(Some(step));
@@ -275,6 +293,7 @@ impl Session {
         self.fault = None;
         self.pausing = false;
         self.waking = None;
+        self.tools.clear();
         let sent = self.place(&text, topic);
         let topic = topic.unwrap_or_else(Uuid::now_v7);
         self.turns.push(Turn::new(topic, Voice::User, text));
@@ -304,8 +323,9 @@ impl Session {
         if waking.is_some() || last.is_none_or(|turn| turn.voice != Voice::Agent) {
             let topic = waking.or(last.map(|turn| turn.topic));
             let topic = topic.unwrap_or_else(Uuid::now_v7);
-            self.turns
-                .push(Turn::new(topic, Voice::Agent, String::new()));
+            let mut turn = Turn::new(topic, Voice::Agent, String::new());
+            turn.tools = std::mem::take(&mut self.tools);
+            self.turns.push(turn);
         }
         let last = self.turns.len() - 1;
         &mut self.turns[last].text

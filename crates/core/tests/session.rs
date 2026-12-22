@@ -269,3 +269,21 @@ fn asks_made_together_are_answered_one_by_one() {
     session.apply(Event::Stopped);
     assert!(session.idle());
 }
+
+#[test]
+fn a_reply_keeps_the_tools_it_used() {
+    let mut session = Session::default();
+    session.write("um", None);
+    session.apply(Event::Step(Step::Read("a.md".into())));
+    session.apply(Event::Text("li".into()));
+    session.apply(Event::Step(Step::Peers));
+    session.apply(Event::Step(Step::Other(String::new())));
+    session.apply(Event::Done);
+    session.write("dois", None);
+    session.apply(Event::Step(Step::Web("gpui.rs".into())));
+    assert_eq!(session.tools(), [Step::Web("gpui.rs".into())]);
+    session.apply(Event::Text("vi".into()));
+    let tools = |index: usize| session.turns()[index].tools.clone();
+    assert_eq!(tools(1), [Step::Read("a.md".into()), Step::Peers]);
+    assert_eq!(tools(3), [Step::Web("gpui.rs".into())]);
+}

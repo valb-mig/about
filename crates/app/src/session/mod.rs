@@ -4,6 +4,7 @@ mod index;
 mod rail;
 mod request;
 mod sheet;
+mod tools;
 mod topic;
 mod turn;
 mod view;

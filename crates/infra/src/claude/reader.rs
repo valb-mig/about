@@ -7,6 +7,14 @@ use serde_json::Value;
 use super::wire::{self, Block, Delta, Line, Message, Request, Stream, System};
 
 const AGENT: &str = "local_agent";
+const INNER: [&str; 6] = [
+    "ToolSearch",
+    "TodoWrite",
+    "TaskCreate",
+    "TaskUpdate",
+    "TaskList",
+    "TaskGet",
+];
 const LOST: &str = "No conversation found";
 
 #[derive(Default)]
@@ -195,11 +203,28 @@ fn step(tool: &str, input: &Value) -> Step {
         "ExitPlanMode" => Step::Plan,
         wire::PEERS => Step::Peers,
         wire::PROPOSE => Step::Propose(field(input, "name")),
-        "Grep" | "Glob" => Step::Search,
-        "WebSearch" | "WebFetch" => Step::Web,
+        "Grep" | "Glob" => Step::Search(field(input, "pattern")),
+        "WebSearch" => Step::Web(field(input, "query")),
+        "WebFetch" => Step::Web(site(&field(input, "url"))),
         "Agent" | "Task" => Step::Delegate(field(input, "description")),
-        other => Step::Other(other.to_owned()),
+        _ if INNER.contains(&tool) => Step::Other(String::new()),
+        other => match other
+            .strip_prefix("mcp__")
+            .and_then(|rest| rest.split_once("__"))
+        {
+            Some((server, tool)) => Step::Connector {
+                server: server.to_owned(),
+                tool: tool.to_owned(),
+            },
+            None => Step::Other(other.to_owned()),
+        },
     }
+}
+
+fn site(url: &str) -> String {
+    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+    let host = rest.split('/').next().unwrap_or(rest);
+    host.trim_start_matches("www.").to_owned()
 }
 
 fn detail(input: &Value) -> String {

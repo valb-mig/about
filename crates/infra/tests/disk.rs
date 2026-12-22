@@ -3,7 +3,7 @@ use std::fs;
 use std::io::Write as _;
 use std::path::PathBuf;
 
-use about_core::agent::{Effort, Mode, Tuning};
+use about_core::agent::{Effort, Mode, Step, Tuning};
 use about_core::context::{Context, Known, Proposal};
 use about_core::profile::Profile;
 use about_core::session::{Head, Origin, Turn, Voice};
@@ -97,9 +97,18 @@ fn everything_comes_back_as_it_was() {
         id: folder,
         mark: u64::MAX,
     });
-    let turns = [
+    let mut turns = [
         turn(Voice::User, "Pix:\n\"já\" ❤️"),
         turn(Voice::Agent, "ok"),
+    ];
+    turns[1].tools = vec![
+        Step::Read("a.md".into()),
+        Step::Peers,
+        Step::Connector {
+            server: "mocha".into(),
+            tool: "ver_tela".into(),
+        },
+        Step::Other("Skill".into()),
     ];
     turns.iter().for_each(|turn| head.note(turn));
 

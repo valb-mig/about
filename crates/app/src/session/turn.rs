@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use about_core::agent::Face;
+use about_core::agent::{Face, Step};
 use gpui_kit::base::input::Copy;
 use gpui_kit::base::{SelectableText, TextSelection};
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
@@ -8,6 +8,7 @@ use gpui_kit::component::text::{TextView, TextViewState};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
+use super::tools::header;
 use crate::{theme, ui};
 
 pub fn user(index: usize, text: &str) -> Div {
@@ -17,8 +18,9 @@ pub fn user(index: usize, text: &str) -> Div {
     )
 }
 
-pub fn agent(face: &Face, reply: &Entity<TextViewState>) -> Div {
-    entry(ui::agent(face)).child(ui::prose(TextView::new(reply), px(17.)).max_w(px(620.)))
+pub fn agent(face: &Face, tools: &[Step], reply: &Entity<TextViewState>) -> Div {
+    entry(header(ui::agent(face), tools))
+        .child(ui::prose(TextView::new(reply), px(17.)).max_w(px(620.)))
 }
 
 pub type Asker = Rc<dyn Fn(String, &mut App)>;

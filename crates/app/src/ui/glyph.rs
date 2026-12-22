@@ -22,6 +22,13 @@ pub enum Glyph {
     Close,
     Sidebar,
     Request,
+    Edit,
+    Terminal,
+    Search,
+    Web,
+    Connector,
+    Tool,
+    Note,
 }
 
 impl From<Glyph> for Icon {
@@ -46,6 +53,13 @@ impl From<Glyph> for Icon {
             Glyph::Close => include_bytes!("../../../../assets/icons/fechar.svg"),
             Glyph::Sidebar => include_bytes!("../../../../assets/icons/lateral.svg"),
             Glyph::Request => include_bytes!("../../../../assets/icons/pedido.svg"),
+            Glyph::Edit => include_bytes!("../../../../assets/icons/editar.svg"),
+            Glyph::Terminal => include_bytes!("../../../../assets/icons/terminal.svg"),
+            Glyph::Search => include_bytes!("../../../../assets/icons/procurar.svg"),
+            Glyph::Web => include_bytes!("../../../../assets/icons/web.svg"),
+            Glyph::Connector => include_bytes!("../../../../assets/icons/conector.svg"),
+            Glyph::Tool => include_bytes!("../../../../assets/icons/ferramenta.svg"),
+            Glyph::Note => include_bytes!("../../../../assets/icons/contexto.svg"),
             Glyph::Attach => include_bytes!("../../../../assets/icons/anexar.svg"),
         })
     }

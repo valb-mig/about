@@ -106,3 +106,24 @@ fn a_background_agent_has_its_own_news() {
         [Event::Woke]
     );
 }
+
+#[test]
+fn tools_say_what_they_touched() {
+    let used = |name: &str, input: &str| {
+        let line = format!(
+            r#"{{"type":"assistant","parent_tool_use_id":null,"message":{{"content":[{{"type":"tool_use","id":"t","name":"{name}","input":{input}}}]}}}}"#
+        );
+        match &read(&[&line])[..] {
+            [Event::Step(step)] => step.clone(),
+            other => panic!("{other:?}"),
+        }
+    };
+    let url = r#"{"url":"https://www.gpui.rs/docs?x=1"}"#;
+    assert_eq!(used("WebFetch", url), Step::Web("gpui.rs".into()));
+    let mocha = Step::Connector {
+        server: "mocha".into(),
+        tool: "ver_tela".into(),
+    };
+    assert_eq!(used("mcp__mocha__ver_tela", "{}"), mocha);
+    assert!(!used("ToolSearch", "{}").tool());
+}
