@@ -86,6 +86,6 @@ A lista de sessões do próprio Claude Code (`ListAgents`) também fica escondid
 
 **Context.** Uma dúvida lateral suja a conversa principal, e os agentes de fundo do Claude trabalhavam sem aparecer.
 
-**Decision.** A subsessão do usuário usa `--fork-session`, que copia a conversa até ali, mesmo com a principal trabalhando. Nada volta sozinho: a conclusão entra como texto do usuário, que edita e envia. O agente de fundo não vira sessão, porque vive no processo da principal e não recebe mensagens do usuário; o about só mostra o que ele faz, a partir das mensagens `task_*` do Claude Code.
+**Decision.** A subsessão do usuário usa `--fork-session`, que copia a conversa até ali, mesmo com a principal trabalhando. Nada volta para a principal: quem quiser levar algo copia o texto. O agente de fundo não vira sessão, porque vive no processo da principal e não recebe mensagens do usuário; o about só mostra o que ele faz, a partir das mensagens `task_*` do Claude Code.
 
 **Consequences.** Abrir uma subsessão custa a releitura da conversa copiada. Fechar o app ou trocar o ajuste do agente encerra os agentes de fundo, e a linha deles não fica gravada; a resposta que o Claude dá sobre eles fica.

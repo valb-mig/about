@@ -1012,7 +1012,7 @@ fn branched<'a>(room: &Room, cx: &'a mut TestAppContext) -> (Bench<'a>, Spot) {
 }
 
 #[gpui_kit::test]
-fn a_branch_copies_the_conversation_and_brings_its_conclusion(cx: &mut TestAppContext) {
+fn a_branch_copies_the_conversation_and_leaves_it_alone(cx: &mut TestAppContext) {
     let room = Room::new();
     let (mut desk, parent) = branched(&room, cx);
     assert_ne!(desk.at(), parent);
@@ -1027,12 +1027,9 @@ fn a_branch_copies_the_conversation_and_brings_its_conclusion(cx: &mut TestAppCo
     assert_eq!(desk.sent()[2], "certo?");
     desk.say(Event::Text("Certo.".into()));
     desk.say(Event::Done);
-    desk.click("bring");
+    desk.click("close");
     assert_eq!(desk.at(), parent);
     assert_eq!(desk.turns(), ["quero Pix", "O banco avisa."]);
-    desk.cx.simulate_keystrokes("ctrl-enter");
-    let brought = desk.turns()[2].clone();
-    assert_eq!(brought, "Conclusão de \"e se não avisar?\":\n\nCerto.");
 }
 
 #[gpui_kit::test]
@@ -1052,13 +1049,15 @@ fn an_unused_branch_leaves_nothing_and_a_session_takes_its_branches(cx: &mut Tes
     desk.click("branch");
     desk.write("fica");
     let branch = desk.at();
-    desk.click("discard-branch");
+    let whole = desk.desk.clone();
+    desk.cx.update(|window, cx| {
+        whole.update(cx, |desk, cx| desk.discard(branch, window, cx));
+    });
     assert_eq!((desk.at(), heads(&mut desk)), (parent, (1, 1)));
     assert_ne!(branch, parent);
     desk.click("add-topic");
     desk.click("branch");
     desk.write("vai junto");
-    let whole = desk.desk.clone();
     desk.cx.update(|window, cx| {
         whole.update(cx, |desk, cx| desk.discard(parent, window, cx));
     });

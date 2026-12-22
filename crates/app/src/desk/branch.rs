@@ -1,17 +1,17 @@
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::{Disableable as _, Icon, StyledExt as _};
+use gpui_kit::component::{Icon, StyledExt as _};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use uuid::Uuid;
 
 use super::panel::{LEAST, PANEL};
 use super::spot::Spot;
-use super::{Desk, add_topic, reveal};
+use super::{Desk, reveal};
 use crate::session::Sheet;
 use crate::theme;
 use crate::ui::Glyph;
 
-const HEADER: Pixels = px(160.);
+const HEADER: Pixels = px(120.);
 
 impl Desk {
     pub fn parent(&self, spot: Spot) -> Option<Spot> {
@@ -79,7 +79,6 @@ impl Desk {
     fn about_branch(&self, parent: Spot, branch: &Entity<Sheet>, cx: &mut Context<Self>) -> Div {
         let spot = self.at;
         let sheet = branch.read(cx);
-        let ready = sheet.conclusion().is_some();
         let origin = sheet.head().origin.as_ref();
         let passage = origin.map(|origin| origin.passage.replace('\n', " "));
         div()
@@ -105,10 +104,6 @@ impl Desk {
                             .child(self.label(spot)),
                     )
                     .children(reveal(branch, "reveal-branch", cx))
-                    .children(add_topic(branch, "add-branch-topic", cx).map(|this| {
-                        this.icon(Icon::from(Glyph::Plus))
-                            .tooltip("Adicionar tópico")
-                    }))
                     .child(
                         Button::new("close")
                             .ghost()
@@ -136,44 +131,7 @@ impl Desk {
                 div()
                     .text_size(px(13.))
                     .text_color(rgb(theme::FADED))
-                    .child("Temporária. A sessão principal só recebe o que você trouxer."),
+                    .child("Temporária. A sessão principal não vê o que acontece aqui."),
             )
-            .child(
-                div()
-                    .flex()
-                    .gap_2()
-                    .child(
-                        Button::new("bring")
-                            .label("Trazer conclusão")
-                            .disabled(!ready)
-                            .on_click(cx.listener(move |desk, _, window, cx| {
-                                desk.bring(spot, parent, window, cx)
-                            })),
-                    )
-                    .child(
-                        Button::new("discard-branch")
-                            .ghost()
-                            .label("Descartar")
-                            .on_click(cx.listener(move |desk, _, window, cx| {
-                                desk.discard(spot, window, cx)
-                            })),
-                    ),
-            )
-    }
-
-    fn bring(&mut self, spot: Spot, parent: Spot, window: &mut Window, cx: &mut Context<Self>) {
-        let Some((branch, _)) = self.sheets.get(&spot.id()) else {
-            return;
-        };
-        let branch = branch.read(cx);
-        let (Some(text), Some(origin)) = (branch.conclusion(), &branch.head().origin) else {
-            return;
-        };
-        let text = format!("Conclusão de \"{}\":\n\n{text}", self.label(spot));
-        let topic = origin.topic;
-        self.go(parent, window, cx);
-        if let Some((sheet, _)) = self.sheets.get(&parent.id()) {
-            sheet.update(cx, |sheet, cx| sheet.bring(topic, &text, window, cx));
-        }
     }
 }

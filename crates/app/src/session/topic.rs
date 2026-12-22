@@ -89,22 +89,6 @@ impl Sheet {
         })
     }
 
-    pub fn bring(&mut self, topic: Uuid, text: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(index) = self.topics.iter().position(|item| item.id == topic) else {
-            return self.insert(text, window, cx);
-        };
-        if index > 0 {
-            self.unfolded.insert(topic);
-        }
-        let input = self.editor(topic, window, cx).input.clone();
-        input.update(cx, |input, cx| {
-            input.focus(window, cx);
-            input.insert(text.to_owned(), window, cx);
-        });
-        self.scroll.scroll_to_reveal_item(index + NEWEST);
-        cx.notify();
-    }
-
     fn proposals(&self, topic: Uuid, cx: &mut Context<Self>) -> Vec<Div> {
         let session = self.head().id;
         let mine = self.contexts.iter().filter(|context| {

@@ -78,7 +78,7 @@ Uma sessão não muda um contexto desligado nela, nem passa por cima da proposta
 
 ## Subsessões
 
-A subsessão do usuário nasce de uma sessão, com ou sem um trecho selecionado, e abre num painel ao lado dela. É uma sessão comum com `origin` no `session.toml`: a primeira mensagem bifurca a conversa do Claude (`Start::Fork`), então ela já sabe o que foi dito e a principal nunca vê o que acontece ali. "Trazer conclusão" põe a última resposta no campo do tópico de origem, para o usuário revisar e enviar. Descartar a sessão leva as subsessões junto.
+A subsessão do usuário nasce de uma sessão, com ou sem um trecho selecionado, e abre num painel ao lado dela. É uma sessão comum com `origin` no `session.toml`: a primeira mensagem bifurca a conversa do Claude (`Start::Fork`), então ela já sabe o que foi dito e a principal nunca vê o que acontece ali. Fechar o painel guarda a subsessão embaixo da sessão, na lateral, e descartar a sessão leva as subsessões junto.
 
 A subsessão do agente é um agente de fundo dele, um `Errand`. Vive dentro da conversa que o abriu, e por isso aparece como uma linha no tópico: o que faz agora, o pedido de permissão, o botão de parar e, no fim, o relatório. Quando ele termina, o Claude volta a falar sozinho (`Event::Woke`), e a fala entra no mesmo tópico.
 

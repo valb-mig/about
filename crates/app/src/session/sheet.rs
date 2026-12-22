@@ -513,11 +513,6 @@ impl Sheet {
         }
     }
 
-    pub fn conclusion(&self) -> Option<&str> {
-        let last = self.session.turns().last()?;
-        (self.session.idle() && last.voice == Voice::Agent).then_some(&last.text)
-    }
-
     pub(super) fn branches(&self) -> bool {
         self.head.agent.is_some() && self.head.origin.is_none()
     }
