@@ -9,10 +9,6 @@ use gpui_kit::*;
 
 use crate::{theme, ui};
 
-pub fn trace(step: Option<&Step>) -> Option<Div> {
-    (step != Some(&Step::Write)).then(|| line(doing(step)))
-}
-
 pub fn line(text: impl Into<SharedString>) -> Div {
     div()
         .truncate()

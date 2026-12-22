@@ -6,7 +6,7 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::popover::Popover;
 use gpui_kit::component::scroll::ScrollableElement as _;
-use gpui_kit::component::{Disableable as _, Icon, StyledExt as _};
+use gpui_kit::component::{Disableable as _, Icon, Sizable as _, StyledExt as _};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use uuid::Uuid;
@@ -73,16 +73,40 @@ impl Sheet {
         (self.room.width - content) / 2.
     }
 
-    fn trace(&self) -> Option<Div> {
+    fn doing(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let act =
+            |id: &'static str, label: &'static str| Button::new(id).ghost().small().label(label);
+        let line = |text: String| {
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .child(work::line(text).flex_1().min_w_0())
+        };
+        let stop = act("stop", "Parar").on_click(cx.listener(|sheet, _, _, cx| sheet.stop(cx)));
         match self.session.state() {
-            State::Working(step) => work::trace(step.as_ref()),
-            State::Paused => Some(work::line("Pausado")),
+            State::Working(step) => Some(
+                line(work::doing(step.as_ref()))
+                    .child(
+                        act("pause", "Pausar")
+                            .on_click(cx.listener(|sheet, _, _, cx| sheet.pause(cx))),
+                    )
+                    .child(stop),
+            ),
+            State::Paused => Some(
+                line("Pausado".to_owned())
+                    .child(
+                        act("proceed", "Retomar")
+                            .on_click(cx.listener(|sheet, _, _, cx| sheet.proceed(cx))),
+                    )
+                    .child(stop),
+            ),
             _ => None,
         }
     }
 
     pub(super) fn activity(&self, cx: &mut Context<Self>) -> Option<Div> {
-        let doing = self.trace().or_else(|| self.asking(cx))?;
+        let doing = self.doing(cx).or_else(|| self.asking(cx))?;
         let speaking =
             matches!(self.session.turns().last(), Some(turn) if turn.voice == Voice::Agent);
         Some(if speaking {
@@ -90,41 +114,6 @@ impl Sheet {
         } else {
             turn::entry(ui::claude()).pt_8().child(doing)
         })
-    }
-
-    fn aside(&self, cx: &mut Context<Self>) -> Div {
-        let act = |id: &'static str, glyph: Glyph, label: &'static str| {
-            let button = Button::new(id).ghost().icon(Icon::from(glyph));
-            if self.tight() {
-                button.tooltip(label)
-            } else {
-                button.label(label)
-            }
-        };
-        let stop = act("stop", Glyph::Stop, "Parar")
-            .on_click(cx.listener(|sheet, _, _, cx| sheet.stop(cx)));
-        let side = div().flex().items_center();
-        match self.session.state() {
-            State::Idle => side.when(!self.tight(), |this| this.child(note("Ctrl Enter"))),
-            State::Working(_) => side
-                .child(
-                    act("pause", Glyph::Pause, "Pausar")
-                        .on_click(cx.listener(|sheet, _, _, cx| sheet.pause(cx))),
-                )
-                .child(stop),
-            State::Paused => side
-                .child(
-                    act("proceed", Glyph::Play, "Retomar")
-                        .on_click(cx.listener(|sheet, _, _, cx| sheet.proceed(cx))),
-                )
-                .child(stop),
-            State::Waiting(_) => side.child(
-                Button::new("reveal")
-                    .ghost()
-                    .label("Ver pedido")
-                    .on_click(cx.listener(|sheet, _, _, cx| sheet.reveal(cx))),
-            ),
-        }
     }
 
     fn asking(&self, cx: &mut Context<Self>) -> Option<Div> {
@@ -167,7 +156,7 @@ impl Sheet {
         })
     }
 
-    fn compose(&self, width: Pixels, cx: &mut Context<Self>) -> Div {
+    fn writing(&self, width: Pixels, cx: &mut Context<Self>) -> Div {
         let blank = blank(&self.compose, cx);
         turn::entry(ui::user())
             .child(
@@ -201,7 +190,8 @@ impl Sheet {
                                 .ghost()
                                 .icon(Icon::from(Glyph::Branch))
                                 .tooltip("Abrir subsessão")
-                                .on_click(cx.listener(|sheet, _, _, cx| {
+                                .on_click(cx.listener(|sheet, _, window, cx| {
+                                    sheet.tuck(window, cx);
                                     let topic = sheet.topic_now();
                                     cx.emit(Noted::Branch(topic, String::new()))
                                 })),
@@ -211,7 +201,7 @@ impl Sheet {
                         this.child(self.summary(cx))
                     })
                     .child(div().flex_1())
-                    .child(self.aside(cx))
+                    .when(!self.tight(), |this| this.child(note("Ctrl Enter")))
                     .child(
                         Button::new("send")
                             .primary()
@@ -366,23 +356,25 @@ impl Render for Sheet {
         div()
             .key_context(CONTEXT)
             .track_focus(&self.focus)
-            .on_action(cx.listener(|sheet, _: &Stop, _, cx| sheet.stop(cx)))
+            .on_action(cx.listener(|sheet, _: &Stop, window, cx| sheet.escape(window, cx)))
             .on_action(cx.listener(|sheet, _: &Paste, window, cx| sheet.paste(window, cx)))
             .on_key_down(cx.listener(Self::typed))
             .relative()
             .flex()
             .flex_col()
             .size_full()
-            .child(
-                div()
-                    .flex_none()
-                    .pl(left)
-                    .pt(TOP)
-                    .pb_2()
-                    .border_b_1()
-                    .border_color(rgb(if resting { theme::PAPER } else { theme::LINE }))
-                    .child(div().w(column).child(self.compose(column, cx))),
-            )
+            .when(self.composing(), |this| {
+                this.child(
+                    div()
+                        .flex_none()
+                        .pl(left)
+                        .pt(TOP)
+                        .pb_2()
+                        .border_b_1()
+                        .border_color(rgb(if resting { theme::PAPER } else { theme::LINE }))
+                        .child(div().w(column).child(self.writing(column, cx))),
+                )
+            })
             .child(
                 div()
                     .relative()

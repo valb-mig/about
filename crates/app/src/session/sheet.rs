@@ -72,6 +72,7 @@ pub struct Sheet {
     pub(super) unfolded: HashSet<Uuid>,
     pub(super) answers: HashMap<Uuid, Answer>,
     pub(super) revealing: bool,
+    composing: bool,
     pub(super) reading: HashSet<String>,
     pub(super) loss: Option<String>,
     pub(super) focus: FocusHandle,
@@ -125,14 +126,15 @@ impl Sheet {
             (true, Some(_)) => APART,
             (false, _) => MORE,
         };
+        let draft = desktop.store.draft(place, head.id, None);
+        let drafted = !draft.is_empty();
         let compose = Field {
             label: "Escrever na sessão",
             hint,
-            text: desktop.store.draft(place, head.id, None),
+            text: draft,
             rows: (ROWS, BLANK_ROWS),
         }
         .open(window, cx);
-        compose.update(cx, |compose, cx| compose.focus(window, cx));
         let typing = cx.subscribe_in(
             &compose,
             window,
@@ -187,6 +189,7 @@ impl Sheet {
             answers: HashMap::new(),
             moving: false,
             revealing: false,
+            composing: drafted,
             reading: HashSet::new(),
             _typing: typing,
         };
@@ -335,8 +338,30 @@ impl Sheet {
     }
 
     pub fn refocus(sheet: &Entity<Self>, window: &mut Window, cx: &mut App) {
-        let compose = sheet.read(cx).compose.clone();
-        compose.update(cx, |compose, cx| compose.focus(window, cx));
+        sheet.update(cx, |sheet, cx| sheet.settle_focus(window, cx));
+    }
+
+    fn settle_focus(&self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.composing() {
+            self.compose
+                .update(cx, |compose, cx| compose.focus(window, cx));
+        } else {
+            self.focus.focus(window, cx);
+        }
+    }
+
+    pub fn composing(&self) -> bool {
+        self.composing || !self.started()
+    }
+
+    pub fn started(&self) -> bool {
+        !self.session.turns().is_empty()
+    }
+
+    pub fn compose(&mut self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.composing = open;
+        self.settle_focus(window, cx);
+        cx.notify();
     }
 
     pub(super) fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -350,6 +375,7 @@ impl Sheet {
             compose.set_placeholder(MORE, window, cx);
         });
         self.save_draft(cx);
+        self.compose(false, window, cx);
         self.rise();
         self.send(ready, cx);
         cx.notify();
@@ -586,10 +612,23 @@ impl Sheet {
     }
 
     pub fn insert(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.compose(true, window, cx);
         self.compose.update(cx, |compose, cx| {
-            compose.focus(window, cx);
             compose.insert(text.to_owned(), window, cx);
         });
+    }
+
+    pub(super) fn escape(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.session.idle() {
+            self.tuck(window, cx);
+        }
+        self.stop(cx);
+    }
+
+    pub(super) fn tuck(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if blank(&self.compose, cx) {
+            self.compose(false, window, cx);
+        }
     }
 
     pub(super) fn stop(&mut self, cx: &mut Context<Self>) {
@@ -689,7 +728,7 @@ impl Sheet {
         }
     }
 
-    pub(super) fn reveal(&mut self, cx: &mut Context<Self>) {
+    pub fn reveal(&mut self, cx: &mut Context<Self>) {
         self.scroll.scroll_to(ListOffset {
             item_ix: NEWEST + 1,
             offset_in_item: px(0.),

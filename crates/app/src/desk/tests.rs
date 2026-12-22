@@ -447,6 +447,7 @@ fn a_new_mode_counts_from_the_next_message(cx: &mut TestAppContext) {
     desk.say(Event::Done);
     assert_eq!(desk.fake.0.borrow().briefs.len(), 1);
 
+    desk.click("add-topic");
     desk.click("agent-button");
     desk.click(("mode", 0usize));
     desk.cx.simulate_keystrokes("escape");
@@ -528,20 +529,19 @@ fn a_reply_reaches_a_session_of_another_profile(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn the_newest_exchange_is_on_top_and_the_field_stays(cx: &mut TestAppContext) {
+fn the_newest_exchange_is_on_top(cx: &mut TestAppContext) {
     let room = Room::new();
     let mut desk = open(&room, cx);
     desk.write("primeira");
     desk.say(Event::Text("resposta um".into()));
     desk.say(Event::Done);
-    let field = desk.top("send");
+    let field = desk.top(("entry", 0usize));
     desk.write("segunda");
     desk.say(Event::Text("resposta dois\n\n".repeat(2)));
     desk.say(Event::Done);
-    assert_eq!(desk.top("send"), field);
+    assert_eq!(desk.top(("entry", 2usize)), field);
     desk.click(("trade", 0usize));
     let tops = [0usize, 1, 2, 3].map(|index| desk.top(("entry", index)));
-    assert!(field < tops[2], "{tops:?}");
     assert!(tops[2] < tops[3], "{tops:?}");
     assert!(tops[3] < tops[0], "{tops:?}");
     assert!(tops[0] < tops[1], "{tops:?}");
@@ -619,7 +619,7 @@ fn a_permission_shows_below_the_reply_even_when_it_is_long(cx: &mut TestAppConte
     desk.click("reveal");
     desk.frames(2);
     let allow = desk.top("allow");
-    assert!(allow > desk.top("send"), "{allow:?}");
+    assert!(allow > desk.top("add-topic"), "{allow:?}");
     assert!(allow < px(800.), "{allow:?}");
 }
 
@@ -999,6 +999,7 @@ fn branched<'a>(room: &Room, cx: &'a mut TestAppContext) -> (Bench<'a>, Spot) {
     desk.say(Event::Text("O banco avisa.".into()));
     desk.say(Event::Done);
     let parent = desk.at();
+    desk.click("add-topic");
     desk.click("branch");
     (desk, parent)
 }
@@ -1040,12 +1041,14 @@ fn an_unused_branch_leaves_nothing_and_a_session_takes_its_branches(cx: &mut Tes
     assert_eq!(heads(&mut desk), (2, 1));
     desk.click("close");
     assert_eq!((desk.at(), heads(&mut desk)), (parent, (1, 1)));
+    desk.click("add-topic");
     desk.click("branch");
     desk.write("fica");
     let branch = desk.at();
     desk.click("discard-branch");
     assert_eq!((desk.at(), heads(&mut desk)), (parent, (1, 1)));
     assert_ne!(branch, parent);
+    desk.click("add-topic");
     desk.click("branch");
     desk.write("vai junto");
     let whole = desk.desk.clone();
@@ -1089,4 +1092,22 @@ fn a_selected_passage_opens_a_branch_about_it(cx: &mut TestAppContext) {
     desk.write("o que é?");
     let sent = desk.sent()[1].clone();
     assert!(sent.contains("> palavra"), "{sent}");
+}
+
+#[gpui_kit::test]
+fn the_field_opens_from_the_window_bar_once_there_are_topics(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    assert!(desk.shows("send") && !desk.shows("add-topic"));
+    desk.write("um");
+    assert!(!desk.shows("send") && desk.shows("stop"));
+    desk.say(Event::Done);
+    desk.click("add-topic");
+    assert!(desk.shows("send"));
+    desk.cx.simulate_keystrokes("escape");
+    assert!(!desk.shows("send"));
+    desk.click("add-topic");
+    desk.write("dois");
+    assert_eq!(desk.sent(), ["um", "dois"]);
+    assert!(!desk.shows("send"));
 }

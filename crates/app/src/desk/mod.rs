@@ -16,8 +16,12 @@ use std::path::{Path, PathBuf};
 use about_core::attached::add;
 use about_core::session::{Errand, State};
 use about_core::store::Place;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{InputEvent, InputState};
-use gpui_kit::component::{Icon, TITLE_BAR_HEIGHT, TitleBar, window_corner_radii, window_paddings};
+use gpui_kit::component::{
+    Icon, Selectable as _, Sizable as _, TITLE_BAR_HEIGHT, TitleBar, window_corner_radii,
+    window_paddings,
+};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use uuid::Uuid;
@@ -485,6 +489,26 @@ impl Desk {
             .unwrap_or(Sign::Quiet)
     }
 
+    fn adder(&self, cx: &mut Context<Self>) -> Option<Div> {
+        if self.form.is_some() {
+            return None;
+        }
+        let main = self.parent(self.at).unwrap_or(self.at);
+        let (sheet, _) = self.sheets.get(&main.id())?;
+        Some(
+            div()
+                .flex_none()
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .flex()
+                .gap_1()
+                .children(reveal(sheet, "reveal", cx))
+                .children(
+                    add_topic(sheet, "add-topic", cx)
+                        .map(|this| this.icon(Icon::from(Glyph::Plus)).label("Adicionar tópico")),
+                ),
+        )
+    }
+
     fn trail(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let thread = Spot::Thread(self.at.thread());
         let folder = match self.parent(self.at).unwrap_or(self.at) {
@@ -554,6 +578,33 @@ impl Desk {
     }
 }
 
+fn reveal(sheet: &Entity<Sheet>, id: &'static str, cx: &App) -> Option<Button> {
+    let waiting = matches!(sheet.read(cx).state(), State::Waiting(_));
+    let sheet = sheet.clone();
+    waiting.then(|| {
+        Button::new(id)
+            .ghost()
+            .small()
+            .label("Ver pedido")
+            .on_click(move |_, _, cx| sheet.update(cx, |sheet, cx| sheet.reveal(cx)))
+    })
+}
+
+fn add_topic(sheet: &Entity<Sheet>, id: &'static str, cx: &App) -> Option<Button> {
+    let state = sheet.read(cx);
+    let (started, open) = (state.started(), state.composing());
+    let sheet = sheet.clone();
+    started.then(|| {
+        Button::new(id)
+            .ghost()
+            .small()
+            .selected(open)
+            .on_click(move |_, window, cx| {
+                sheet.update(cx, |sheet, cx| sheet.compose(!open, window, cx));
+            })
+    })
+}
+
 impl Render for Desk {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let view = window.viewport_size();
@@ -611,7 +662,20 @@ impl Render for Desk {
                     .flex_1()
                     .min_w_0()
                     .h_full()
-                    .child(TitleBar::new().child(self.trail(cx)))
+                    .child(
+                        TitleBar::new().child(
+                            div()
+                                .flex()
+                                .flex_1()
+                                .min_w_0()
+                                .items_center()
+                                .justify_between()
+                                .gap_3()
+                                .pr_2()
+                                .child(self.trail(cx))
+                                .children(self.adder(cx)),
+                        ),
+                    )
                     .children(loss.map(|loss| {
                         div()
                             .px_4()

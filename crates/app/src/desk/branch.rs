@@ -4,9 +4,9 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use uuid::Uuid;
 
-use super::Desk;
 use super::panel::{LEAST, PANEL};
 use super::spot::Spot;
+use super::{Desk, add_topic, reveal};
 use crate::session::Sheet;
 use crate::theme;
 use crate::ui::Glyph;
@@ -104,6 +104,11 @@ impl Desk {
                             .font_semibold()
                             .child(self.label(spot)),
                     )
+                    .children(reveal(branch, "reveal-branch", cx))
+                    .children(add_topic(branch, "add-branch-topic", cx).map(|this| {
+                        this.icon(Icon::from(Glyph::Plus))
+                            .tooltip("Adicionar tópico")
+                    }))
                     .child(
                         Button::new("close")
                             .ghost()
