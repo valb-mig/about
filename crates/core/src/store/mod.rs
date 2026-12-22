@@ -26,7 +26,7 @@ pub trait Store {
     fn sessions(&self, place: Place) -> Kept<Vec<Head>>;
     fn turns(&self, place: Place, session: Uuid) -> Kept<Vec<Turn>>;
 
-    fn draft(&self, place: Place, session: Uuid) -> String;
+    fn draft(&self, place: Place, session: Uuid, topic: Option<Uuid>) -> String;
 
     fn save_profile(&self, profile: &Profile) -> Kept<()>;
     fn save_current(&self, profile: Uuid) -> Kept<()>;
@@ -34,7 +34,7 @@ pub trait Store {
     fn save_session(&self, place: Place, head: &Head) -> Kept<()>;
     fn append(&self, place: Place, session: Uuid, turns: &[Turn]) -> Kept<()>;
 
-    fn save_draft(&self, place: Place, session: Uuid, text: &str) -> Kept<()>;
+    fn save_draft(&self, place: Place, session: Uuid, topic: Option<Uuid>, text: &str) -> Kept<()>;
 
     fn discard_profile(&self, profile: Uuid) -> Kept<()>;
     fn discard_thread(&self, place: Place) -> Kept<()>;

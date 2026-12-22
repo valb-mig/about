@@ -58,6 +58,8 @@ struct ExcerptRecord {
 
 #[derive(Deserialize, Serialize)]
 pub struct TurnRecord {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    topic: Option<Uuid>,
     voice: VoiceRecord,
     text: String,
     #[serde(default)]
@@ -164,9 +166,12 @@ impl From<&Head> for HeadRecord {
 }
 
 impl TurnRecord {
-    pub fn restore(self) -> Turn {
+    pub fn restore(self, last: Option<Uuid>, own: Uuid) -> Turn {
+        let voice = Voice::from(self.voice);
+        let follows = last.filter(|_| voice == Voice::Agent);
         Turn {
-            voice: self.voice.into(),
+            topic: self.topic.or(follows).unwrap_or(own),
+            voice,
             text: self.text,
             at: self.at,
             agent: self.agent,
@@ -177,6 +182,7 @@ impl TurnRecord {
 impl From<&Turn> for TurnRecord {
     fn from(turn: &Turn) -> Self {
         Self {
+            topic: Some(turn.topic),
             voice: turn.voice.into(),
             text: turn.text.clone(),
             at: turn.at,

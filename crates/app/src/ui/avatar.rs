@@ -22,18 +22,22 @@ fn author(avatar: impl IntoElement, name: impl Into<SharedString>) -> Div {
 }
 
 pub fn user() -> Div {
-    let name = env::var("USER").unwrap_or_else(|_| "você".to_owned());
-    let initial = name.chars().take(1).collect::<String>().to_uppercase();
-    let face = face();
-    author(
-        circle(theme::INK)
-            .text_color(rgb(theme::PAPER))
-            .when(face.is_none(), |this| this.child(initial))
-            .when_some(face, |this, path| {
-                this.child(img(path).size(SIZE).rounded_full())
-            }),
-        name,
-    )
+    author(face(), name())
+}
+
+pub fn face() -> Div {
+    let photo = photo();
+    let initial = name().chars().take(1).collect::<String>().to_uppercase();
+    circle(theme::INK)
+        .text_color(rgb(theme::PAPER))
+        .when(photo.is_none(), |this| this.child(initial))
+        .when_some(photo, |this, path| {
+            this.child(img(path).size(SIZE).rounded_full())
+        })
+}
+
+fn name() -> String {
+    env::var("USER").unwrap_or_else(|_| "você".to_owned())
 }
 
 pub fn claude() -> Div {
@@ -57,7 +61,7 @@ fn circle(color: u32) -> Div {
         .bg(rgb(color))
 }
 
-fn face() -> Option<PathBuf> {
+fn photo() -> Option<PathBuf> {
     let home = env::home_dir()?;
     [".face", ".face.icon"]
         .map(|name| home.join(name))

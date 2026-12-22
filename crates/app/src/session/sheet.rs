@@ -1,6 +1,5 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::future::ready;
-use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
@@ -8,27 +7,28 @@ use std::time::Duration;
 use about_core::agent::{Agent, Ask, Brief, Call, Event, Fault, Mode, Step, Talk, Tuning};
 use about_core::attached::{Attached, add};
 use about_core::profile::Profile;
-use about_core::session::{Head, Session, State, Voice};
+use about_core::session::{Head, Session, State, Topic, Voice, topics};
 use about_core::store::{Place, Store};
 use about_core::thread::Thread;
 use gpui_kit::base::async_util::unbounded;
-use gpui_kit::base::input::{InputAccessibility, Paste};
-use gpui_kit::component::input::{InputEvent, TextareaState, default_context_menu};
-use gpui_kit::component::native_menu::NativeMenu;
+use gpui_kit::base::input::Paste;
+use gpui_kit::component::input::{InputEvent, TextareaState};
 use gpui_kit::component::text::TextViewState;
 use gpui_kit::*;
 use uuid::Uuid;
 
+use super::field::Field;
+use super::topic::{Answer, blank};
 use crate::ui;
 
 pub const CONTEXT: &str = "Sheet";
 const PAUSE: Duration = Duration::from_millis(500);
 const BLANK_ROWS: usize = 6;
 const ROWS: usize = 3;
-const NEWEST: usize = 1;
+pub const NEWEST: usize = 1;
 const OVERDRAW: Pixels = px(600.);
 const BLANK: &str = "Escreva o que você quer pensar ou construir";
-const MORE: &str = "Continue escrevendo";
+const MORE: &str = "Abrir um tópico novo";
 pub const ROW: Pixels = px(30.);
 
 actions!(sheet, [Stop]);
@@ -62,8 +62,9 @@ pub struct Sheet {
     pub(super) compose: Entity<TextareaState>,
     pub(super) room: Size<Pixels>,
     pub(super) scroll: ListState,
-    pub(super) trades: Vec<Range<usize>>,
-    pub(super) unfolded: HashSet<usize>,
+    pub(super) topics: Vec<Topic>,
+    pub(super) unfolded: HashSet<Uuid>,
+    pub(super) answers: HashMap<Uuid, Answer>,
     pub(super) revealing: bool,
     pub(super) loss: Option<String>,
     pub(super) focus: FocusHandle,
@@ -84,6 +85,7 @@ pub struct Sheet {
     inherit: bool,
     opened: Option<Brief>,
     rows: (usize, usize),
+    moving: bool,
     _typing: Subscription,
 }
 
@@ -109,23 +111,14 @@ impl Sheet {
             Err(loss) => (Vec::new(), Some(loss.to_string())),
         };
         let hint = if turns.is_empty() { BLANK } else { MORE };
-        let draft = desktop.store.draft(place, head.id);
-        let compose = cx.new(|cx| {
-            TextareaState::new(window, cx)
-                .auto_grow(ROWS, BLANK_ROWS)
-                .placeholder(hint)
-                .default_value(draft)
-        });
-        compose.update(cx, |compose, cx| {
-            compose.set_accessibility(
-                InputAccessibility::new(Some(Role::MultilineTextInput))
-                    .with_label(Some("Escrever na sessão".into())),
-            );
-            compose.on_context_menu(Rc::new(|_, abilities, position, window, cx| {
-                default_context_menu(NativeMenu::new(), abilities).show(position, window, cx)
-            }));
-            compose.focus(window, cx);
-        });
+        let compose = Field {
+            label: "Escrever na sessão",
+            hint,
+            text: desktop.store.draft(place, head.id, None),
+            rows: (ROWS, BLANK_ROWS),
+        }
+        .open(window, cx);
+        compose.update(cx, |compose, cx| compose.focus(window, cx));
         let typing = cx.subscribe_in(
             &compose,
             window,
@@ -172,8 +165,10 @@ impl Sheet {
             rows: (0, 0),
             room: Size::default(),
             scroll: ListState::new(1, ListAlignment::Top, OVERDRAW),
-            trades: Vec::new(),
+            topics: Vec::new(),
             unfolded: HashSet::new(),
+            answers: HashMap::new(),
+            moving: false,
             revealing: false,
             _typing: typing,
         };
@@ -195,7 +190,7 @@ impl Sheet {
     }
 
     pub fn blank(&self, cx: &App) -> bool {
-        self.session.turns().is_empty() && self.compose.read(cx).value().trim().is_empty()
+        self.session.turns().is_empty() && blank(&self.compose, cx)
     }
 
     pub fn revise(&mut self, head: &Head) {
@@ -275,15 +270,21 @@ impl Sheet {
         if text.trim().is_empty() {
             return;
         }
-        let ready = self.session.write(&text);
+        let ready = self.session.write(&text, None);
         self.compose.update(cx, |compose, cx| {
             compose.set_value("", window, cx);
             compose.set_placeholder(MORE, window, cx);
         });
         self.save_draft(cx);
         self.rise();
-        self.deliver(ready, cx);
+        self.send(ready, cx);
         cx.notify();
+    }
+
+    pub(super) fn send(&mut self, ready: Option<String>, cx: &mut Context<Self>) {
+        self.moving = true;
+        self.deliver(ready, cx);
+        self.moving = false;
     }
 
     fn deliver(&mut self, text: Option<String>, cx: &mut Context<Self>) {
@@ -381,7 +382,11 @@ impl Sheet {
         cx.notify();
     }
 
-    fn jot(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn draft(&self, topic: Option<Uuid>) -> String {
+        self.store.draft(self.place, self.head.id, topic)
+    }
+
+    pub(super) fn jot(&mut self, cx: &mut Context<Self>) {
         self.jotting = Some(cx.spawn(async move |sheet, cx| {
             cx.background_executor().timer(PAUSE).await;
             sheet.update(cx, |sheet, cx| sheet.save_draft(cx)).ok();
@@ -409,11 +414,21 @@ impl Sheet {
         }
         let kept = self
             .store
-            .save_draft(self.place, self.head.id, text)
+            .save_draft(self.place, self.head.id, None, text)
             .and_then(|()| match (bare, text) {
                 (true, text) if !text.is_empty() => self.store.save_session(self.place, &self.head),
                 _ => Ok(()),
             });
+        let answers = self.answers.iter_mut().filter(|(_, answer)| answer.fresh);
+        let kept = answers.fold(kept, |kept, (topic, answer)| {
+            answer.fresh = false;
+            let text = answer.input.read(cx).value();
+            let text = if text.trim().is_empty() { "" } else { &text };
+            let saved = self
+                .store
+                .save_draft(self.place, self.head.id, Some(*topic), text);
+            kept.and(saved)
+        });
         self.loss = kept.err().map(|loss| loss.to_string());
         if bare && !text.is_empty() {
             cx.emit(Noted::Changed);
@@ -446,7 +461,7 @@ impl Sheet {
         {
             reply.update(cx, |reply, cx| reply.set_text(&turn.text, cx));
         }
-        self.pair();
+        self.arrange();
         self.keep(cx);
     }
 
@@ -564,33 +579,38 @@ impl Sheet {
         top.item_ix == 0 && top.offset_in_item <= px(0.)
     }
 
-    pub(super) fn flip(&mut self, trade: usize, cx: &mut Context<Self>) {
-        if !self.unfolded.remove(&trade) {
-            self.unfolded.insert(trade);
+    pub(super) fn flip(&mut self, topic: Uuid, cx: &mut Context<Self>) {
+        if !self.unfolded.remove(&topic) {
+            self.unfolded.insert(topic);
         }
         cx.notify();
     }
 
-    fn pair(&mut self) {
-        let newest = self.trades.last().map(|trade| trade.start);
-        let reading = newest.filter(|_| !self.resting());
-        let turns = self.session.turns();
-        let starts = (0..turns.len()).filter(|index| turns[*index].voice == Voice::User);
-        let starts = starts.collect::<Vec<_>>();
-        let ends = starts.iter().skip(1).copied().chain([turns.len()]);
-        self.trades = starts
-            .iter()
-            .copied()
-            .zip(ends)
-            .map(|(start, end)| start..end)
-            .collect();
-        let fresh = (self.trades.len() + 1).saturating_sub(self.scroll.item_count());
-        if fresh > 0 {
-            if let Some(reading) = reading {
-                self.unfolded.insert(reading);
-            }
-            self.scroll.splice(1..1, fresh);
+    fn arrange(&mut self) {
+        let before = std::mem::replace(&mut self.topics, topics(self.session.turns()));
+        let Some(first) = self.topics.first().map(|topic| topic.id) else {
+            return;
+        };
+        if self.topics.len() != self.scroll.item_count() - NEWEST && before.is_empty() {
+            self.scroll.splice(NEWEST..NEWEST, self.topics.len());
+            return;
         }
+        let Some(last) = before
+            .first()
+            .map(|topic| topic.id)
+            .filter(|id| *id != first)
+        else {
+            return;
+        };
+        if !self.moving && !self.resting() {
+            self.unfolded.insert(last);
+        }
+        self.unfolded.remove(&first);
+        if let Some(from) = before.iter().position(|topic| topic.id == first) {
+            let from = from + NEWEST;
+            self.scroll.splice(from..from + 1, 0);
+        }
+        self.scroll.splice(NEWEST..NEWEST, 1);
     }
 }
 

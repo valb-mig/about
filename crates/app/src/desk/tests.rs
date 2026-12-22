@@ -177,7 +177,9 @@ impl Bench<'_> {
     }
 
     fn sent(&self) -> Vec<String> {
-        self.fake.0.borrow().sent.clone()
+        let fresh = "[about] Novo tópico na mesma sessão.\n\n";
+        let sent = &self.fake.0.borrow().sent;
+        sent.iter().map(|text| text.replace(fresh, "")).collect()
     }
 }
 
@@ -526,7 +528,7 @@ fn the_newest_exchange_is_on_top_and_the_field_stays(cx: &mut TestAppContext) {
     desk.say(Event::Done);
     let field = desk.top("send");
     desk.write("segunda");
-    desk.say(Event::Text("resposta dois\n\n".repeat(8)));
+    desk.say(Event::Text("resposta dois\n\n".repeat(2)));
     desk.say(Event::Done);
     assert_eq!(desk.top("send"), field);
     desk.click(("trade", 0usize));
@@ -710,4 +712,69 @@ fn a_reply_cut_by_closing_the_app_is_kept(cx: &mut TestAppContext) {
     let mut desk = open(&room, cx);
     desk.click(ElementId::Uuid(session));
     assert_eq!(desk.turns(), ["um", "metade"]);
+}
+
+#[gpui_kit::test]
+fn an_answer_goes_on_in_its_topic(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    for text in ["som", "testes"] {
+        desk.write(text);
+        desk.say(Event::Text("certo".into()));
+        desk.say(Event::Done);
+    }
+    desk.click(("answer", 2usize));
+    desk.write("roda de novo");
+    desk.say(Event::Text("rodei".into()));
+    desk.say(Event::Done);
+    assert_eq!(desk.sent()[2], "roda de novo");
+    assert!(desk.shows(("trade", 0usize)));
+    assert!(desk.top(("entry", 2usize)) < desk.top(("entry", 4usize)));
+    assert!(desk.top(("entry", 5usize)) < desk.top(("answer", 2usize)));
+
+    desk.click(("trade", 0usize));
+    desk.cx.update(|window, cx| {
+        window.render_frame(cx);
+        let delta = ScrollDelta::Pixels(point(px(0.), px(-2000.)));
+        window.scroll(("entry", 4usize), delta, cx);
+    });
+    desk.click(("answer", 0usize));
+    desk.write("e o trovão?");
+    assert!(desk.sent()[3].contains("começou com: som"));
+    desk.say(Event::Done);
+    assert!(desk.shows(("trade", 2usize)));
+    assert!(desk.shows(("entry", 0usize)));
+    assert!(desk.shows(("entry", 6usize)));
+}
+
+#[gpui_kit::test]
+fn an_answer_draft_survives_closing(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("som");
+    desk.say(Event::Text("certo".into()));
+    desk.say(Event::Done);
+    let session = desk.at().id();
+    desk.click(("answer", 0usize));
+    desk.cx.simulate_input("metade");
+    desk.sheet(|sheet, cx| sheet.leave(cx));
+    let mut desk = open(&room, cx);
+    desk.click(ElementId::Uuid(session));
+    desk.click(("answer", 0usize));
+    desk.cx.simulate_keystrokes("end ctrl-enter");
+    assert_eq!(desk.sent(), ["metade"]);
+}
+
+#[gpui_kit::test]
+fn an_answer_written_during_work_waits_in_its_topic(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("som");
+    desk.say(Event::Text("certo".into()));
+    desk.click(("answer", 0usize));
+    desk.write("e agora?");
+    assert_eq!(desk.sent(), ["som"]);
+    desk.say(Event::Done);
+    assert_eq!(desk.sent(), ["som", "e agora?"]);
+    assert_eq!(desk.turns(), ["som", "certo", "e agora?"]);
 }

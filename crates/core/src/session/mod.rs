@@ -1,15 +1,20 @@
 mod head;
 mod recall;
+mod topic;
 mod turn;
 
 use std::collections::VecDeque;
+
+use uuid::Uuid;
 
 use crate::agent::{Ask, Event, Step};
 
 pub use head::Head;
 pub use recall::recall;
+pub use topic::{Topic, topics};
 pub use turn::{Turn, Voice};
 
+const NAME: usize = 80;
 const PROCEED: &str = "Continue de onde parou.";
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -21,11 +26,17 @@ pub enum State {
     Paused,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Queued {
+    pub text: String,
+    pub topic: Option<Uuid>,
+}
+
 #[derive(Debug, Default)]
 pub struct Session {
     turns: Vec<Turn>,
     state: State,
-    queue: VecDeque<String>,
+    queue: VecDeque<Queued>,
     fault: Option<String>,
     pausing: bool,
 }
@@ -53,8 +64,8 @@ impl Session {
         &self.state
     }
 
-    pub fn queue(&self) -> impl DoubleEndedIterator<Item = &str> {
-        self.queue.iter().map(String::as_str)
+    pub fn queue(&self) -> &VecDeque<Queued> {
+        &self.queue
     }
 
     pub fn fault(&self) -> Option<&str> {
@@ -65,15 +76,19 @@ impl Session {
         self.state == State::Idle
     }
 
-    pub fn write(&mut self, text: &str) -> Option<String> {
+    pub fn write(&mut self, text: &str, topic: Option<Uuid>) -> Option<String> {
         let text = text.trim();
         if text.is_empty() {
             return None;
         }
+        let queued = Queued {
+            text: text.to_owned(),
+            topic,
+        };
         if self.idle() || self.state == State::Paused {
-            return Some(self.begin(text.to_owned()));
+            return Some(self.begin(queued));
         }
-        self.queue.push_back(text.to_owned());
+        self.queue.push_back(queued);
         None
     }
 
@@ -159,16 +174,34 @@ impl Session {
 
     fn next(&mut self) -> Option<String> {
         self.state = State::Idle;
-        let text = self.queue.pop_front()?;
-        Some(self.begin(text))
+        let queued = self.queue.pop_front()?;
+        Some(self.begin(queued))
     }
 
-    fn begin(&mut self, text: String) -> String {
+    fn begin(&mut self, Queued { text, topic }: Queued) -> String {
         self.fault = None;
         self.pausing = false;
-        self.turns.push(Turn::new(Voice::User, text.clone()));
+        let sent = self.place(&text, topic);
+        let topic = topic.unwrap_or_else(Uuid::now_v7);
+        self.turns.push(Turn::new(topic, Voice::User, text));
         self.state = State::Working(None);
-        text
+        sent
+    }
+
+    fn place(&self, text: &str, topic: Option<Uuid>) -> String {
+        let Some(last) = self.turns.last() else {
+            return text.to_owned();
+        };
+        match topic {
+            Some(topic) if topic == last.topic => text.to_owned(),
+            Some(topic) => {
+                let first = self.turns.iter().find(|turn| turn.topic == topic);
+                let name = first.map(|turn| head::cut(&turn.text, NAME));
+                let name = name.unwrap_or_default().replace('\n', " ");
+                format!("[about] Voltando ao tópico que começou com: {name}\n\n{text}")
+            }
+            None => format!("[about] Novo tópico na mesma sessão.\n\n{text}"),
+        }
     }
 
     fn reply(&mut self) -> &mut String {
@@ -177,7 +210,12 @@ impl Session {
             .last()
             .is_none_or(|turn| turn.voice != Voice::Agent)
         {
-            self.turns.push(Turn::new(Voice::Agent, String::new()));
+            let topic = self
+                .turns
+                .last()
+                .map_or_else(Uuid::now_v7, |turn| turn.topic);
+            self.turns
+                .push(Turn::new(topic, Voice::Agent, String::new()));
         }
         let last = self.turns.len() - 1;
         &mut self.turns[last].text

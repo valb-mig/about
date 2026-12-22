@@ -47,6 +47,14 @@ impl Disk {
         self.thread(place).join("sessions").join(id.to_string())
     }
 
+    fn draft_at(&self, place: Place, session: Uuid, topic: Option<Uuid>) -> PathBuf {
+        let folder = self.session(place, session);
+        match topic {
+            Some(topic) => folder.join("drafts").join(format!("{topic}.md")),
+            None => folder.join(DRAFT),
+        }
+    }
+
     fn discard(&self, path: &Path, id: Uuid) -> Kept<()> {
         file::shift(path, &self.root.join("trash").join(id.to_string()))
     }
@@ -96,12 +104,18 @@ impl Store for Disk {
         Ok(lines
             .iter()
             .filter_map(|line| serde_json::from_str::<TurnRecord>(line).ok())
-            .map(TurnRecord::restore)
+            .zip(0..)
+            .scan(None, |last, (record, index)| {
+                let own = Uuid::from_u64_pair(session.as_u64_pair().0, index);
+                let turn = record.restore(*last, own);
+                *last = Some(turn.topic);
+                Some(turn)
+            })
             .collect())
     }
 
-    fn draft(&self, place: Place, session: Uuid) -> String {
-        file::text(&self.session(place, session).join(DRAFT))
+    fn draft(&self, place: Place, session: Uuid, topic: Option<Uuid>) -> String {
+        file::text(&self.draft_at(place, session, topic))
     }
 
     fn save_profile(&self, profile: &Profile) -> Kept<()> {
@@ -140,8 +154,8 @@ impl Store for Disk {
         file::append(&self.session(place, session).join("log.jsonl"), &lines)
     }
 
-    fn save_draft(&self, place: Place, session: Uuid, text: &str) -> Kept<()> {
-        let path = self.session(place, session).join(DRAFT);
+    fn save_draft(&self, place: Place, session: Uuid, topic: Option<Uuid>, text: &str) -> Kept<()> {
+        let path = self.draft_at(place, session, topic);
         if text.is_empty() {
             file::remove(&path)
         } else {

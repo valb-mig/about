@@ -48,7 +48,7 @@ fn place() -> Place {
 }
 
 fn turn(voice: Voice, text: &str) -> Turn {
-    Turn::new(voice, text.into())
+    Turn::new(Uuid::now_v7(), voice, text.into())
 }
 
 #[test]
@@ -171,11 +171,41 @@ fn a_draft_stays_until_it_is_emptied() {
     let room = Room::new();
     let (place, session) = (place(), Uuid::now_v7());
     let disk = room.disk();
-    assert_eq!(disk.draft(place, session), "");
-    disk.save_draft(place, session, "metade\n de uma ideia ")
+    assert_eq!(disk.draft(place, session, None), "");
+    disk.save_draft(place, session, None, "metade\n de uma ideia ")
         .unwrap();
-    assert_eq!(room.disk().draft(place, session), "metade\n de uma ideia ");
-    disk.save_draft(place, session, "").unwrap();
-    disk.save_draft(place, session, "").unwrap();
-    assert_eq!(disk.draft(place, session), "");
+    assert_eq!(
+        room.disk().draft(place, session, None),
+        "metade\n de uma ideia "
+    );
+    disk.save_draft(place, session, None, "").unwrap();
+    disk.save_draft(place, session, None, "").unwrap();
+    assert_eq!(disk.draft(place, session, None), "");
+}
+
+#[test]
+fn each_topic_keeps_its_own_draft() {
+    let room = Room::new();
+    let (place, session, topic) = (place(), Uuid::now_v7(), Uuid::now_v7());
+    let disk = room.disk();
+    disk.save_draft(place, session, Some(topic), "resposta")
+        .unwrap();
+    assert_eq!(disk.draft(place, session, None), "");
+    assert_eq!(disk.draft(place, session, Some(topic)), "resposta");
+}
+
+#[test]
+fn a_log_from_before_topics_opens_one_per_question() {
+    let room = Room::new();
+    let (place, session) = (place(), Uuid::now_v7());
+    let path = room.log(place, session);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let line = |voice: &str| format!("{{\"voice\":\"{voice}\",\"text\":\"a\"}}\n");
+    let log = [line("user"), line("agent"), line("user"), line("agent")].concat();
+    fs::write(path, log).unwrap();
+    let turns = room.disk().turns(place, session).unwrap();
+    assert_eq!(turns[0].topic, turns[1].topic);
+    assert_ne!(turns[1].topic, turns[2].topic);
+    assert_eq!(turns[2].topic, turns[3].topic);
+    assert_eq!(room.disk().turns(place, session).unwrap(), turns);
 }

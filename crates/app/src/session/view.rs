@@ -8,95 +8,29 @@ use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{Disableable as _, Icon, StyledExt as _};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
+use uuid::Uuid;
 
 use super::sheet::{CONTEXT, Sheet, Stop};
+use super::topic::blank;
 use super::{turn, work};
 use crate::theme;
-use crate::ui::{self, Change, Detach, Glyph, ago};
+use crate::ui::{self, Change, Detach, Glyph};
 
 const COLUMN: Pixels = px(720.);
 const MARGIN: Pixels = px(240.);
 const GAP: Pixels = px(48.);
 const EDGE: Pixels = px(32.);
-const GUTTER: Pixels = px(24.);
 const TOP: Pixels = px(32.);
 
 impl Sheet {
-    fn trade(&self, index: usize, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let trade = self.trades.iter().rev().nth(index)?;
-        let start = trade.start;
-        let newest = index == 0;
-        if !newest && !self.unfolded.contains(&start) {
-            return Some(self.folded(start, cx).into_any_element());
-        }
-        let entries = trade.clone().map(|index| {
-            let turn = &self.session.turns()[index];
-            let body = match &self.replies[index] {
-                Some(reply) => turn::agent(reply).pt_8(),
-                None => turn::user(index, &turn.text),
-            };
-            turn::menu(index, body, &turn.text)
-        });
-        let activity = newest.then(|| self.activity(cx)).flatten();
-        Some(
-            div()
-                .relative()
-                .pb_12()
-                .when(!newest, |this| {
-                    this.pt_6().child(
-                        arrow(Glyph::Down, px(30.))
-                            .id(("fold", start))
-                            .cursor_pointer()
-                            .on_click(cx.listener(move |sheet, _, _, cx| sheet.flip(start, cx)))
-                            .test_support(),
-                    )
-                })
-                .children(entries)
-                .children(activity)
-                .into_any_element(),
-        )
-    }
-
-    fn folded(&self, start: usize, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let turn = &self.session.turns()[start];
-        let line = turn.text.split_whitespace().collect::<Vec<_>>().join(" ");
-        let row = div()
-            .relative()
-            .flex()
-            .items_center()
-            .gap_4()
-            .h(px(40.))
-            .child(arrow(Glyph::Right, px(12.)))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .text_size(px(16.))
-                    .font_medium()
-                    .child(line),
-            )
-            .child(note(ago(turn.at)).flex_none());
-        div()
-            .id(("trade", start))
-            .ml(-GUTTER)
-            .pl(GUTTER)
-            .test_support()
-            .cursor_pointer()
-            .text_color(rgb(theme::GRAPHITE))
-            .hover(|style| style.text_color(rgb(theme::PENCIL)))
-            .on_click(cx.listener(move |sheet, _, _, cx| sheet.flip(start, cx)))
-            .child(turn::menu(start, row, &turn.text))
-    }
-
-    fn item(&mut self, index: usize, _: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    fn item(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let content = match index.checked_sub(1) {
-            Some(index) => self.trade(index, cx),
+            Some(index) => self.topic(index, window, cx),
             None => Some(
                 div()
                     .pt_8()
                     .children(self.fault().map(|fault| fault.pb_8()))
-                    .children(self.waiting(cx).map(|queue| queue.pb_16()))
+                    .children(self.waiting(None, cx).map(|queue| queue.pb_16()))
                     .into_any_element(),
             ),
         };
@@ -120,7 +54,7 @@ impl Sheet {
         self.room.width >= COLUMN + GAP + MARGIN + EDGE * 2.
     }
 
-    fn column(&self) -> Pixels {
+    pub(super) fn column(&self) -> Pixels {
         COLUMN.min(self.room.width - EDGE * 2.)
     }
 
@@ -141,7 +75,7 @@ impl Sheet {
         }
     }
 
-    fn activity(&self, cx: &mut Context<Self>) -> Option<Div> {
+    pub(super) fn activity(&self, cx: &mut Context<Self>) -> Option<Div> {
         let doing = self.trace().or_else(|| self.asking(cx))?;
         let speaking =
             matches!(self.session.turns().last(), Some(turn) if turn.voice == Voice::Agent);
@@ -206,20 +140,26 @@ impl Sheet {
         Some(work::ask(ask, cx).child(buttons))
     }
 
-    fn waiting(&self, cx: &mut Context<Self>) -> Option<Div> {
-        let count = self.session.queue().count();
-        (count > 0).then(|| {
+    pub(super) fn waiting(&self, topic: Option<Uuid>, cx: &mut Context<Self>) -> Option<Div> {
+        let queue = self.session.queue();
+        let mine = queue.iter().filter(|queued| queued.topic == topic);
+        let mut texts = mine.map(|queued| queued.text.clone()).collect::<Vec<_>>();
+        if topic.is_none() {
+            texts.reverse();
+        }
+        let first = queue.front().is_some_and(|queued| queued.topic == topic);
+        (!texts.is_empty()).then(|| {
             div()
                 .flex()
                 .flex_col()
                 .items_start()
                 .gap_2()
-                .children(self.session.queue().rev().map(|text| {
+                .children(texts.into_iter().map(|text| {
                     turn::written(div())
                         .text_color(rgb(theme::FADED))
-                        .child(text.to_owned())
+                        .child(text)
                 }))
-                .child(if self.session.idle() {
+                .child(if self.session.idle() && first {
                     Button::new("resume")
                         .label("Enviar agora")
                         .on_click(cx.listener(|sheet, _, _, cx| sheet.resume(cx)))
@@ -231,7 +171,7 @@ impl Sheet {
     }
 
     fn compose(&self, width: Pixels, cx: &mut Context<Self>) -> Div {
-        let blank = self.compose.read(cx).value().trim().is_empty();
+        let blank = blank(&self.compose, cx);
         turn::entry(ui::user())
             .child(
                 turn::written(div())
@@ -340,7 +280,10 @@ impl Sheet {
 
     fn typed(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let stroke = &event.keystroke;
-        let writing = self.compose.focus_handle(cx).is_focused(window);
+        let answers = self.answers.values().map(|answer| &answer.input);
+        let writing = answers
+            .chain([&self.compose])
+            .any(|input| input.focus_handle(cx).is_focused(window));
         if writing || stroke.modifiers.control || stroke.modifiers.alt || stroke.modifiers.platform
         {
             return;
@@ -396,17 +339,7 @@ impl Render for Sheet {
     }
 }
 
-fn arrow(glyph: Glyph, top: Pixels) -> Div {
-    div()
-        .absolute()
-        .top(top)
-        .left(-GUTTER)
-        .size(px(16.))
-        .text_color(rgb(theme::FADED))
-        .child(Icon::from(glyph).size(px(16.)))
-}
-
-fn note(text: impl Into<SharedString>) -> Div {
+pub fn note(text: impl Into<SharedString>) -> Div {
     div()
         .text_size(px(13.))
         .text_color(rgb(theme::FADED))

@@ -6,7 +6,7 @@ mod pick;
 mod time;
 mod tuner;
 
-pub use avatar::{claude, user};
+pub use avatar::{claude, face, user};
 pub use files::{Detach, file, files};
 pub use glyph::Glyph;
 pub use path::short;

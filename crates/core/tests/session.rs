@@ -1,5 +1,6 @@
 use about_core::agent::{Ask, Event, Step};
-use about_core::session::{Head, Session, State, Turn, Voice};
+use about_core::session::{Head, Session, State, Turn, Voice, topics};
+use uuid::Uuid;
 
 fn ask() -> Ask {
     Ask {
@@ -12,7 +13,7 @@ fn ask() -> Ask {
 #[test]
 fn reply_grows_below_what_was_written() {
     let mut session = Session::default();
-    assert_eq!(session.write("  oi \n"), Some("oi".into()));
+    assert_eq!(session.write("  oi \n", None), Some("oi".into()));
     session.apply(Event::Text("olá".into()));
     session.apply(Event::Text(", tudo bem?".into()));
     session.apply(Event::Done);
@@ -29,35 +30,41 @@ fn reply_grows_below_what_was_written() {
 #[test]
 fn blank_text_is_not_sent() {
     let mut session = Session::default();
-    assert_eq!(session.write(" \n "), None);
+    assert_eq!(session.write(" \n ", None), None);
     assert!(session.turns().is_empty());
 }
 
 #[test]
 fn text_written_during_work_goes_after_it() {
     let mut session = Session::default();
-    session.write("um");
-    assert_eq!(session.write("dois"), None);
-    assert_eq!(session.queue().collect::<Vec<_>>(), ["dois"]);
-    assert_eq!(session.apply(Event::Done), Some("dois".into()));
+    session.write("um", None);
+    assert_eq!(session.write("dois", None), None);
+    assert_eq!(session.queue()[0].text, "dois");
+    assert_eq!(
+        session.apply(Event::Done),
+        Some("[about] Novo tópico na mesma sessão.\n\ndois".into())
+    );
     assert_eq!(session.turns().len(), 2);
-    assert_eq!(session.queue().count(), 0);
+    assert_eq!(session.queue().len(), 0);
 }
 
 #[test]
 fn stopping_holds_the_queue_until_resumed() {
     let mut session = Session::default();
-    session.write("um");
-    session.write("dois");
+    session.write("um", None);
+    session.write("dois", None);
     assert_eq!(session.apply(Event::Stopped), None);
     assert!(session.idle());
-    assert_eq!(session.resume(), Some("dois".into()));
+    assert_eq!(
+        session.resume(),
+        Some("[about] Novo tópico na mesma sessão.\n\ndois".into())
+    );
 }
 
 #[test]
 fn an_ask_waits_for_the_answer() {
     let mut session = Session::default();
-    session.write("leia");
+    session.write("leia", None);
     session.apply(Event::Ask(ask()));
     assert_eq!(session.state(), &State::Waiting(ask()));
     session.answered();
@@ -67,17 +74,17 @@ fn an_ask_waits_for_the_answer() {
 #[test]
 fn a_fault_shows_until_the_next_text() {
     let mut session = Session::default();
-    session.write("um");
+    session.write("um", None);
     session.apply(Event::Closed);
     assert!(session.fault().is_some());
-    session.write("dois");
+    session.write("dois", None);
     assert_eq!(session.fault(), None);
 }
 
 #[test]
 fn late_events_do_not_reopen_an_idle_session() {
     let mut session = Session::default();
-    session.write("um");
+    session.write("um", None);
     session.apply(Event::Stopped);
     session.apply(Event::Text("resto".into()));
     assert_eq!(session.turns().len(), 1);
@@ -87,11 +94,11 @@ fn late_events_do_not_reopen_an_idle_session() {
 #[test]
 fn a_reply_settles_only_when_it_ends() {
     let mut session = Session::default();
-    session.write("um");
+    session.write("um", None);
     assert_eq!(session.settled().len(), 1);
     session.apply(Event::Text("resposta".into()));
     assert_eq!(session.settled().len(), 1);
-    session.write("dois");
+    session.write("dois", None);
     session.apply(Event::Done);
     assert_eq!(session.settled().len(), 3);
 }
@@ -100,10 +107,11 @@ fn a_reply_settles_only_when_it_ends() {
 fn a_head_takes_its_title_from_the_first_text() {
     let mut head = Head::new(None);
     head.note(&Turn::new(
+        Uuid::now_v7(),
         Voice::User,
         "Quero aceitar Pix no checkout da loja de café, com aviso do banco\nE mais.".into(),
     ));
-    head.note(&Turn::new(Voice::Agent, "Feito".into()));
+    head.note(&Turn::new(Uuid::now_v7(), Voice::Agent, "Feito".into()));
     assert_eq!(
         head.title,
         "Quero aceitar Pix no checkout da loja de café,…"
@@ -114,10 +122,10 @@ fn a_head_takes_its_title_from_the_first_text() {
 #[test]
 fn a_lost_conversation_is_told_again() {
     let mut session = Session::restore(vec![
-        Turn::new(Voice::User, "a palavra é bule".into()),
-        Turn::new(Voice::Agent, "ok".into()),
+        Turn::new(Uuid::now_v7(), Voice::User, "a palavra é bule".into()),
+        Turn::new(Uuid::now_v7(), Voice::Agent, "ok".into()),
     ]);
-    session.write("qual a palavra?");
+    session.write("qual a palavra?", None);
     let text = session.apply(Event::Lost).unwrap();
     assert!(text.contains("a palavra é bule"));
     assert!(text.ends_with("qual a palavra?"));
@@ -128,7 +136,7 @@ fn a_lost_conversation_is_told_again() {
 #[test]
 fn an_answered_plan_stays_in_the_text() {
     let mut session = Session::default();
-    session.write("planeje");
+    session.write("planeje", None);
     session.apply(Event::Ask(Ask {
         id: "1".into(),
         step: Step::Plan,
@@ -142,8 +150,8 @@ fn an_answered_plan_stays_in_the_text() {
 #[test]
 fn a_paused_session_goes_on_in_the_same_reply() {
     let mut session = Session::default();
-    session.write("um");
-    session.write("dois");
+    session.write("um", None);
+    session.write("dois", None);
     session.apply(Event::Text("metade".into()));
     assert!(session.pause());
     session.apply(Event::Stopped);
@@ -152,25 +160,57 @@ fn a_paused_session_goes_on_in_the_same_reply() {
     session.apply(Event::Text("resto".into()));
     assert_eq!(session.turns().len(), 2);
     assert_eq!(session.turns()[1].text, "metade\n\nresto");
-    assert_eq!(session.apply(Event::Done), Some("dois".into()));
+    assert_eq!(
+        session.apply(Event::Done),
+        Some("[about] Novo tópico na mesma sessão.\n\ndois".into())
+    );
 }
 
 #[test]
 fn writing_while_paused_goes_right_away() {
     let mut session = Session::default();
-    session.write("um");
+    session.write("um", None);
     session.pause();
     session.apply(Event::Stopped);
-    assert_eq!(session.write("muda de ideia"), Some("muda de ideia".into()));
+    let sent = session.write("muda de ideia", None).unwrap();
+    assert!(sent.ends_with("muda de ideia"));
 }
 
 #[test]
 fn stopping_after_a_pause_leaves_it_idle() {
     let mut session = Session::default();
     assert!(!session.pause());
-    session.write("um");
+    session.write("um", None);
     session.pause();
     session.apply(Event::Stopped);
     session.halt();
     assert!(session.idle());
+}
+
+#[test]
+fn an_answer_stays_in_its_topic_and_brings_it_up() {
+    let mut session = Session::default();
+    for text in ["som", "testes"] {
+        session.write(text, None);
+        session.apply(Event::Text("certo".into()));
+        session.apply(Event::Done);
+    }
+    let (sound, tests) = (session.turns()[0].topic, session.turns()[2].topic);
+    let same = session.write("roda de novo", Some(tests)).unwrap();
+    assert_eq!(same, "roda de novo");
+    session.apply(Event::Done);
+    let back = session.write("e o trovão?", Some(sound)).unwrap();
+    assert!(back.contains("começou com: som"), "{back}");
+    session.apply(Event::Text("também".into()));
+
+    let topics = topics(session.turns());
+    assert_eq!(topics.len(), 2);
+    assert_eq!(
+        (topics[0].id, &topics[0].turns[..]),
+        (sound, &[0, 1, 5, 6][..])
+    );
+    assert_eq!(
+        (topics[1].id, &topics[1].turns[..]),
+        (tests, &[2, 3, 4][..])
+    );
 }
