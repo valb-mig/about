@@ -90,15 +90,16 @@ impl Desk {
     pub fn request(
         &mut self,
         thread: Uuid,
-        context: Option<Uuid>,
+        context: Uuid,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let shelf = self.library.shelf(thread);
-        let known = shelf.and_then(|shelf| {
+        let context = shelf.and_then(|shelf| {
             let mut contexts = shelf.contexts.iter();
-            contexts.find(|item| Some(item.id) == context).cloned()
+            contexts.find(|item| item.id == context).cloned()
         });
+        let Some(context) = context else { return };
         self.begin(thread, None, window, cx);
         let Spot::Session(_, session) = self.at else {
             return;
@@ -107,14 +108,8 @@ impl Desk {
             return;
         };
         sheet.update(cx, |sheet, cx| {
-            let text = match &known {
-                Some(context) => format!("Muda o contexto {}: ", context.name),
-                None => "Escreve um contexto sobre ".to_owned(),
-            };
-            if let Some(context) = &known {
-                sheet.toggle(context.id, true, cx);
-            }
-            sheet.insert(&text, window, cx);
+            sheet.toggle(context.id, true, cx);
+            sheet.insert(&format!("Muda o contexto {}: ", context.name), window, cx);
         });
     }
 }

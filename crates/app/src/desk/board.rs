@@ -260,7 +260,6 @@ impl Desk {
     }
 
     fn notes(&self, shelf: &Shelf, cx: &mut Context<Self>) -> Div {
-        let thread = shelf.thread.id;
         let rows = shelf.contexts.iter().map(|context| {
             let id = context.id;
             div()
@@ -296,17 +295,12 @@ impl Desk {
                 .on_click(cx.listener(move |desk, _, _, cx| desk.view(id, cx)))
         });
         let rows = rows.collect::<Vec<_>>();
-        section("Contextos", "Notas que você liga em cada sessão.")
-            .children(rows)
-            .child(
-                Button::new("request-context")
-                    .ghost()
-                    .icon(Icon::from(Glyph::Plus))
-                    .label("Pedir um contexto")
-                    .on_click(cx.listener(move |desk, _, window, cx| {
-                        desk.request(thread, None, window, cx)
-                    })),
-            )
+        let about = if rows.is_empty() {
+            "Peça ao agente, em qualquer sessão, para escrever o primeiro."
+        } else {
+            "Notas que você liga em cada sessão."
+        };
+        section("Contextos", about).children(rows)
     }
 
     fn files(&self, thread: Uuid, cx: &mut Context<Self>) -> Div {

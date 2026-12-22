@@ -156,9 +156,11 @@ impl Desk {
                     .flex()
                     .flex_wrap()
                     .gap_2()
-                    .child(act("request", "Pedir uma mudança").on_click(cx.listener(
-                        move |desk, _, window, cx| desk.request(thread, Some(id), window, cx),
-                    )))
+                    .child(act("request", "Pedir uma mudança").on_click(
+                        cx.listener(move |desk, _, window, cx| {
+                            desk.request(thread, id, window, cx)
+                        }),
+                    ))
                     .child(act("write", "Editar").ghost().on_click(cx.listener(
                         move |desk, _, window, cx| {
                             desk.draft(Draft::Text, text.clone(), window, cx)
