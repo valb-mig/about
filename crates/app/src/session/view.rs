@@ -6,7 +6,7 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::popover::Popover;
 use gpui_kit::component::scroll::ScrollableElement as _;
-use gpui_kit::component::{Disableable as _, Icon, Sizable as _, StyledExt as _};
+use gpui_kit::component::{Disableable as _, Icon, Selectable as _, Sizable as _, StyledExt as _};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use uuid::Uuid;
@@ -221,6 +221,33 @@ impl Sheet {
                             .on_click(cx.listener(|sheet, _, window, cx| sheet.submit(window, cx))),
                     ),
             )
+    }
+
+    fn request(&self, cx: &mut Context<Self>) -> Option<Button> {
+        let waiting = matches!(self.session.state(), State::Waiting(_));
+        waiting.then(|| {
+            Button::new("reveal")
+                .ghost()
+                .small()
+                .label("Ver pedido")
+                .on_click(cx.listener(|sheet, _, _, cx| sheet.reveal(cx)))
+        })
+    }
+
+    fn opener(&self, cx: &mut Context<Self>) -> Option<Button> {
+        let offered = self.started() && self.head().origin.is_none();
+        offered.then(|| {
+            Button::new("add-topic")
+                .ghost()
+                .small()
+                .selected(self.composing())
+                .icon(Icon::from(Glyph::Plus))
+                .label("Adicionar tópico")
+                .on_click(cx.listener(|sheet, _, window, cx| {
+                    let open = !sheet.composing();
+                    sheet.compose(open, window, cx)
+                }))
+        })
     }
 
     fn picker(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -442,7 +469,10 @@ impl Render for Sheet {
                     .px_3()
                     .border_t_1()
                     .border_color(rgb(theme::LINE))
-                    .child(self.picker(cx)),
+                    .child(self.picker(cx))
+                    .child(div().flex_1())
+                    .children(self.request(cx))
+                    .children(self.opener(cx)),
             )
     }
 }

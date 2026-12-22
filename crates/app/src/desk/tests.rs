@@ -633,7 +633,7 @@ fn a_permission_shows_below_the_reply_even_when_it_is_long(cx: &mut TestAppConte
     desk.click("reveal");
     desk.frames(2);
     let allow = desk.top("allow");
-    assert!(allow > desk.top("add-topic"), "{allow:?}");
+    assert!(allow > px(0.) && allow < desk.top("add-topic"), "{allow:?}");
     assert!(allow < px(800.), "{allow:?}");
 }
 
@@ -1105,7 +1105,7 @@ fn a_selected_passage_opens_a_branch_about_it(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn the_field_opens_from_the_window_bar_once_there_are_topics(cx: &mut TestAppContext) {
+fn the_field_opens_from_the_status_bar_once_there_are_topics(cx: &mut TestAppContext) {
     let room = Room::new();
     let mut desk = open(&room, cx);
     assert!(desk.shows("send") && !desk.shows("add-topic"));
