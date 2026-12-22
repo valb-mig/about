@@ -69,6 +69,7 @@ impl Sheet {
                 })
                 .children(entries)
                 .children(activity)
+                .children(self.errands_of(id, cx))
                 .children(self.proposals(id, cx))
                 .children(self.waiting(Some(id), cx).map(|queue| queue.pt_10()))
                 .child(answer)

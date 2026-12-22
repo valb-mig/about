@@ -1,4 +1,7 @@
+use std::rc::Rc;
+
 use about_core::agent::{Ask, Step};
+use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::text::TextView;
 use gpui_kit::component::{ActiveTheme as _, StyledExt as _};
 use gpui_kit::prelude::*;
@@ -18,7 +21,31 @@ pub fn line(text: impl Into<SharedString>) -> Div {
         .child(text.into())
 }
 
-pub fn ask(ask: &Ask, cx: &App) -> Div {
+pub fn asking(
+    ask: &Ask,
+    scope: impl Into<ElementId>,
+    reply: impl Fn(&bool, &mut Window, &mut App) + 'static,
+    cx: &App,
+) -> Div {
+    let (allow, deny) = replies(&ask.step);
+    let reply = Rc::new(reply);
+    let button = |id: &'static str, label: &'static str, allow: bool| {
+        let reply = reply.clone();
+        Button::new(id)
+            .label(label)
+            .on_click(move |_, window, cx| reply(&allow, window, cx))
+    };
+    body(ask, cx).child(
+        div()
+            .id(scope)
+            .flex()
+            .gap_2()
+            .child(button("allow", allow, true).primary())
+            .child(button("deny", deny, false).ghost()),
+    )
+}
+
+fn body(ask: &Ask, cx: &App) -> Div {
     div()
         .flex()
         .flex_col()
@@ -52,14 +79,14 @@ pub fn ask(ask: &Ask, cx: &App) -> Div {
         })
 }
 
-pub fn replies(step: &Step) -> (&'static str, &'static str) {
+fn replies(step: &Step) -> (&'static str, &'static str) {
     match step {
         Step::Plan => ("Seguir com o plano", "Ainda não"),
         _ => ("Permitir uma vez", "Negar"),
     }
 }
 
-fn doing(step: Option<&Step>) -> String {
+pub fn doing(step: Option<&Step>) -> String {
     match step {
         None => "Pensando".to_owned(),
         Some(Step::Write) => "Escrevendo".to_owned(),

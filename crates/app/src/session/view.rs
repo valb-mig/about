@@ -121,24 +121,10 @@ impl Sheet {
         let State::Waiting(ask) = self.session.state() else {
             return None;
         };
-        let (yes, no) = (ask.id.clone(), ask.id.clone());
-        let (allow, deny) = work::replies(&ask.step);
-        let buttons = div()
-            .flex()
-            .gap_2()
-            .child(
-                Button::new("allow")
-                    .primary()
-                    .label(allow)
-                    .on_click(cx.listener(move |sheet, _, _, cx| sheet.answer(&yes, true, cx))),
-            )
-            .child(
-                Button::new("deny")
-                    .ghost()
-                    .label(deny)
-                    .on_click(cx.listener(move |sheet, _, _, cx| sheet.answer(&no, false, cx))),
-            );
-        Some(work::ask(ask, cx).child(buttons))
+        let id = ask.id.clone();
+        let reply =
+            cx.listener(move |sheet: &mut Self, allow: &bool, _, cx| sheet.answer(&id, *allow, cx));
+        Some(work::asking(ask, "ask", reply, cx))
     }
 
     pub(super) fn waiting(&self, topic: Option<Uuid>, cx: &mut Context<Self>) -> Option<Div> {

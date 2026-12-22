@@ -77,6 +77,10 @@ impl Talk for Pipe {
         put(&self.input, &wire::request("stop", "interrupt"))
     }
 
+    fn end(&mut self, errand: &str) -> Result<(), Fault> {
+        put(&self.input, &wire::end(errand))
+    }
+
     fn tell(&mut self, call: &str, text: &str) -> Result<(), Fault> {
         let reply = lock(&self.reader).tell(call, text);
         reply.map_or(Ok(()), |reply| put(&self.input, &reply))

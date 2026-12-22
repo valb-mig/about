@@ -1,4 +1,4 @@
-use about_core::agent::{Event, Step};
+use about_core::agent::{End, Event, News, Step};
 use about_infra::claude::Reader;
 
 fn read(lines: &[&str]) -> Vec<Event> {
@@ -70,8 +70,39 @@ fn unknown_lines_are_ignored() {
         read(&[
             "not json",
             r#"{"type":"rate_limit_event"}"#,
-            r#"{"type":"system","subtype":"init"}"#
+            r#"{"type":"system","subtype":"status"}"#
         ])
         .is_empty()
+    );
+}
+
+#[test]
+fn a_background_agent_has_its_own_news() {
+    let mut reader = Reader::default();
+    let started = r#"{"type":"system","subtype":"task_started","task_id":"t1","tool_use_id":"toolu_1","description":"Comparar bancos","is_backgrounded":true,"task_type":"local_agent"}"#;
+    let step = r#"{"type":"assistant","parent_tool_use_id":"toolu_1","message":{"content":[{"type":"tool_use","id":"x","name":"Read","input":{"file_path":"/tmp/taxas.md"}}]}}"#;
+    let ask = r#"{"type":"control_request","request_id":"r1","request":{"subtype":"can_use_tool","tool_name":"Bash","agent_id":"t1","input":{"command":"ls"}}}"#;
+    let result =
+        r#"{"type":"result","is_error":false,"result":"ok","terminal_reason":"completed"}"#;
+    let ended = r#"{"type":"system","subtype":"task_notification","task_id":"t1","status":"completed","summary":"B"}"#;
+    let news = |news| [Event::Errand("t1".into(), news)];
+    assert_eq!(
+        reader.read(started),
+        news(News::Began("Comparar bancos".into()))
+    );
+    assert_eq!(
+        reader.read(step),
+        news(News::Step(Step::Read("taxas.md".into())))
+    );
+    assert!(matches!(
+        &reader.read(ask)[..],
+        [Event::Errand(_, News::Ask(_))]
+    ));
+    assert_eq!(reader.read(result), [Event::Done]);
+    assert!(reader.take("r1").is_some());
+    assert_eq!(reader.read(ended), news(News::Ended(End::Done("B".into()))));
+    assert_eq!(
+        reader.read(r#"{"type":"system","subtype":"init"}"#),
+        [Event::Woke]
     );
 }

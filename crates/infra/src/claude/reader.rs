@@ -1,19 +1,26 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use about_core::agent::{Ask, Call, Event, Step, Tool};
+use about_core::agent::{Ask, Call, End, Event, News, Step, Tool};
 use serde_json::Value;
 
-use super::wire::{self, Block, Delta, Line, Request, Stream};
+use super::wire::{self, Block, Delta, Line, Message, Request, Stream, System};
 
+const AGENT: &str = "local_agent";
 const LOST: &str = "No conversation found";
 
 #[derive(Default)]
 pub struct Reader {
     spoke: bool,
-    asks: HashMap<String, Value>,
+    asks: HashMap<String, Pending>,
+    errands: HashMap<String, String>,
     calls: HashMap<String, Value>,
     replies: Vec<Value>,
+}
+
+struct Pending {
+    input: Value,
+    errand: Option<String>,
 }
 
 impl Reader {
@@ -29,25 +36,42 @@ impl Reader {
             Line::Assistant {
                 message,
                 parent_tool_use_id: None,
-            } => message
-                .content
-                .into_iter()
-                .filter_map(|block| match block {
-                    Block::ToolUse { name, input } => Some(Event::Step(step(&name, &input))),
-                    _ => None,
-                })
-                .collect(),
+            } => steps(message).map(Event::Step).collect(),
+            Line::Assistant {
+                message,
+                parent_tool_use_id: Some(parent),
+            } => match self.errands.get(&parent) {
+                Some(errand) => steps(message)
+                    .map(|step| Event::Errand(errand.clone(), News::Step(step)))
+                    .collect(),
+                None => Vec::new(),
+            },
+            Line::System(system) => self.system(system).into_iter().collect(),
             Line::ControlRequest {
                 request_id,
-                request: Request::CanUseTool { tool_name, input },
+                request:
+                    Request::CanUseTool {
+                        tool_name,
+                        input,
+                        agent_id,
+                    },
             } => {
                 let ask = Ask {
                     id: request_id.clone(),
                     step: step(&tool_name, &input),
                     detail: detail(&input),
                 };
-                self.asks.insert(request_id, input);
-                vec![Event::Ask(ask)]
+                let errand =
+                    agent_id.filter(|agent| self.errands.values().any(|errand| errand == agent));
+                let pending = Pending {
+                    input,
+                    errand: errand.clone(),
+                };
+                self.asks.insert(request_id, pending);
+                vec![match errand {
+                    Some(errand) => Event::Errand(errand, News::Ask(ask)),
+                    None => Event::Ask(ask),
+                }]
             }
             Line::ControlRequest {
                 request_id,
@@ -60,7 +84,7 @@ impl Reader {
                 terminal_reason,
             } => {
                 self.spoke = false;
-                self.asks.clear();
+                self.asks.retain(|_, ask| ask.errand.is_some());
                 vec![match is_error {
                     _ if terminal_reason.starts_with("aborted") => Event::Stopped,
                     true if errors.iter().any(|error| error.contains(LOST)) => Event::Lost,
@@ -74,7 +98,7 @@ impl Reader {
     }
 
     pub fn take(&mut self, ask: &str) -> Option<Value> {
-        self.asks.remove(ask)
+        self.asks.remove(ask).map(|ask| ask.input)
     }
 
     pub fn replies(&mut self) -> Vec<Value> {
@@ -84,6 +108,37 @@ impl Reader {
     pub fn tell(&mut self, call: &str, text: &str) -> Option<Value> {
         let rpc = self.calls.remove(call)?;
         Some(wire::result(call, &rpc, wire::said(text)))
+    }
+
+    fn system(&mut self, system: System) -> Option<Event> {
+        match system {
+            System::Init => Some(Event::Woke),
+            System::TaskStarted {
+                task_id,
+                tool_use_id,
+                description,
+                task_type,
+                is_backgrounded: true,
+            } if task_type == AGENT => {
+                self.errands.insert(tool_use_id, task_id.clone());
+                Some(Event::Errand(task_id, News::Began(description)))
+            }
+            System::TaskNotification {
+                task_id,
+                status,
+                summary,
+            } if self.errands.values().any(|errand| *errand == task_id) => {
+                self.asks
+                    .retain(|_, ask| ask.errand.as_ref() != Some(&task_id));
+                let end = match status.as_str() {
+                    "completed" => End::Done(summary),
+                    "stopped" => End::Stopped,
+                    _ => End::Failed(summary),
+                };
+                Some(Event::Errand(task_id, News::Ended(end)))
+            }
+            _ => None,
+        }
     }
 
     fn serve(&mut self, id: String, message: &Value) -> Option<Event> {
@@ -123,6 +178,13 @@ impl Reader {
             _ => None,
         }
     }
+}
+
+fn steps(message: Message) -> impl Iterator<Item = Step> {
+    message.content.into_iter().filter_map(|block| match block {
+        Block::ToolUse { name, input } => Some(step(&name, &input)),
+        _ => None,
+    })
 }
 
 fn step(tool: &str, input: &Value) -> Step {

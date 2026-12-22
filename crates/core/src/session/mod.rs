@@ -1,3 +1,4 @@
+mod errand;
 mod head;
 mod recall;
 mod topic;
@@ -7,8 +8,9 @@ use std::collections::VecDeque;
 
 use uuid::Uuid;
 
-use crate::agent::{Ask, Event, Step};
+use crate::agent::{Ask, End, Event, News, Step};
 
+pub use errand::Errand;
 pub use head::Head;
 pub use recall::recall;
 pub use topic::{Topic, topics};
@@ -39,6 +41,9 @@ pub struct Session {
     queue: VecDeque<Queued>,
     fault: Option<String>,
     pausing: bool,
+    errands: Vec<Errand>,
+    ended: Option<Uuid>,
+    waking: Option<Uuid>,
 }
 
 impl Session {
@@ -68,6 +73,10 @@ impl Session {
         &self.queue
     }
 
+    pub fn errands(&self) -> &[Errand] {
+        &self.errands
+    }
+
     pub fn fault(&self) -> Option<&str> {
         self.fault.as_deref()
     }
@@ -93,6 +102,20 @@ impl Session {
     }
 
     pub fn apply(&mut self, event: Event) -> Option<String> {
+        let event = match event {
+            Event::Errand(id, news) => {
+                self.errand(id, news);
+                return None;
+            }
+            Event::Woke => {
+                self.wake();
+                return None;
+            }
+            event => event,
+        };
+        if matches!(event, Event::Closed | Event::Lost) {
+            self.cut();
+        }
         if self.idle() || self.state == State::Paused {
             return None;
         }
@@ -104,7 +127,7 @@ impl Session {
             Event::Step(step) => self.state = State::Working(Some(step)),
             Event::Ask(ask) => self.state = State::Waiting(ask),
             Event::Done => return self.next(),
-            Event::Call(_) => {}
+            Event::Call(_) | Event::Errand(..) | Event::Woke => {}
             Event::Stopped if std::mem::take(&mut self.pausing) => self.state = State::Paused,
             Event::Stopped => self.state = State::Idle,
             Event::Lost => return self.again(),
@@ -127,6 +150,18 @@ impl Session {
             reply.push_str(&ask.detail);
             reply.push_str("\n\n");
         }
+    }
+
+    pub fn attended(&mut self, errand: &str, ask: &str) {
+        let errand = self.errands.iter_mut().find(|item| item.id == errand);
+        if let Some(errand) = errand {
+            errand.asks.retain(|item| item.id != ask);
+        }
+    }
+
+    pub fn cut(&mut self) {
+        let running = self.errands.iter_mut().filter(|errand| errand.running());
+        running.for_each(|errand| errand.finish(End::Stopped));
     }
 
     pub fn pause(&mut self) -> bool {
@@ -172,6 +207,33 @@ impl Session {
         })
     }
 
+    fn errand(&mut self, id: String, news: News) {
+        let known = self.errands.iter_mut().find(|errand| errand.id == id);
+        match (known, news) {
+            (Some(errand), news) => {
+                if matches!(news, News::Ended(_)) {
+                    self.ended = Some(errand.topic);
+                }
+                errand.hear(news);
+            }
+            (None, News::Began(title)) => {
+                if let Some(turn) = self.turns.last() {
+                    self.errands.push(Errand::new(id, title, turn.topic));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn wake(&mut self) {
+        let ended = self.ended.take();
+        if self.idle() || self.state == State::Paused {
+            self.waking = ended.or(self.turns.last().map(|turn| turn.topic));
+            self.pausing = false;
+            self.state = State::Working(None);
+        }
+    }
+
     fn next(&mut self) -> Option<String> {
         self.state = State::Idle;
         let queued = self.queue.pop_front()?;
@@ -181,6 +243,7 @@ impl Session {
     fn begin(&mut self, Queued { text, topic }: Queued) -> String {
         self.fault = None;
         self.pausing = false;
+        self.waking = None;
         let sent = self.place(&text, topic);
         let topic = topic.unwrap_or_else(Uuid::now_v7);
         self.turns.push(Turn::new(topic, Voice::User, text));
@@ -205,15 +268,11 @@ impl Session {
     }
 
     fn reply(&mut self) -> &mut String {
-        if self
-            .turns
-            .last()
-            .is_none_or(|turn| turn.voice != Voice::Agent)
-        {
-            let topic = self
-                .turns
-                .last()
-                .map_or_else(Uuid::now_v7, |turn| turn.topic);
+        let waking = self.waking.take();
+        let last = self.turns.last();
+        if waking.is_some() || last.is_none_or(|turn| turn.voice != Voice::Agent) {
+            let topic = waking.or(last.map(|turn| turn.topic));
+            let topic = topic.unwrap_or_else(Uuid::now_v7);
             self.turns
                 .push(Turn::new(topic, Voice::Agent, String::new()));
         }

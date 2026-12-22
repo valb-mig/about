@@ -1,4 +1,4 @@
-use about_core::agent::{Ask, Event, Step};
+use about_core::agent::{Ask, End, Event, News, Step};
 use about_core::session::{Head, Session, State, Turn, Voice, topics};
 use uuid::Uuid;
 
@@ -213,4 +213,36 @@ fn an_answer_stays_in_its_topic_and_brings_it_up() {
         (topics[1].id, &topics[1].turns[..]),
         (tests, &[2, 3, 4][..])
     );
+}
+
+#[test]
+fn a_finished_errand_wakes_the_agent_in_its_topic() {
+    let mut session = Session::default();
+    session.write("compare", None);
+    let topic = session.turns()[0].topic;
+    session.apply(Event::Errand("t".into(), News::Began("Bancos".into())));
+    session.apply(Event::Text("abri".into()));
+    session.apply(Event::Done);
+    session.write("outro assunto", None);
+    session.apply(Event::Woke);
+    session.apply(Event::Text("certo".into()));
+    session.apply(Event::Done);
+    session.apply(Event::Errand("t".into(), News::Ended(End::Stopped)));
+    session.apply(Event::Woke);
+    assert!(!session.idle());
+    session.apply(Event::Text("parou".into()));
+    session.apply(Event::Done);
+    let last = session.turns().last().unwrap();
+    assert_eq!((last.topic, last.text.as_str()), (topic, "parou"));
+    assert_eq!(session.turns().len(), 5);
+}
+
+#[test]
+fn a_closed_agent_takes_its_errands() {
+    let mut session = Session::default();
+    session.write("compare", None);
+    session.apply(Event::Errand("t".into(), News::Began("Bancos".into())));
+    session.apply(Event::Done);
+    session.apply(Event::Closed);
+    assert_eq!(session.errands()[0].end, Some(End::Stopped));
 }

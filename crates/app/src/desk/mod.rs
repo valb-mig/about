@@ -13,7 +13,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use about_core::attached::add;
-use about_core::session::State;
+use about_core::session::{Errand, State};
 use about_core::store::Place;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::{Icon, TITLE_BAR_HEIGHT, TitleBar, window_corner_radii, window_paddings};
@@ -436,9 +436,15 @@ impl Desk {
             .sheets
             .get(&session)
             .map(|(sheet, _)| sheet.read(cx).state().clone());
+        let errands = self
+            .sheets
+            .get(&session)
+            .map_or(&[][..], |(sheet, _)| sheet.read(cx).errands());
         match state {
             Some(State::Waiting(_)) => Sign::Yours,
+            _ if errands.iter().any(|errand| !errand.asks.is_empty()) => Sign::Yours,
             Some(State::Working(_)) => Sign::Working,
+            _ if errands.iter().any(Errand::running) => Sign::Working,
             Some(State::Paused) => Sign::Paused,
             _ if self.unseen.contains(&session) => Sign::Yours,
             _ => Sign::Quiet,

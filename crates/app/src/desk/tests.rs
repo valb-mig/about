@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use about_core::agent::{
-    Agent, Ask, Brief, Call, Event, Fault, Mode, Offer, Sink, Step, Talk, Tool,
+    Agent, Ask, Brief, Call, End, Event, Fault, Mode, News, Offer, Sink, Step, Talk, Tool,
 };
 use about_core::context::Context as Note;
 use about_core::store::{Place, Store as _};
@@ -28,6 +28,7 @@ struct Log {
     briefs: Vec<Brief>,
     stops: usize,
     told: Vec<String>,
+    ended: Vec<String>,
     answers: Vec<(String, bool)>,
     sink: Option<Sink>,
 }
@@ -63,6 +64,11 @@ impl Talk for Fake {
 
     fn stop(&mut self) -> Result<(), Fault> {
         self.0.borrow_mut().stops += 1;
+        Ok(())
+    }
+
+    fn end(&mut self, errand: &str) -> Result<(), Fault> {
+        self.0.borrow_mut().ended.push(errand.to_owned());
         Ok(())
     }
 
@@ -933,4 +939,56 @@ fn a_context_proposed_from_another_profile_stays_there(cx: &mut TestAppContext) 
     desk.click("persona");
     desk.click(ElementId::Uuid(first));
     assert_eq!(desk.contexts()[0].name, "Frete");
+}
+
+fn errand(news: News) -> Event {
+    Event::Errand("t1".into(), news)
+}
+
+#[gpui_kit::test]
+fn a_background_agent_asks_and_reports_while_you_go_on(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("compare os bancos");
+    desk.say(errand(News::Began("Comparar bancos".into())));
+    desk.say(Event::Text("Abri um agente.".into()));
+    desk.say(Event::Done);
+    desk.say(errand(News::Ask(Ask {
+        id: "a9".into(),
+        step: Step::Run("Baixar taxas".into()),
+        detail: "curl".into(),
+    })));
+    desk.click("allow");
+    assert_eq!(desk.fake.0.borrow().answers, [("a9".to_owned(), true)]);
+    assert!(!desk.shows("allow"));
+    desk.write("enquanto isso");
+    desk.say(Event::Done);
+    desk.say(errand(News::Ended(End::Done(
+        "O banco B cobra menos.".into(),
+    ))));
+    desk.say(Event::Woke);
+    desk.say(Event::Text("O banco B ganhou.".into()));
+    desk.say(Event::Done);
+    assert_eq!(desk.turns().last().unwrap(), "O banco B ganhou.");
+    assert!(desk.shows(("errand", 0usize)));
+    let mut desk = open(&room, desk.cx);
+    let spot = desk.desk.read_with(desk.cx, |desk, _| {
+        let shelf = &desk.library.shelves[0];
+        Spot::Session(shelf.thread.id, shelf.heads[0].id)
+    });
+    desk.visit(spot);
+    assert_eq!(desk.turns().len(), 4);
+}
+
+#[gpui_kit::test]
+fn a_background_agent_stops_alone(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("compare os bancos");
+    desk.say(errand(News::Began("Comparar bancos".into())));
+    desk.say(Event::Done);
+    desk.click(("errand-end", 0usize));
+    assert_eq!(desk.fake.0.borrow().ended, ["t1"]);
+    desk.say(errand(News::Ended(End::Stopped)));
+    assert!(!desk.shows(("errand-end", 0usize)));
 }

@@ -4,11 +4,11 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
 
-use about_core::agent::{Agent, Ask, Brief, Call, Event, Fault, Mode, Step, Talk, Tuning};
+use about_core::agent::{Agent, Ask, Brief, Call, Event, Fault, Mode, News, Step, Talk, Tuning};
 use about_core::attached::{Attached, add};
 use about_core::context::{Context as Note, brief};
 use about_core::profile::Profile;
-use about_core::session::{Head, Session, State, Topic, Voice, topics};
+use about_core::session::{Errand, Head, Session, State, Topic, Voice, topics};
 use about_core::store::{Place, Store};
 use about_core::thread::Thread;
 use gpui_kit::base::async_util::unbounded;
@@ -68,6 +68,7 @@ pub struct Sheet {
     pub(super) unfolded: HashSet<Uuid>,
     pub(super) answers: HashMap<Uuid, Answer>,
     pub(super) revealing: bool,
+    pub(super) reading: HashSet<String>,
     pub(super) loss: Option<String>,
     pub(super) focus: FocusHandle,
     store: Rc<dyn Store>,
@@ -178,6 +179,7 @@ impl Sheet {
             answers: HashMap::new(),
             moving: false,
             revealing: false,
+            reading: HashSet::new(),
             _typing: typing,
         };
         sheet.settle(thread);
@@ -187,6 +189,10 @@ impl Sheet {
 
     pub fn state(&self) -> &State {
         self.session.state()
+    }
+
+    pub fn errands(&self) -> &[Errand] {
+        self.session.errands()
     }
 
     pub fn head(&self) -> &Head {
@@ -385,6 +391,7 @@ impl Sheet {
             .is_some_and(|opened| opened.suits(&brief))
         {
             self.talk = None;
+            self.session.cut();
         }
         if self.talk.is_none() {
             let (sender, events) = unbounded();
@@ -432,7 +439,7 @@ impl Sheet {
             }
             match &event {
                 Event::Call(call) => cx.emit(Noted::Call(call.clone())),
-                Event::Ask(ask) if self.covered(ask) => {
+                Event::Ask(ask) | Event::Errand(_, News::Ask(ask)) if self.covered(ask) => {
                     self.reply(&ask.id, true);
                     continue;
                 }
@@ -590,6 +597,21 @@ impl Sheet {
             }
             _ => true,
         }
+    }
+
+    pub(super) fn attend(&mut self, errand: &str, ask: &str, allow: bool, cx: &mut Context<Self>) {
+        if self.reply(ask, allow) {
+            self.session.attended(errand, ask);
+        }
+        cx.emit(Noted::Changed);
+        cx.notify();
+    }
+
+    pub(super) fn end(&mut self, errand: &str, cx: &mut Context<Self>) {
+        if let Some(Err(fault)) = self.talk.as_mut().map(|talk| talk.end(errand)) {
+            self.session.fail(fault.to_string());
+        }
+        cx.notify();
     }
 
     pub(super) fn answer(&mut self, ask: &str, allow: bool, cx: &mut Context<Self>) {

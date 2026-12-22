@@ -12,6 +12,7 @@ pub enum Line {
         message: Message,
         parent_tool_use_id: Option<String>,
     },
+    System(System),
     ControlRequest {
         request_id: String,
         request: Request,
@@ -25,6 +26,32 @@ pub enum Line {
         errors: Vec<String>,
         #[serde(default)]
         terminal_reason: String,
+    },
+    #[serde(other)]
+    Other,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "subtype", rename_all = "snake_case")]
+pub enum System {
+    Init,
+    TaskStarted {
+        task_id: String,
+        #[serde(default)]
+        tool_use_id: String,
+        #[serde(default)]
+        description: String,
+        #[serde(default)]
+        task_type: String,
+        #[serde(default)]
+        is_backgrounded: bool,
+    },
+    TaskNotification {
+        task_id: String,
+        #[serde(default)]
+        status: String,
+        #[serde(default)]
+        summary: String,
     },
     #[serde(other)]
     Other,
@@ -76,6 +103,7 @@ pub enum Request {
     CanUseTool {
         tool_name: String,
         input: Value,
+        agent_id: Option<String>,
     },
     McpMessage {
         message: Value,
@@ -144,6 +172,14 @@ pub fn request(id: &str, subtype: &str) -> Value {
         "type": "control_request",
         "request_id": id,
         "request": { "subtype": subtype },
+    })
+}
+
+pub fn end(errand: &str) -> Value {
+    json!({
+        "type": "control_request",
+        "request_id": format!("end-{errand}"),
+        "request": { "subtype": "stop_task", "task_id": errand },
     })
 }
 

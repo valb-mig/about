@@ -1,4 +1,4 @@
-use super::Step;
+use super::{News, Step};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {
@@ -6,6 +6,8 @@ pub enum Event {
     Step(Step),
     Ask(Ask),
     Call(Call),
+    Errand(String, News),
+    Woke,
     Done,
     Stopped,
     Lost,
