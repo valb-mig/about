@@ -1046,6 +1046,8 @@ fn a_branch_copies_the_conversation_and_leaves_it_alone(cx: &mut TestAppContext)
     assert_eq!(briefs[1].start, Start::Fork(briefs[0].session));
     let sent = desk.sent()[1].clone();
     assert!(sent.contains("subsessão temporária"), "{sent}");
+    let rails = desk.cx.update(|window, _| window.find_all("rail").len());
+    assert_eq!(rails, 1);
     desk.say(Event::Text("Confere a cada minuto.".into()));
     desk.say(Event::Done);
     desk.write("certo?");

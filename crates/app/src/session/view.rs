@@ -60,6 +60,10 @@ impl Sheet {
         )
     }
 
+    fn navigable(&self) -> bool {
+        self.started() && (self.head().origin.is_none() || self.topics.len() > 1)
+    }
+
     pub fn indexed(&self) -> bool {
         self.room.width >= FULL + EDGE * 2.
     }
@@ -448,7 +452,7 @@ impl Render for Sheet {
                                 .child(self.index_column(cx).pt(TOP + px(4.)).pb_8()),
                         )
                     })
-                    .when(!self.indexed() && self.started(), |this| {
+                    .when(!self.indexed() && self.navigable(), |this| {
                         this.child(self.rail(left, cx))
                     })
                     .when(self.wide(), |this| {
