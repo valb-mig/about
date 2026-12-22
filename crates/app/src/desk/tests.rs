@@ -1119,51 +1119,24 @@ fn the_field_opens_from_the_window_bar_once_there_are_topics(cx: &mut TestAppCon
 }
 
 #[gpui_kit::test]
-fn a_file_and_a_folder_are_picked_together(cx: &mut TestAppContext) {
+fn files_and_folders_are_picked_apart(cx: &mut TestAppContext) {
     let room = Room::new();
-    let folder = room.0.join("mesa");
-    fs::create_dir_all(folder.join("fotos")).unwrap();
-    fs::write(folder.join("fotos/praia.png"), "").unwrap();
-    fs::write(folder.join("capa.png"), "").unwrap();
     let mut desk = open(&room, cx);
-    let own = folder.clone();
-    desk.sheet(|sheet, cx| sheet.take(vec![own], cx));
-    desk.click("attach");
-    desk.click(("entry", 1usize));
-    desk.click(("enter", 0usize));
-    desk.click(("entry", 0usize));
-    desk.click("above");
-    desk.click(("entry", 0usize));
-    desk.click("pick");
-    let wanted = ["", "capa.png", "fotos/praia.png", "fotos"].map(|name| folder.join(name));
-    desk.sheet(|sheet, _| {
-        let attached = sheet.head().attached.iter();
-        assert!(attached.eq(wanted.iter()), "{:?}", sheet.head().attached);
-    });
-    assert!(!desk.shows("pick"));
-}
-
-#[gpui_kit::test]
-fn typing_filters_and_enter_opens_the_folder(cx: &mut TestAppContext) {
-    let room = Room::new();
-    let folder = room.0.join("mesa");
-    fs::create_dir_all(folder.join("fotos")).unwrap();
-    fs::write(folder.join("fotos/praia.png"), "").unwrap();
-    fs::write(folder.join("capa.png"), "").unwrap();
-    let mut desk = open(&room, cx);
-    let own = folder.clone();
-    desk.sheet(|sheet, cx| sheet.take(vec![own], cx));
-    desk.click("attach");
-    desk.cx.simulate_input("fot");
-    assert!(!desk.shows(("entry", 1usize)));
-    desk.cx.simulate_keystrokes("enter");
-    desk.cx.run_until_parked();
-    desk.cx.simulate_keystrokes("enter");
-    desk.cx.simulate_keystrokes("enter");
-    desk.cx.run_until_parked();
-    desk.sheet(|sheet, _| {
-        assert_eq!(sheet.head().attached[1], folder.join("fotos/praia.png"));
-    });
+    let image = PathBuf::from("/tmp/capa.png");
+    for (keys, folders) in [("down enter", false), ("down down enter", true)] {
+        desk.click("attach");
+        desk.cx.simulate_keystrokes(keys);
+        desk.cx.run_until_parked();
+        let answer = image.clone();
+        desk.cx.simulate_path_prompt_response(move |options| {
+            assert_eq!((options.files, options.directories), (!folders, folders));
+            Some(vec![answer])
+        });
+        desk.cx.run_until_parked();
+    }
+    desk.sheet(|sheet, _| assert_eq!(sheet.head().attached, [PathBuf::from("/tmp/capa.png")]));
+    desk.write("olha a capa");
+    assert!(desk.sent()[0].contains("/tmp/capa.png"));
 }
 
 #[gpui_kit::test]

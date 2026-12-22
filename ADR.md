@@ -90,10 +90,10 @@ A lista de sessões do próprio Claude Code (`ListAgents`) também fica escondid
 
 **Consequences.** Abrir uma subsessão custa a releitura da conversa copiada. Fechar o app ou trocar o ajuste do agente encerra os agentes de fundo, e a linha deles não fica gravada; a resposta que o Claude dá sobre eles fica.
 
-## ADR-012: Seletor de arquivos próprio
+## ADR-012: Anexar pergunta se são arquivos ou pastas
 
-**Context.** O portal de arquivos do Linux abre para arquivos ou para pastas, nunca para os dois, e o GPUI Kit não tem seletor. Dois itens no botão "Anexar" incomodavam.
+**Context.** O portal de arquivos do Linux abre para arquivos ou para pastas, nunca para os dois, e o GPUI Kit não tem seletor. Um seletor próprio, com os dois na mesma lista, foi feito e descartado: destoava do sistema.
 
-**Decision.** Um seletor do about, montado com a janela, o campo e a caixa de marcar do kit: arquivos e pastas na mesma lista, vários de uma vez, com filtro e miniatura das imagens.
+**Decision.** "Anexar" abre um menu com "Arquivos" e "Pastas", e cada item abre o seletor do sistema no modo certo. Arrastar para a janela aceita os dois juntos.
 
-**Consequences.** Um botão só, igual em qualquer sistema. Favoritos e discos montados do gerenciador de arquivos não aparecem, e dentro de um sandbox como o Flatpak ele só veria o que o sandbox deixa.
+**Consequences.** Um clique a mais, em troca do seletor que o usuário já conhece.

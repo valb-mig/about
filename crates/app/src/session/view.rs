@@ -180,7 +180,7 @@ impl Sheet {
                     .gap_3()
                     .py_3()
                     .child(self.picker(cx))
-                    .child(ui::attach(self.tight(), self.folder.clone(), take))
+                    .child(ui::attach(self.tight(), take))
                     .when(self.branches(), |this| {
                         this.child(
                             Button::new("branch")

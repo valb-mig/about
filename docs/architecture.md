@@ -62,7 +62,7 @@ Aprovar um plano tira a sessão do modo "Só planeja", e o plano fica no texto.
 
 ## Anexos e sessões irmãs
 
-Anexos da sessão vêm antes dos da thread. A primeira pasta é onde o agente roda, as outras entram no alcance dele, e a lista vai junto da mensagem só quando muda. Ler algo anexado não pede permissão, porque anexar já é permitir. Dá para anexar pelo seletor do about, arrastando para a janela ou colando; o que é solto ou colado numa sessão também entra no texto pelo nome.
+Anexos da sessão vêm antes dos da thread. A primeira pasta é onde o agente roda, as outras entram no alcance dele, e a lista vai junto da mensagem só quando muda. Ler algo anexado não pede permissão, porque anexar já é permitir. Dá para anexar pelo seletor do sistema, arrastando para a janela ou colando; o que é solto ou colado numa sessão também entra no texto pelo nome.
 
 O about oferece ao agente uma ferramenta, `sessions`, que devolve as outras sessões da thread com estado e última fala. O pedido chega como `Event::Call`, e a janela responde com `Talk::tell`.
 

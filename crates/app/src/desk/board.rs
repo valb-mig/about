@@ -1,4 +1,3 @@
-use std::path::PathBuf;
 use std::rc::Rc;
 
 use about_core::session::{Head, Voice};
@@ -255,13 +254,6 @@ impl Desk {
             .into_any_element()
     }
 
-    fn start(&self, thread: Uuid) -> PathBuf {
-        let shelf = self.library.shelf(thread);
-        let mut paths = shelf.into_iter().flat_map(|shelf| &shelf.thread.attached);
-        let folder = paths.find(|path| path.is_dir());
-        folder.unwrap_or(&self.desktop.home).clone()
-    }
-
     fn extras(&self, shelf: &Shelf, cx: &mut Context<Self>) -> Div {
         div()
             .flex()
@@ -328,13 +320,12 @@ impl Desk {
             .map(|paths| ui::files(paths, &detach))
             .unwrap_or_default();
         let desk = cx.entity();
-        let start = self.start(thread);
         let take: Take = Rc::new(move |paths, cx| {
             desk.update(cx, |desk, cx| desk.attach(thread, paths, cx));
         });
         section("Arquivos", "Todas as sessões enxergam.")
             .children(rows)
-            .child(ui::attach(false, start, take))
+            .child(ui::attach(false, take))
     }
 }
 

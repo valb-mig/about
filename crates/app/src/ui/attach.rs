@@ -1,40 +1,45 @@
 use std::path::PathBuf;
 use std::rc::Rc;
 
+use gpui_kit::component::Icon;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::{Icon, WindowExt as _};
+use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::*;
 
 use super::Glyph;
-use super::picker::Picker;
-
-const WIDTH: Pixels = px(640.);
 
 pub type Take = Rc<dyn Fn(Vec<PathBuf>, &mut App)>;
 
-pub fn attach(tight: bool, start: PathBuf, take: Take) -> Button {
+pub fn attach(tight: bool, take: Take) -> impl IntoElement {
     let button = Button::new("attach")
         .ghost()
-        .icon(Icon::from(Glyph::Attach))
-        .on_click(move |_, window, cx| open(start.clone(), take.clone(), window, cx));
-    if tight {
+        .icon(Icon::from(Glyph::Attach));
+    let button = if tight {
         button.tooltip("Anexar")
     } else {
         button.label("Anexar")
-    }
+    };
+    button.dropdown_menu(move |menu, _, _| {
+        let item = |label: &'static str, folders: bool| {
+            let take = take.clone();
+            PopupMenuItem::new(label).on_click(move |_, _, cx| pick(folders, take.clone(), cx))
+        };
+        menu.item(item("Arquivos", false))
+            .item(item("Pastas", true))
+    })
 }
 
-fn open(start: PathBuf, take: Take, window: &mut Window, cx: &mut App) {
-    let picker = cx.new(|cx| Picker::new(start, take, window, cx));
-    let shown = picker.clone();
-    window.open_dialog(cx, move |dialog, _, _| {
-        dialog
-            .title("Anexar")
-            .w(WIDTH)
-            .on_ok(|_, _, _| false)
-            .child(shown.clone())
+fn pick(folders: bool, take: Take, cx: &mut App) {
+    let paths = cx.prompt_for_paths(PathPromptOptions {
+        files: !folders,
+        directories: folders,
+        multiple: true,
+        prompt: Some("Anexar".into()),
     });
-    window.defer(cx, move |window, cx| {
-        picker.update(cx, |picker, cx| picker.focus(window, cx));
-    });
+    cx.spawn(async move |cx| {
+        if let Ok(Ok(Some(paths))) = paths.await {
+            cx.update(|cx| take(paths, cx));
+        }
+    })
+    .detach();
 }

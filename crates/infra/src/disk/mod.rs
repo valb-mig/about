@@ -1,4 +1,3 @@
-mod browse;
 mod file;
 mod record;
 
@@ -12,7 +11,6 @@ use about_core::store::{Kept, Place, Store};
 use about_core::thread::Thread;
 use uuid::Uuid;
 
-pub use browse::{Entry, browse};
 use record::{HeadRecord, ProfileRecord, ProposalRecord, ThreadRecord, TurnRecord};
 
 const CURRENT: &str = "current";

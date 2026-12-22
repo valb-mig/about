@@ -3,7 +3,6 @@ mod avatar;
 mod files;
 mod glyph;
 mod path;
-mod picker;
 mod proposal;
 mod prose;
 mod time;
