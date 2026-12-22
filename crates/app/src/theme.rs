@@ -18,6 +18,7 @@ pub const LINE: u32 = 0xD9DEE3;
 pub const INK: u32 = 0x14202B;
 pub const GRAPHITE: u32 = 0x3D4A56;
 pub const FADED: u32 = 0x596671;
+pub const DIM: u32 = 0xA9B4BE;
 pub const PENCIL: u32 = 0x2450C4;
 pub const PENCIL_SOFT: u32 = 0xC9D7FA;
 pub const PENCIL_WASH: u32 = 0xE3EAFC;

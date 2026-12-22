@@ -73,7 +73,6 @@ pub struct Sheet {
     pub(super) room: Size<Pixels>,
     pub(super) scroll: ListState,
     pub(super) topics: Vec<Topic>,
-    pub(super) unfolded: HashSet<Uuid>,
     pub(super) chosen: Option<Uuid>,
     pub(super) answers: HashMap<Uuid, Answer>,
     pub(super) revealing: bool,
@@ -171,7 +170,6 @@ impl Sheet {
             room: Size::default(),
             scroll: ListState::new(1, ListAlignment::Top, OVERDRAW),
             topics: Vec::new(),
-            unfolded: HashSet::new(),
             chosen: None,
             answers: HashMap::new(),
             moving: false,
@@ -242,21 +240,24 @@ impl Sheet {
     }
 
     pub fn visit(&mut self, topic: Uuid, cx: &mut Context<Self>) {
-        if self.indexed() {
-            self.chosen = Some(topic);
-            self.rise();
-            return cx.notify();
-        }
-        let index = self.topics.iter().position(|item| item.id == topic);
-        let Some(index) = index else { return };
-        if index > 0 {
-            self.unfolded.insert(topic);
-        }
-        self.scroll.scroll_to(ListOffset {
-            item_ix: index + NEWEST,
-            offset_in_item: px(0.),
-        });
+        self.pick(Some(topic));
         cx.notify();
+    }
+
+    fn pick(&mut self, topic: Option<Uuid>) -> bool {
+        let before = self.shown();
+        self.chosen = topic;
+        let changed = self.shown() != before;
+        if changed && self.scroll.item_count() > NEWEST {
+            self.scroll.splice(NEWEST..NEWEST + 1, 1);
+            self.rise();
+        }
+        changed
+    }
+
+    pub(super) fn drafted(&self, topic: Uuid, cx: &App) -> bool {
+        let answer = self.answers.get(&topic);
+        answer.is_some_and(|answer| !blank(&answer.input, cx))
     }
 
     pub fn state(&self) -> &State {
@@ -525,7 +526,8 @@ impl Sheet {
         for event in events {
             let lost = event == Event::Lost;
             if matches!(event, Event::Ask(_)) {
-                self.revealing = self.scroll.logical_scroll_top().item_ix <= NEWEST;
+                let first = self.topics.first().map(|topic| topic.id);
+                self.revealing = self.shown() == first;
             }
             match event {
                 Event::Closed => self.talk = None,
@@ -873,7 +875,10 @@ impl Sheet {
     }
 
     pub fn reveal(&mut self, cx: &mut Context<Self>) {
-        self.chosen = None;
+        if self.pick(None) {
+            self.revealing = true;
+            return cx.notify();
+        }
         self.scroll.scroll_to(ListOffset {
             item_ix: NEWEST + 1,
             offset_in_item: px(0.),
@@ -892,43 +897,23 @@ impl Sheet {
         top.item_ix == 0 && top.offset_in_item <= px(0.)
     }
 
-    pub(super) fn flip(&mut self, topic: Uuid, cx: &mut Context<Self>) {
-        if !self.unfolded.remove(&topic) {
-            self.unfolded.insert(topic);
-        }
-        cx.notify();
-    }
-
     fn arrange(&mut self) {
-        let before = std::mem::replace(&mut self.topics, topics(self.session.turns()));
-        let Some(first) = self.topics.first().map(|topic| topic.id) else {
-            return;
-        };
-        if self.topics.len() != self.scroll.item_count() - NEWEST && before.is_empty() {
-            self.scroll.splice(NEWEST..NEWEST, self.topics.len());
+        let shown = self.shown();
+        self.topics = topics(self.session.turns());
+        if self.topics.is_empty() {
             return;
         }
-        let Some(last) = before
-            .first()
-            .map(|topic| topic.id)
-            .filter(|id| *id != first)
-        else {
-            return;
-        };
-        if !self.moving && !self.resting() {
-            self.unfolded.insert(last);
+        if self.scroll.item_count() == NEWEST {
+            self.scroll.splice(NEWEST..NEWEST, 1);
         }
         if self.moving {
             self.chosen = None;
-        } else {
-            self.chosen.get_or_insert(last);
+        } else if self.shown() != shown {
+            self.chosen = shown;
         }
-        self.unfolded.remove(&first);
-        if let Some(from) = before.iter().position(|topic| topic.id == first) {
-            let from = from + NEWEST;
-            self.scroll.splice(from..from + 1, 0);
+        if self.shown() != shown {
+            self.scroll.splice(NEWEST..NEWEST + 1, 1);
         }
-        self.scroll.splice(NEWEST..NEWEST, 1);
     }
 }
 

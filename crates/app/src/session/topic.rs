@@ -4,9 +4,9 @@ use std::rc::Rc;
 use about_core::session::{State, Topic};
 use gpui_kit::base::ElementExt as _;
 use gpui_kit::base::input::Textarea;
+use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{InputEvent, TextareaState};
-use gpui_kit::component::{Icon, Sizable as _, StyledExt as _};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use uuid::Uuid;
@@ -15,10 +15,8 @@ use super::field::Field;
 use super::sheet::{NEWEST, Noted, Sheet};
 use super::turn::{self, Asker};
 use super::view::note;
-use crate::theme;
-use crate::ui::{self, Files, Glyph, Judge, ago};
+use crate::ui::{self, Files, Judge};
 
-pub const GUTTER: Pixels = px(24.);
 const ROWS: (usize, usize) = (1, 10);
 const FACE: Pixels = px(28.);
 const GAP: Pixels = px(8.);
@@ -33,19 +31,12 @@ pub struct Answer {
 impl Sheet {
     pub(super) fn topic(
         &mut self,
-        index: usize,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let topic = self.topics.get(index)?.clone();
-        let newest = index == 0;
-        let alone = self.indexed();
-        if alone && self.shown() != Some(topic.id) {
-            return None;
-        }
-        if !newest && !alone && !self.unfolded.contains(&topic.id) {
-            return Some(self.folded(&topic, cx).into_any_element());
-        }
+        let shown = self.shown()?;
+        let index = self.topics.iter().position(|topic| topic.id == shown)?;
+        let (topic, newest) = (self.topics[index].clone(), index == 0);
         let answer = self.answer_field(&topic, window, cx);
         let first = topic.turns[0];
         let asker = self.asker(topic.id, cx);
@@ -69,15 +60,6 @@ impl Sheet {
             div()
                 .relative()
                 .pb_12()
-                .when(!newest && !alone, |this| {
-                    this.pt_6().child(
-                        arrow(Glyph::Down, px(30.))
-                            .id(("fold", first))
-                            .cursor_pointer()
-                            .on_click(cx.listener(move |sheet, _, _, cx| sheet.flip(id, cx)))
-                            .test_support(),
-                    )
-                })
                 .children(entries)
                 .children(activity)
                 .children(self.errands_of(id, cx))
@@ -114,53 +96,6 @@ impl Sheet {
             Some(div().pt_6().child(card))
         })
         .collect()
-    }
-
-    fn folded(&self, topic: &Topic, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let turns = self.session.turns();
-        let (first, last) = (topic.turns[0], topic.turns[topic.turns.len() - 1]);
-        let text = &turns[first].text;
-        let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
-        let drafted = self
-            .answers
-            .get(&topic.id)
-            .is_some_and(|answer| !blank(&answer.input, cx));
-        let mut facts = Vec::new();
-        if drafted {
-            facts.push("rascunho".to_owned());
-        }
-        if topic.turns.len() > 2 {
-            facts.push(format!("{} mensagens", topic.turns.len()));
-        }
-        facts.push(ago(turns[last].at));
-        let row = div()
-            .relative()
-            .flex()
-            .items_center()
-            .gap_4()
-            .h(px(40.))
-            .child(arrow(Glyph::Right, px(12.)))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .text_size(px(16.))
-                    .font_medium()
-                    .child(line),
-            )
-            .child(note(facts.join(", ")).flex_none());
-        let id = topic.id;
-        div()
-            .id(("trade", first))
-            .ml(-GUTTER)
-            .pl(GUTTER)
-            .test_support()
-            .cursor_pointer()
-            .text_color(rgb(theme::GRAPHITE))
-            .hover(|style| style.text_color(rgb(theme::PENCIL)))
-            .on_click(cx.listener(move |sheet, _, _, cx| sheet.flip(id, cx)))
-            .child(turn::menu(first, row, text, self.asker(id, cx)))
     }
 
     fn answer_field(
@@ -296,14 +231,4 @@ impl Sheet {
 
 pub fn blank(input: &Entity<TextareaState>, cx: &App) -> bool {
     input.read(cx).value().trim().is_empty()
-}
-
-fn arrow(glyph: Glyph, top: Pixels) -> Div {
-    div()
-        .absolute()
-        .top(top)
-        .left(-GUTTER)
-        .size(px(16.))
-        .text_color(rgb(theme::FADED))
-        .child(Icon::from(glyph).size(px(16.)))
 }

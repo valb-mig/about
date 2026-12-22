@@ -30,7 +30,7 @@ const TIGHT: Pixels = px(600.);
 impl Sheet {
     fn item(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let content = match index.checked_sub(1) {
-            Some(index) => self.topic(index, window, cx),
+            Some(_) => self.topic(window, cx),
             None => Some(
                 div()
                     .pt_8()
@@ -422,6 +422,9 @@ impl Render for Sheet {
                             ui::margin("index", left - GAP - INDEX, INDEX)
                                 .child(self.index_column(cx).pt(TOP + px(4.)).pb_8()),
                         )
+                    })
+                    .when(!self.indexed() && self.topics.len() > 1, |this| {
+                        this.child(self.rail(left, cx))
                     })
                     .when(self.wide(), |this| {
                         this.child(
