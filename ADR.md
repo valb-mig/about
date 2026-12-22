@@ -62,6 +62,14 @@ A lista de sessões do próprio Claude Code (`ListAgents`) também fica escondid
 
 **Context.** Com o campo no fim do texto, cada resposta empurrava o lugar de escrever.
 
-**Decision.** O campo fica preso no topo e a troca mais recente aparece logo abaixo. Dentro de uma troca a ordem é a da leitura: pergunta e depois resposta. O que o agente faz agora é uma linha discreta embaixo da resposta dele, só com a última coisa, e o botão de parar mora na barra do campo. As trocas antigas ficam numa linha só, com o texto do usuário, e abrem com um clique; a que está sendo lida não fecha sozinha. A conversa usa a lista virtualizada do GPUI.
+**Decision.** O campo fica preso no topo e a troca mais recente aparece logo abaixo. Dentro de uma troca a ordem é a da leitura: pergunta e depois resposta. O que o agente faz agora é uma linha discreta embaixo da resposta dele, só com a última coisa, e o botão de parar mora na barra do campo. Os tópicos antigos ficam numa linha só, com o texto do usuário, e abrem com um clique; o que está sendo lido não fecha sozinho. A conversa usa a lista virtualizada do GPUI.
 
 **Consequences.** Escrever nunca sai do lugar, e ler uma troca antiga não pula quando chega resposta nova. Conversas longas custam só o que está na tela.
+
+## ADR-009: Tópicos dentro da sessão
+
+**Context.** Cada mensagem virava uma linha do histórico, e a continuação de um assunto se misturava com assuntos novos.
+
+**Decision.** O campo do topo abre um tópico, e cada tópico aberto tem o próprio campo de resposta. Cada fala guarda o `topic` dela, e a ordem dos tópicos vem da última fala. Todos usam a mesma conversa com o agente; quando o usuário muda de tópico, o about avisa numa linha antes da mensagem, que não aparece na folha.
+
+**Consequences.** O histórico vira uma lista de assuntos. O agente lembra dos outros tópicos da sessão, então isolar um assunto de verdade continua sendo papel de outra sessão ou de uma subsessão. Falas gravadas antes dos tópicos abrem um tópico por pergunta, com id calculado da posição, sempre o mesmo.

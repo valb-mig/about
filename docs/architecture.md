@@ -31,8 +31,9 @@ flowchart LR
 │       ├── thread.toml       nome, pastas e anexos
 │       └── sessions/<uuid>/
 │           ├── session.toml  título, pasta, trecho, ajuste e id da conversa no agente
-│           ├── log.jsonl     uma fala por linha
-│           └── draft.md      texto escrito e não enviado
+│           ├── log.jsonl     uma fala por linha, com o tópico dela
+│           ├── draft.md      texto escrito e não enviado
+│           └── drafts/       respostas não enviadas, uma por tópico
 └── trash/<uuid>/             threads e sessões descartadas
 ```
 
