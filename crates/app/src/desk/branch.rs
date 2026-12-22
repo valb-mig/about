@@ -9,7 +9,7 @@ use super::panel::{LEAST, PANEL};
 use super::spot::Spot;
 use crate::session::Sheet;
 use crate::theme;
-use crate::ui::Glyph;
+use crate::ui::{self, Glyph};
 
 const HEADER: Pixels = px(90.);
 
@@ -62,7 +62,9 @@ impl Desk {
                 .when(split, |this| {
                     this.child(div().flex_none().w(left).h_full().child(main))
                 })
-                .child(
+                .child(ui::enter(
+                    ElementId::Uuid(self.at.id()),
+                    point(px(24.), px(0.)),
                     div()
                         .flex()
                         .flex_col()
@@ -72,7 +74,7 @@ impl Desk {
                         .border_color(rgb(theme::LINE))
                         .child(self.about_branch(parent, &branch, cx))
                         .child(div().flex_1().min_h_0().child(branch)),
-                ),
+                )),
         )
     }
 

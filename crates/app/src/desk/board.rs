@@ -43,9 +43,14 @@ impl Desk {
                 desk.attach(thread, paths.paths().to_vec(), cx)
             }))
             .when(room > px(0.), |this| {
-                this.child(self.cover(thread, room, cx).flex_none().w(room))
+                let cover = self.cover(thread, room, cx).flex_none().w(room);
+                this.child(ui::enter(
+                    ElementId::Uuid(thread),
+                    point(px(0.), px(8.)),
+                    cover,
+                ))
             })
-            .children(panel)
+            .children(panel.map(|panel| ui::enter("panel-in", point(px(24.), px(0.)), panel)))
     }
 
     fn cover(&self, thread: Uuid, room: Pixels, cx: &mut Context<Self>) -> Div {

@@ -32,7 +32,7 @@ use uuid::Uuid;
 use crate::library::Library;
 use crate::session::{Desktop, Noted, Sheet};
 use crate::theme;
-use crate::ui::{Glyph, Viewer, ago, viewer};
+use crate::ui::{self, Glyph, Viewer, ago, viewer};
 
 use fleet::{Deck, Fleet};
 use form::Form;
@@ -768,7 +768,14 @@ impl Render for Desk {
             .size_full()
             .text_color(rgb(theme::INK))
             .font(theme::font(theme::USER, FontWeight::NORMAL))
-            .when(sidebar, |this| this.child(self.sidebar(corners, cx)))
+            .when(sidebar, |this| {
+                let body = div().h_full().child(self.sidebar(corners, cx));
+                this.child(ui::enter(
+                    "sidebar-in",
+                    point(px(-24.), px(0.)),
+                    body.flex_none(),
+                ))
+            })
             .child(
                 div()
                     .flex()
@@ -801,12 +808,13 @@ impl Render for Desk {
                     .child(div().flex_1().min_h_0().children(content)),
             )
             .children(viewer.map(|viewer| {
+                let veil = div().size_full().child(viewer);
                 div()
                     .absolute()
                     .inset_0()
                     .rounded(corners.top_left)
                     .overflow_hidden()
-                    .child(viewer)
+                    .child(ui::enter("viewer-in", Point::default(), veil))
             }))
     }
 }

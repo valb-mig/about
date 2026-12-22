@@ -21,7 +21,7 @@ pub fn user(index: usize, text: &str) -> Div {
 
 pub fn agent(face: &Face, tools: &[Step], reply: &Entity<TextViewState>) -> Div {
     entry(header(ui::agent(face), tools))
-        .child(ui::prose(TextView::new(reply), px(17.)).max_w(px(620.)))
+        .child(ui::prose(TextView::new(reply).stream_fade(true), px(17.)).max_w(px(620.)))
 }
 
 pub type Asker = Rc<dyn Fn(String, &mut App)>;

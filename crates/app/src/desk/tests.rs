@@ -231,6 +231,7 @@ impl Bench<'_> {
 fn open<'a>(room: &Room, cx: &'a mut TestAppContext) -> Bench<'a> {
     cx.update(|cx| {
         gpui_kit::init(cx);
+        cx.set_reduce_motion(true);
         bind(cx);
         session::bind(cx);
     });

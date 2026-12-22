@@ -11,7 +11,7 @@ use super::spot::Spot;
 use super::{Desk, SIDEBAR, Sign};
 use crate::library::Shelf;
 use crate::theme;
-use crate::ui::Glyph;
+use crate::ui::{Glyph, breathe};
 
 const STEP: Pixels = px(18.);
 
@@ -272,6 +272,7 @@ pub fn mark(sign: Sign) -> Option<Div> {
         Sign::Paused => (theme::FADED, Some("pausada")),
         Sign::Yours => (theme::PENCIL, Some("sua vez")),
     };
+    let dot = div().size(px(8.)).rounded_full().bg(rgb(color));
     Some(
         div()
             .flex()
@@ -282,7 +283,10 @@ pub fn mark(sign: Sign) -> Option<Div> {
             .font_medium()
             .text_color(rgb(color))
             .children(text)
-            .child(div().size(px(8.)).rounded_full().bg(rgb(color))),
+            .child(match sign {
+                Sign::Working => breathe("working", dot),
+                _ => dot.into_any_element(),
+            }),
     )
 }
 

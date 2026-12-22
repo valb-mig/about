@@ -7,7 +7,7 @@ use super::Desk;
 use super::spot::Spot;
 use crate::session::{Request, Sheet, question, replies};
 use crate::theme;
-use crate::ui::Glyph;
+use crate::ui::{self, Glyph};
 
 const BEHIND: usize = 2;
 const STAIR: Pixels = px(10.);
@@ -34,6 +34,7 @@ impl Desk {
         let requests = self.requests(cx);
         let count = requests.len();
         let (sheet, request) = requests.into_iter().next()?;
+        let id = SharedString::from(format!("request-{}", request.ask.id));
         let behind = (count - 1).min(BEHIND);
         let stairs = (1..=behind).rev().map(|step| {
             let inset = STAIR * step as f32;
@@ -51,7 +52,7 @@ impl Desk {
                 .mx_3()
                 .pt(STAIR * behind as f32)
                 .children(stairs)
-                .child(self.front(&sheet, request, count, cx)),
+                .child(ui::rise(id, self.front(&sheet, request, count, cx))),
         )
     }
 

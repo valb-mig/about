@@ -32,7 +32,7 @@ const PAUSE: Duration = Duration::from_millis(500);
 const BLANK_ROWS: usize = 6;
 const ROWS: usize = 3;
 pub const NEWEST: usize = 1;
-const BREATH: Pixels = px(16.);
+pub const BREATH: Pixels = px(16.);
 const OVERDRAW: Pixels = px(600.);
 const BLANK: &str = "Escreva o que você quer pensar ou construir";
 const APART: &str = "Pergunte à parte";
@@ -79,6 +79,7 @@ pub struct Sheet {
     pub(super) topics: Vec<Topic>,
     pub(super) chosen: Option<Uuid>,
     pub(super) trail: Trail,
+    pub(super) fresh_from: usize,
     pub(super) peeking: bool,
     pub(super) answers: HashMap<Uuid, Answer>,
     pub(super) revealing: bool,
@@ -177,6 +178,7 @@ impl Sheet {
             topics: Vec::new(),
             chosen: None,
             trail: Trail::default(),
+            fresh_from: usize::MAX,
             peeking: false,
             answers: HashMap::new(),
             moving: false,
@@ -187,6 +189,7 @@ impl Sheet {
         };
         sheet.settle(thread);
         sheet.mirror(cx);
+        sheet.fresh_from = sheet.session.turns().len();
         sheet
     }
 
@@ -252,6 +255,7 @@ impl Sheet {
             self.scroll.splice(NEWEST..NEWEST + 1, 1);
             self.rise();
             self.trail.leave();
+            self.fresh_from = self.session.turns().len();
         }
         changed
     }

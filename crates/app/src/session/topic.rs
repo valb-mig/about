@@ -43,6 +43,7 @@ impl Sheet {
         let asker = self.asker(topic.id, cx);
         let face = self.agent.face();
         let look = self.looker(cx);
+        let fresh = self.fresh_from;
         let entries = topic.turns.iter().map(|index| {
             let turn = &self.session.turns()[*index];
             let body = match &self.replies[*index] {
@@ -53,7 +54,12 @@ impl Sheet {
             let body = body.when(!pictures.is_empty(), |this| {
                 this.child(Files::new("picture", pictures, look.clone()).gallery())
             });
-            turn::menu(*index, body, &turn.text, asker.clone())
+            let entry = turn::menu(*index, body, &turn.text, asker.clone());
+            if *index >= fresh {
+                ui::rise(("turn-in", *index), entry)
+            } else {
+                entry.into_any_element()
+            }
         });
         let activity = newest.then(|| self.activity(cx)).flatten();
         let sheet = cx.entity();
@@ -66,18 +72,15 @@ impl Sheet {
             })
         });
         let id = topic.id;
-        Some(
-            div()
-                .relative()
-                .pb_12()
-                .children(entries)
-                .children(activity)
-                .children(self.errands_of(id, cx))
-                .children(self.proposals(id, cx))
-                .children(self.waiting(Some(id), cx).map(|queue| queue.pt_10()))
-                .child(answer)
-                .into_any_element(),
-        )
+        let page = div()
+            .pb_12()
+            .children(entries)
+            .children(activity)
+            .children(self.errands_of(id, cx))
+            .children(self.proposals(id, cx))
+            .children(self.waiting(Some(id), cx).map(|queue| queue.pt_10()))
+            .child(answer);
+        Some(ui::rise(ElementId::Uuid(id), page))
     }
 
     fn asker(&self, topic: Uuid, cx: &mut Context<Self>) -> Option<Asker> {

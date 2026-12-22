@@ -95,11 +95,11 @@ impl Sheet {
         let act =
             |id: &'static str, label: &'static str| Button::new(id).ghost().small().label(label);
         let line = |text: String| {
-            div()
-                .flex()
-                .items_center()
-                .gap_2()
-                .child(work::line(text).flex_1().min_w_0())
+            div().flex().items_center().gap_2().child(ui::enter(
+                SharedString::from(format!("doing-{text}")),
+                point(px(0.), px(4.)),
+                work::line(text).flex_1().min_w_0(),
+            ))
         };
         let stop = act("stop", "Parar").on_click(cx.listener(|sheet, _, _, cx| sheet.stop(cx)));
         match self.session.state() {
@@ -429,13 +429,10 @@ impl Render for Sheet {
                     .flex_1()
                     .min_h_0()
                     .when(self.composing(), |this| {
-                        this.child(
-                            div()
-                                .flex_none()
-                                .pl(left)
-                                .pt(TOP)
-                                .child(div().w(column).pb_2().child(self.writing(column, cx))),
-                        )
+                        this.child(div().flex_none().pl(left).pt(TOP).child(ui::rise(
+                            "writing",
+                            div().w(column).pb_2().child(self.writing(column, cx)),
+                        )))
                     })
                     .child(
                         div()
