@@ -120,15 +120,6 @@ impl Desk {
                                         ),
                                 )
                                 .child(
-                                    Button::new("new-folder")
-                                        .ghost()
-                                        .icon(Icon::from(Glyph::Folder))
-                                        .label("Nova pasta")
-                                        .on_click(cx.listener(move |desk, _, window, cx| {
-                                            desk.begin_folder(thread, window, cx)
-                                        })),
-                                )
-                                .child(
                                     Button::new("new-session")
                                         .primary()
                                         .icon(Icon::from(Glyph::Plus))
