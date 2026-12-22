@@ -1,0 +1,457 @@
+use std::future::ready;
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::time::Duration;
+
+use about_core::agent::{Agent, Brief, Event, Fault, Mode, Step, Talk, Tuning};
+use about_core::profile::Profile;
+use about_core::session::{Head, Session, State, Voice};
+use about_core::store::{Place, Store};
+use about_core::thread::Thread;
+use gpui_kit::base::async_util::unbounded;
+use gpui_kit::base::input::{InputAccessibility, Paste};
+use gpui_kit::component::input::{InputEvent, TextareaState, default_context_menu};
+use gpui_kit::component::native_menu::NativeMenu;
+use gpui_kit::component::text::TextViewState;
+use gpui_kit::*;
+use uuid::Uuid;
+
+pub const CONTEXT: &str = "Sheet";
+const PAUSE: Duration = Duration::from_millis(500);
+const ROWS: usize = 6;
+const BLANK: &str = "Escreva o que você quer pensar ou construir";
+const MORE: &str = "Continue escrevendo";
+pub const ROW: Pixels = px(30.);
+const CHROME: Pixels = px(190.);
+const NEAR: Pixels = px(48.);
+
+actions!(sheet, [Stop]);
+
+pub fn bind(cx: &mut App) {
+    cx.bind_keys([
+        KeyBinding::new("escape", Stop, Some(CONTEXT)),
+        KeyBinding::new("ctrl-v", Paste, Some(CONTEXT)),
+    ]);
+}
+
+pub enum Noted {
+    Changed,
+    Ended,
+}
+
+impl EventEmitter<Noted> for Sheet {}
+
+pub struct Desktop {
+    pub agent: Rc<dyn Agent>,
+    pub store: Rc<dyn Store>,
+    pub home: PathBuf,
+}
+
+pub struct Sheet {
+    pub(super) session: Session,
+    pub(super) replies: Vec<Option<Entity<TextViewState>>>,
+    pub(super) agent: Rc<dyn Agent>,
+    pub(super) folder: PathBuf,
+    pub(super) compose: Entity<TextareaState>,
+    pub(super) room: Size<Pixels>,
+    pub(super) scroll: ScrollHandle,
+    pub(super) loss: Option<String>,
+    pub(super) focus: FocusHandle,
+    store: Rc<dyn Store>,
+    home: PathBuf,
+    place: Place,
+    head: Head,
+    saved: usize,
+    reach: Vec<PathBuf>,
+    talk: Option<Box<dyn Talk>>,
+    listen: Option<Task<()>>,
+    fresh: Option<Uuid>,
+    jotting: Option<Task<()>>,
+    pub(super) tuning: Tuning,
+    manner: String,
+    inherit: bool,
+    opened: Option<Brief>,
+    rows: usize,
+    _typing: Subscription,
+}
+
+impl Sheet {
+    pub fn new(
+        desktop: &Desktop,
+        profile: &Profile,
+        thread: &Thread,
+        head: Head,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let place = Place {
+            profile: profile.id,
+            thread: thread.id,
+        };
+        let tuning = desktop
+            .agent
+            .offer()
+            .fit(head.tuning.as_ref().or(profile.tuning.as_ref()));
+        let (turns, loss) = match desktop.store.turns(place, head.id) {
+            Ok(turns) => (turns, None),
+            Err(loss) => (Vec::new(), Some(loss.to_string())),
+        };
+        let hint = if turns.is_empty() { BLANK } else { MORE };
+        let draft = desktop.store.draft(place, head.id);
+        let compose = cx.new(|cx| {
+            TextareaState::new(window, cx)
+                .auto_grow(ROWS, ROWS)
+                .placeholder(hint)
+                .default_value(draft)
+        });
+        compose.update(cx, |compose, cx| {
+            compose.set_accessibility(
+                InputAccessibility::new(Some(Role::MultilineTextInput))
+                    .with_label(Some("Escrever na sessão".into())),
+            );
+            compose.on_context_menu(Rc::new(|_, abilities, position, window, cx| {
+                default_context_menu(NativeMenu::new(), abilities).show(position, window, cx)
+            }));
+            compose.focus(window, cx);
+        });
+        let typing = cx.subscribe_in(
+            &compose,
+            window,
+            |sheet, _, event, window, cx| match event {
+                InputEvent::PressEnter {
+                    secondary: true, ..
+                } => sheet.submit(window, cx),
+                InputEvent::Change => {
+                    sheet.jot(cx);
+                    sheet.follow(sheet.near());
+                    cx.notify();
+                }
+                _ => {}
+            },
+        );
+        cx.on_app_quit(|sheet, cx| {
+            sheet.talk = None;
+            sheet.save_draft(cx);
+            ready(())
+        })
+        .detach();
+        let mut sheet = Self {
+            saved: turns.len(),
+            session: Session::restore(turns),
+            replies: Vec::new(),
+            tuning,
+            manner: profile.manner.clone(),
+            inherit: profile.inherit,
+            opened: None,
+            agent: desktop.agent.clone(),
+            store: desktop.store.clone(),
+            home: desktop.home.clone(),
+            folder: desktop.home.clone(),
+            reach: Vec::new(),
+            talk: None,
+            listen: None,
+            fresh: None,
+            jotting: None,
+            place,
+            head,
+            loss,
+            focus: cx.focus_handle(),
+            compose,
+            rows: ROWS,
+            room: Size::default(),
+            scroll: ScrollHandle::new(),
+            _typing: typing,
+        };
+        sheet.settle(thread);
+        sheet.mirror(cx);
+        sheet.follow(true);
+        sheet
+    }
+
+    pub fn state(&self) -> &State {
+        self.session.state()
+    }
+
+    pub fn head(&self) -> &Head {
+        &self.head
+    }
+
+    pub fn profile(&self) -> Uuid {
+        self.place.profile
+    }
+
+    pub fn blank(&self, cx: &App) -> bool {
+        self.session.turns().is_empty() && self.compose.read(cx).value().trim().is_empty()
+    }
+
+    pub fn revise(&mut self, head: &Head) {
+        self.head.title.clone_from(&head.title);
+        self.head.folder = head.folder;
+    }
+
+    pub(super) fn tune(&mut self, tuning: Tuning, cx: &mut Context<Self>) {
+        self.head.tuning = Some(tuning.clone());
+        self.tuning = tuning;
+        if !self.session.turns().is_empty() {
+            let kept = self.store.save_session(self.place, &self.head);
+            self.loss = kept.err().map(|loss| loss.to_string());
+        }
+        cx.emit(Noted::Changed);
+        cx.notify();
+    }
+
+    pub fn settle(&mut self, thread: &Thread) {
+        let folder = thread.root(&self.home).to_owned();
+        let reach = thread
+            .attached
+            .iter()
+            .filter(|path| **path != folder && path.is_dir())
+            .cloned()
+            .collect();
+        (self.folder, self.reach) = (folder, reach);
+    }
+
+    pub fn refocus(sheet: &Entity<Self>, window: &mut Window, cx: &mut App) {
+        let compose = sheet.read(cx).compose.clone();
+        compose.update(cx, |compose, cx| compose.focus(window, cx));
+    }
+
+    pub(super) fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let text = self.compose.read(cx).value();
+        if text.trim().is_empty() {
+            return;
+        }
+        let ready = self.session.write(&text);
+        self.compose.update(cx, |compose, cx| {
+            compose.set_value("", window, cx);
+            compose.set_placeholder(MORE, window, cx);
+        });
+        self.save_draft(cx);
+        self.deliver(ready, cx);
+        self.follow(true);
+        cx.notify();
+    }
+
+    fn deliver(&mut self, text: Option<String>, cx: &mut Context<Self>) {
+        let Some(text) = text else { return };
+        let sent = self.reach(cx).and_then(|talk| talk.send(&text));
+        if let Err(fault) = sent {
+            self.talk = None;
+            self.session.fail(fault.to_string());
+        }
+        self.mirror(cx);
+    }
+
+    fn reach(&mut self, cx: &mut Context<Self>) -> Result<&mut Box<dyn Talk>, Fault> {
+        let known = self.head.agent;
+        let brief = Brief {
+            session: known.unwrap_or_else(Uuid::now_v7),
+            resumed: known.is_some(),
+            folder: self.folder.clone(),
+            reach: self.reach.clone(),
+            guarded: self.folder == self.home,
+            tuning: self.tuning.clone(),
+            manner: self.manner.clone(),
+            inherit: self.inherit,
+        };
+        if !self
+            .opened
+            .as_ref()
+            .is_some_and(|opened| opened.suits(&brief))
+        {
+            self.talk = None;
+        }
+        if self.talk.is_none() {
+            let (sender, events) = unbounded();
+            let sink = Box::new(move |event| {
+                sender.try_send(event).ok();
+            });
+            self.talk = Some(self.agent.open(&brief, sink)?);
+            self.fresh = known.is_none().then_some(brief.session);
+            self.opened = Some(brief);
+            self.listen = Some(cx.spawn(async move |sheet, cx| {
+                while let Ok(first) = events.recv().await {
+                    let mut batch = vec![first];
+                    while let Ok(event) = events.try_recv() {
+                        batch.push(event);
+                    }
+                    if sheet.update(cx, |sheet, cx| sheet.hear(batch, cx)).is_err() {
+                        break;
+                    }
+                }
+            }));
+        }
+        self.talk
+            .as_mut()
+            .ok_or_else(|| Fault::Broken("sem agente".to_owned()))
+    }
+
+    fn hear(&mut self, events: Vec<Event>, cx: &mut Context<Self>) {
+        let near = self.near();
+        let busy = !self.session.idle();
+        for event in events {
+            let lost = event == Event::Lost;
+            match event {
+                Event::Closed => self.talk = None,
+                Event::Lost => (self.talk, self.head.agent) = (None, None),
+                Event::Text(_) | Event::Done if self.fresh.is_some() => {
+                    self.head.agent = self.fresh.take();
+                }
+                _ => {}
+            }
+            let ready = self.session.apply(event);
+            self.deliver(ready, cx);
+            if lost {
+                break;
+            }
+        }
+        self.mirror(cx);
+        self.follow(near);
+        if busy && self.session.idle() {
+            cx.emit(Noted::Ended);
+        }
+        cx.notify();
+    }
+
+    fn jot(&mut self, cx: &mut Context<Self>) {
+        self.jotting = Some(cx.spawn(async move |sheet, cx| {
+            cx.background_executor().timer(PAUSE).await;
+            sheet.update(cx, |sheet, cx| sheet.save_draft(cx)).ok();
+        }));
+    }
+
+    pub fn save_draft(&mut self, cx: &mut Context<Self>) {
+        self.jotting = None;
+        let text = self.compose.read(cx).value();
+        let text = if text.trim().is_empty() {
+            ""
+        } else {
+            text.as_ref()
+        };
+        let bare = self.session.turns().is_empty();
+        if bare {
+            self.head.sketch(text);
+        }
+        let kept = self
+            .store
+            .save_draft(self.place, self.head.id, text)
+            .and_then(|()| match (bare, text) {
+                (true, text) if !text.is_empty() => self.store.save_session(self.place, &self.head),
+                _ => Ok(()),
+            });
+        self.loss = kept.err().map(|loss| loss.to_string());
+        if bare && !text.is_empty() {
+            cx.emit(Noted::Changed);
+        }
+    }
+
+    fn keep(&mut self, cx: &mut Context<Self>) {
+        let settled = self.session.settled();
+        if settled.len() > self.saved {
+            let fresh = &settled[self.saved..];
+            fresh.iter().for_each(|turn| self.head.note(turn));
+            let kept = self
+                .store
+                .append(self.place, self.head.id, fresh)
+                .map(|()| self.saved = settled.len())
+                .and_then(|()| self.store.save_session(self.place, &self.head));
+            self.loss = kept.err().map(|loss| loss.to_string());
+        }
+        cx.emit(Noted::Changed);
+    }
+
+    fn mirror(&mut self, cx: &mut Context<Self>) {
+        for turn in &self.session.turns()[self.replies.len()..] {
+            self.replies.push(match turn.voice {
+                Voice::User => None,
+                Voice::Agent => Some(cx.new(|cx| TextViewState::markdown(&turn.text, cx))),
+            });
+        }
+        if let (Some(turn), Some(Some(reply))) = (self.session.turns().last(), self.replies.last())
+        {
+            reply.update(cx, |reply, cx| reply.set_text(&turn.text, cx));
+        }
+        self.keep(cx);
+    }
+
+    pub(super) fn paste(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
+            self.insert(&text, window, cx);
+        }
+    }
+
+    pub(super) fn insert(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.compose.update(cx, |compose, cx| {
+            compose.focus(window, cx);
+            compose.insert(text.to_owned(), window, cx);
+        });
+    }
+
+    pub(super) fn stop(&mut self, cx: &mut Context<Self>) {
+        if self.session.idle() {
+            return;
+        }
+        if let Some(Err(fault)) = self.talk.as_mut().map(|talk| talk.stop()) {
+            self.session.fail(fault.to_string());
+        }
+        cx.notify();
+    }
+
+    pub(super) fn answer(&mut self, ask: &str, allow: bool, cx: &mut Context<Self>) {
+        if allow && matches!(self.session.state(), State::Waiting(ask) if ask.step == Step::Plan) {
+            self.tuning.mode = Mode::Ask;
+            self.head.tuning = Some(self.tuning.clone());
+            if let Some(opened) = &mut self.opened {
+                opened.tuning.mode = Mode::Ask;
+            }
+        }
+        match self.talk.as_mut().map(|talk| talk.answer(ask, allow)) {
+            Some(Err(fault)) => self.session.fail(fault.to_string()),
+            _ => self.session.answered(),
+        }
+        self.mirror(cx);
+        cx.notify();
+    }
+
+    pub(super) fn resume(&mut self, cx: &mut Context<Self>) {
+        let ready = self.session.resume();
+        self.deliver(ready, cx);
+        self.follow(true);
+        cx.notify();
+    }
+
+    pub fn fit(&mut self, room: Size<Pixels>, cx: &mut Context<Self>) {
+        self.room = room;
+        let rows = (((room.height - CHROME) / ROW) as usize).max(ROWS);
+        if rows != self.rows {
+            self.rows = rows;
+            self.compose
+                .update(cx, |compose, cx| compose.set_auto_grow(ROWS, rows, cx));
+        }
+    }
+
+    fn near(&self) -> bool {
+        self.scroll.max_offset().y + self.scroll.offset().y < NEAR
+    }
+
+    fn follow(&self, near: bool) {
+        if near {
+            self.scroll.scroll_to_bottom();
+        }
+    }
+}
+
+#[cfg(test)]
+impl Sheet {
+    pub fn written(&self, cx: &App) -> String {
+        self.compose.read(cx).value().to_string()
+    }
+
+    pub fn texts(&self) -> Vec<String> {
+        self.session
+            .turns()
+            .iter()
+            .map(|turn| turn.text.clone())
+            .collect()
+    }
+}

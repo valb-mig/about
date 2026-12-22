@@ -1,0 +1,274 @@
+use std::rc::Rc;
+
+use about_core::session::{State, Voice};
+use gpui_kit::base::input::{Paste, Textarea};
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::popover::Popover;
+use gpui_kit::component::scroll::ScrollableElement as _;
+use gpui_kit::component::{Disableable as _, Icon, StyledExt as _};
+use gpui_kit::prelude::*;
+use gpui_kit::*;
+
+use super::sheet::{CONTEXT, Sheet, Stop};
+use super::{turn, work};
+use crate::theme;
+use crate::ui::{self, Change, Glyph, short};
+
+const COLUMN: Pixels = px(720.);
+const MARGIN: Pixels = px(240.);
+const GAP: Pixels = px(48.);
+const EDGE: Pixels = px(32.);
+const TOP: Pixels = px(32.);
+
+impl Sheet {
+    fn turns(&self) -> impl Iterator<Item = AnyElement> {
+        self.session
+            .turns()
+            .iter()
+            .zip(&self.replies)
+            .enumerate()
+            .map(|(index, (turn, reply))| {
+                let body = match reply {
+                    Some(reply) => turn::agent(reply).pt_8(),
+                    None => turn::user(index, &turn.text).when(index > 0, |this| this.pt_16()),
+                };
+                turn::menu(index, body, &turn.text).into_any_element()
+            })
+    }
+
+    fn working(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let speaking =
+            matches!(self.session.turns().last(), Some(turn) if turn.voice == Voice::Agent);
+        let body = match self.session.state() {
+            State::Idle => return None,
+            State::Working(step) => work::band(step.as_ref()).child(
+                Button::new("stop")
+                    .ghost()
+                    .icon(Icon::from(Glyph::Stop))
+                    .label("Parar")
+                    .on_click(cx.listener(|sheet, _, _, cx| sheet.stop(cx))),
+            ),
+            State::Waiting(ask) => {
+                let (yes, no) = (ask.id.clone(), ask.id.clone());
+                let (allow, deny) = work::replies(&ask.step);
+                work::ask(ask, cx).child(
+                    div()
+                        .flex()
+                        .gap_2()
+                        .child(Button::new("allow").primary().label(allow).on_click(
+                            cx.listener(move |sheet, _, _, cx| sheet.answer(&yes, true, cx)),
+                        ))
+                        .child(Button::new("deny").ghost().label(deny).on_click(
+                            cx.listener(move |sheet, _, _, cx| sheet.answer(&no, false, cx)),
+                        )),
+                )
+            }
+        };
+        Some(if speaking {
+            div().pt_4().child(body)
+        } else {
+            turn::entry(ui::claude()).pt_8().child(body)
+        })
+    }
+
+    fn waiting(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let count = self.session.queue().count();
+        (count > 0).then(|| {
+            div()
+                .flex()
+                .flex_col()
+                .items_start()
+                .gap_2()
+                .pt_16()
+                .children(self.session.queue().map(|text| {
+                    turn::written(div())
+                        .text_color(rgb(theme::FADED))
+                        .child(text.to_owned())
+                }))
+                .child(if self.session.idle() {
+                    Button::new("resume")
+                        .label("Enviar agora")
+                        .on_click(cx.listener(|sheet, _, _, cx| sheet.resume(cx)))
+                        .into_any_element()
+                } else {
+                    note("Vai quando o agente terminar").into_any_element()
+                })
+        })
+    }
+
+    fn compose(&self, width: Pixels, cx: &mut Context<Self>) -> Div {
+        let blank = self.compose.read(cx).value().trim().is_empty();
+        turn::entry(ui::user())
+            .when(!self.session.turns().is_empty(), |this| this.pt_16())
+            .child(
+                turn::written(div())
+                    .w(width)
+                    .child(Textarea::new(&self.compose)),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .py_3()
+                    .child(self.picker(cx))
+                    .child(div().flex_1())
+                    .child(note("Ctrl Enter"))
+                    .child(
+                        Button::new("send")
+                            .primary()
+                            .disabled(blank)
+                            .label(if self.session.idle() {
+                                "Enviar"
+                            } else {
+                                "Enviar em seguida"
+                            })
+                            .on_click(cx.listener(|sheet, _, window, cx| sheet.submit(window, cx))),
+                    ),
+            )
+    }
+
+    fn picker(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let sheet = cx.entity();
+        Popover::new("agent")
+            .anchor(if self.session.turns().is_empty() {
+                Anchor::TopLeft
+            } else {
+                Anchor::BottomLeft
+            })
+            .trigger(
+                Button::new("agent-button").ghost().ml(px(-12.)).child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .child(
+                            Icon::from(Glyph::Claude)
+                                .size(px(16.))
+                                .text_color(rgb(theme::CLAUDE)),
+                        )
+                        .child(ui::summary(&self.tuning))
+                        .child(
+                            div()
+                                .font_normal()
+                                .text_color(rgb(theme::FADED))
+                                .child(ui::mode(self.tuning.mode)),
+                        ),
+                ),
+            )
+            .content(move |_, _, cx| {
+                let owner = sheet.clone();
+                let change: Change = Rc::new(move |tuning, _, cx| {
+                    owner.update(cx, |sheet, cx| sheet.tune(tuning, cx));
+                });
+                let sheet = sheet.read(cx);
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_4()
+                    .w(px(372.))
+                    .child(ui::claude())
+                    .child(ui::tuner(&sheet.agent.offer(), &sheet.tuning, change))
+                    .child(note("Vale a partir da próxima mensagem."))
+            })
+    }
+
+    fn margin(&self, left: Pixels) -> Div {
+        div()
+            .flex()
+            .flex_col()
+            .flex_none()
+            .absolute()
+            .top(TOP)
+            .left(left)
+            .w(MARGIN)
+            .pt_1()
+            .gap_2()
+            .child(
+                div()
+                    .text_size(px(17.))
+                    .font_semibold()
+                    .child(format!("{} roda em", self.agent.name())),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .text_size(px(13.))
+                    .text_color(rgb(theme::GRAPHITE))
+                    .child(Icon::from(Glyph::Folder).size(px(16.)))
+                    .child(short(&self.folder)),
+            )
+    }
+
+    fn typed(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let stroke = &event.keystroke;
+        let writing = self.compose.focus_handle(cx).is_focused(window);
+        if writing || stroke.modifiers.control || stroke.modifiers.alt || stroke.modifiers.platform
+        {
+            return;
+        }
+        let Some(text) = stroke.key_char.as_ref() else {
+            return;
+        };
+        if text.chars().all(char::is_alphanumeric) {
+            self.insert(text, window, cx);
+            cx.stop_propagation();
+        }
+    }
+}
+
+impl Render for Sheet {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let both = COLUMN + GAP + MARGIN;
+        let wide = self.room.width >= both + EDGE * 2.;
+        let column = COLUMN.min(self.room.width - EDGE * 2.);
+        let left = (self.room.width - if wide { both } else { column }) / 2.;
+        let fault = self.session.fault().or(self.loss.as_deref()).map(|why| {
+            div()
+                .pt_8()
+                .text_size(px(14.))
+                .text_color(rgb(theme::WORK))
+                .child(why.to_owned())
+        });
+        div()
+            .key_context(CONTEXT)
+            .track_focus(&self.focus)
+            .on_action(cx.listener(|sheet, _: &Stop, _, cx| sheet.stop(cx)))
+            .on_action(cx.listener(|sheet, _: &Paste, window, cx| sheet.paste(window, cx)))
+            .on_key_down(cx.listener(Self::typed))
+            .relative()
+            .size_full()
+            .child(
+                div()
+                    .id("sheet")
+                    .size_full()
+                    .overflow_y_scroll()
+                    .track_scroll(&self.scroll)
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .ml(left)
+                            .w(column)
+                            .pt(TOP)
+                            .pb_6()
+                            .children(self.turns())
+                            .children(self.working(cx))
+                            .children(fault)
+                            .children(self.waiting(cx))
+                            .child(self.compose(column, cx)),
+                    ),
+            )
+            .vertical_scrollbar(&self.scroll)
+            .when(wide, |this| this.child(self.margin(left + COLUMN + GAP)))
+    }
+}
+
+fn note(text: impl Into<SharedString>) -> Div {
+    div()
+        .text_size(px(13.))
+        .text_color(rgb(theme::FADED))
+        .child(text.into())
+}

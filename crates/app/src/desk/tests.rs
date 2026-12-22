@@ -1,0 +1,479 @@
+use std::cell::RefCell;
+use std::env::temp_dir;
+use std::fs;
+use std::path::PathBuf;
+use std::rc::Rc;
+
+use about_core::agent::{Agent, Ask, Brief, Event, Fault, Mode, Offer, Sink, Step, Talk};
+use about_infra::disk::Disk;
+use gpui_kit::component::Root;
+use gpui_kit::test::TestWindowExt as _;
+use gpui_kit::{
+    AppContext as _, ClipboardItem, ElementId, Entity, Modifiers, MouseButton, TestAppContext,
+    VisualTestContext, point, px, size,
+};
+use uuid::Uuid;
+
+use super::spot::Spot;
+use super::{Desk, bind};
+use crate::session::{self, Desktop};
+
+#[derive(Default)]
+struct Log {
+    sent: Vec<String>,
+    briefs: Vec<Brief>,
+    stops: usize,
+    answers: Vec<(String, bool)>,
+    sink: Option<Sink>,
+}
+
+#[derive(Clone, Default)]
+struct Fake(Rc<RefCell<Log>>);
+
+impl Agent for Fake {
+    fn name(&self) -> &'static str {
+        "Fake"
+    }
+
+    fn offer(&self) -> Offer {
+        Offer {
+            models: vec!["one".into()],
+            efforts: Vec::new(),
+            modes: vec![Mode::Plan, Mode::Ask],
+        }
+    }
+
+    fn open(&self, brief: &Brief, sink: Sink) -> Result<Box<dyn Talk>, Fault> {
+        self.0.borrow_mut().briefs.push(brief.clone());
+        self.0.borrow_mut().sink = Some(sink);
+        Ok(Box::new(self.clone()))
+    }
+}
+
+impl Talk for Fake {
+    fn send(&mut self, text: &str) -> Result<(), Fault> {
+        self.0.borrow_mut().sent.push(text.to_owned());
+        Ok(())
+    }
+
+    fn stop(&mut self) -> Result<(), Fault> {
+        self.0.borrow_mut().stops += 1;
+        Ok(())
+    }
+
+    fn answer(&mut self, ask: &str, allow: bool) -> Result<(), Fault> {
+        self.0.borrow_mut().answers.push((ask.to_owned(), allow));
+        Ok(())
+    }
+}
+
+struct Room(PathBuf);
+
+impl Room {
+    fn new() -> Self {
+        Self(temp_dir().join(format!("about-desk-{}", Uuid::now_v7())))
+    }
+}
+
+impl Drop for Room {
+    fn drop(&mut self) {
+        fs::remove_dir_all(&self.0).ok();
+    }
+}
+
+struct Bench<'a> {
+    fake: Fake,
+    desk: Entity<Desk>,
+    cx: &'a mut VisualTestContext,
+}
+
+impl Bench<'_> {
+    fn write(&mut self, text: &str) {
+        self.cx.simulate_input(text);
+        self.cx.simulate_keystrokes("ctrl-enter");
+    }
+
+    fn say(&mut self, event: Event) {
+        self.fake.0.borrow().sink.as_ref().unwrap()(event);
+        self.cx.run_until_parked();
+    }
+
+    fn click(&mut self, id: impl Into<ElementId>) {
+        let id = id.into();
+        self.cx.update(|window, cx| {
+            window.render_frame(cx);
+            window.click(id, cx);
+        });
+        self.cx.run_until_parked();
+    }
+
+    fn turns(&mut self) -> Vec<String> {
+        self.desk.read_with(self.cx, |desk, cx| {
+            let sheet = &desk.sheets[&desk.at.id()].0;
+            sheet.read(cx).texts()
+        })
+    }
+
+    fn draft(&mut self) -> String {
+        self.desk.read_with(self.cx, |desk, cx| {
+            let sheet = &desk.sheets[&desk.at.id()].0;
+            sheet.read(cx).written(cx)
+        })
+    }
+
+    fn at(&mut self) -> Spot {
+        self.desk.read_with(self.cx, |desk, _| desk.at)
+    }
+
+    fn profile(&mut self) -> Uuid {
+        self.desk
+            .read_with(self.cx, |desk, _| desk.library.profile.id)
+    }
+
+    fn names(&mut self) -> Vec<String> {
+        self.desk.read_with(self.cx, |desk, _| {
+            let shelves = desk.library.shelves.iter();
+            shelves.map(|shelf| shelf.thread.name.clone()).collect()
+        })
+    }
+
+    fn sent(&self) -> Vec<String> {
+        self.fake.0.borrow().sent.clone()
+    }
+}
+
+fn open<'a>(room: &Room, cx: &'a mut TestAppContext) -> Bench<'a> {
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        bind(cx);
+        session::bind(cx);
+    });
+    let fake = Fake::default();
+    let mut made = None;
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        let desktop = Desktop {
+            agent: Rc::new(fake.clone()),
+            store: Rc::new(Disk::new(&room.0)),
+            home: PathBuf::from("/"),
+        };
+        let desk = cx.new(|cx| Desk::new(desktop, None, window, cx));
+        made = Some(desk.clone());
+        Root::new(desk, window, cx)
+    });
+    cx.simulate_resize(size(px(1300.), px(800.)));
+    cx.run_until_parked();
+    Bench {
+        fake,
+        desk: made.unwrap(),
+        cx,
+    }
+}
+
+fn ask() -> Event {
+    Event::Ask(Ask {
+        id: "a1".into(),
+        step: Step::Read("nota.txt".into()),
+        detail: "/tmp/nota.txt".into(),
+    })
+}
+
+#[gpui_kit::test]
+fn enter_breaks_the_line_and_ctrl_enter_sends(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.cx.simulate_input("ação");
+    desk.cx.simulate_keystrokes("enter");
+    assert!(desk.sent().is_empty());
+    desk.write("coração");
+    assert_eq!(desk.sent(), ["ação\ncoração"]);
+    desk.say(Event::Text("olá".into()));
+    desk.say(Event::Done);
+    assert_eq!(desk.turns(), ["ação\ncoração", "olá"]);
+}
+
+#[gpui_kit::test]
+fn text_written_during_a_reply_goes_next(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("um");
+    desk.write("dois");
+    assert_eq!(desk.sent(), ["um"]);
+    desk.say(Event::Done);
+    assert_eq!(desk.sent(), ["um", "dois"]);
+}
+
+#[gpui_kit::test]
+fn the_stop_button_stops_and_the_queue_waits(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("um");
+    desk.write("dois");
+    desk.click("stop");
+    assert_eq!(desk.fake.0.borrow().stops, 1);
+    desk.say(Event::Stopped);
+    assert_eq!(desk.sent(), ["um"]);
+    desk.click("resume");
+    assert_eq!(desk.sent(), ["um", "dois"]);
+}
+
+#[gpui_kit::test]
+fn escape_stops_only_while_working(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.cx.simulate_keystrokes("escape");
+    assert_eq!(desk.fake.0.borrow().stops, 0);
+    desk.write("um");
+    desk.cx.simulate_keystrokes("escape");
+    assert_eq!(desk.fake.0.borrow().stops, 1);
+}
+
+#[gpui_kit::test]
+fn a_permission_is_answered_by_its_buttons(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("leia");
+    desk.say(ask());
+    desk.click("allow");
+    desk.say(ask());
+    desk.click("deny");
+    let answers = desk.fake.0.borrow().answers.clone();
+    assert_eq!(answers, [("a1".into(), true), ("a1".into(), false)]);
+}
+
+#[gpui_kit::test]
+fn a_closed_agent_is_opened_again(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("um");
+    desk.say(Event::Closed);
+    desk.write("dois");
+    assert_eq!(desk.sent(), ["um", "dois"]);
+}
+
+#[gpui_kit::test]
+fn a_conversation_survives_closing_the_app(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("Quero vender café");
+    desk.say(Event::Text("Comece pequeno.".into()));
+    desk.say(Event::Done);
+    let spot = desk.at();
+
+    let mut desk = open(&room, cx);
+    assert_eq!(desk.at(), Spot::Thread(spot.thread()));
+    desk.click(ElementId::Uuid(spot.id()));
+    assert_eq!(desk.turns(), ["Quero vender café", "Comece pequeno."]);
+}
+
+#[gpui_kit::test]
+fn a_draft_survives_leaving_and_closing(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.cx.simulate_input("metade de uma ideia");
+    let spot = desk.at();
+    desk.click(ElementId::Uuid(spot.thread()));
+    let mut desk = open(&room, cx);
+    desk.click(ElementId::Uuid(spot.id()));
+    assert_eq!(desk.draft(), "metade de uma ideia");
+}
+
+#[gpui_kit::test]
+fn an_untouched_session_leaves_nothing_behind(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    let spot = desk.at();
+    desk.click(ElementId::Uuid(spot.thread()));
+    let sessions = desk.desk.read_with(desk.cx, |desk, _| {
+        let place = desk.library.place(spot.thread());
+        desk.library.store.sessions(place).unwrap().len()
+            + desk.library.shelf(spot.thread()).unwrap().heads.len()
+    });
+    assert_eq!(sessions, 0);
+}
+
+#[gpui_kit::test]
+fn a_new_thread_is_named_in_place(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.click("new-thread");
+    desk.cx.simulate_input("Loja de café");
+    desk.cx.simulate_keystrokes("enter");
+    assert_eq!(desk.names(), ["Sem título", "Loja de café"]);
+    desk.write("oi");
+    assert_eq!(desk.sent(), ["oi"]);
+}
+
+#[gpui_kit::test]
+fn a_reply_that_ends_out_of_sight_waits_for_you(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("um");
+    let first = desk.at().id();
+    desk.cx.simulate_keystrokes("ctrl-n");
+    desk.say(Event::Done);
+    let unseen = desk.desk.read_with(desk.cx, |desk, _| desk.unseen.clone());
+    assert!(unseen.contains(&first));
+    desk.click(ElementId::Uuid(first));
+    let unseen = desk.desk.read_with(desk.cx, |desk, _| desk.unseen.clone());
+    assert!(unseen.is_empty());
+}
+
+#[gpui_kit::test]
+fn pasting_and_typing_reach_the_text_from_anywhere(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("um");
+    desk.say(Event::Text("resposta".into()));
+    desk.say(Event::Done);
+    desk.click(("entry", 0usize));
+    desk.cx
+        .write_to_clipboard(ClipboardItem::new_string("colado".into()));
+    desk.cx.simulate_keystrokes("ctrl-v");
+    assert_eq!(desk.draft(), "colado");
+    desk.click(("entry", 0usize));
+    desk.cx.simulate_keystrokes("a");
+    assert_eq!(desk.draft(), "coladoa");
+}
+
+#[gpui_kit::test]
+fn the_right_button_copies_a_whole_message(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("copie isto");
+    desk.cx.update(|window, cx| {
+        window.render_frame(cx);
+        window.right_click(("entry", 0usize), cx);
+    });
+    desk.cx.run_until_parked();
+    desk.cx.simulate_keystrokes("down enter");
+    desk.cx.run_until_parked();
+    let copied = desk.cx.read_from_clipboard().and_then(|item| item.text());
+    assert_eq!(copied.as_deref(), Some("copie isto"));
+}
+
+#[gpui_kit::test]
+fn selected_text_is_copied_with_the_keyboard(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("palavra");
+    desk.cx.update(|window, cx| {
+        window.render_frame(cx);
+        let area = window.find(("entry", 0usize)).bounds();
+        let from = point(area.left() + px(1.), area.bottom() - px(12.));
+        window.drag(from, from + point(px(300.), px(0.)), cx);
+    });
+    desk.cx.simulate_keystrokes("ctrl-c");
+    let copied = desk.cx.read_from_clipboard().and_then(|item| item.text());
+    assert_eq!(copied.as_deref(), Some("palavra"));
+}
+
+#[gpui_kit::test]
+fn the_right_button_pastes_where_you_write(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.cx
+        .write_to_clipboard(ClipboardItem::new_string("colado".into()));
+    let spot = desk.cx.update(|window, cx| {
+        window.render_frame(cx);
+        window.find("send").bounds().origin - point(px(200.), px(100.))
+    });
+    desk.cx
+        .simulate_mouse_down(spot, MouseButton::Right, Modifiers::default());
+    desk.cx
+        .simulate_mouse_up(spot, MouseButton::Right, Modifiers::default());
+    desk.cx.run_until_parked();
+    desk.cx.simulate_keystrokes("down down down enter");
+    desk.cx.run_until_parked();
+    assert_eq!(desk.draft(), "colado");
+}
+
+#[gpui_kit::test]
+fn a_new_mode_counts_from_the_next_message(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("um");
+    desk.say(Event::Text("ok".into()));
+    desk.say(Event::Done);
+    desk.write("dois");
+    desk.say(Event::Done);
+    assert_eq!(desk.fake.0.borrow().briefs.len(), 1);
+
+    desk.click("agent-button");
+    desk.click(("mode", 0usize));
+    desk.cx.simulate_keystrokes("escape");
+    desk.write("três");
+    let briefs = desk.fake.0.borrow().briefs.clone();
+    assert_eq!(briefs.len(), 2);
+    assert_eq!(briefs[1].tuning.mode, Mode::Plan);
+    assert!(briefs[1].resumed);
+    assert_eq!(briefs[1].session, briefs[0].session);
+}
+
+#[gpui_kit::test]
+fn an_approved_plan_leaves_the_planning_mode(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.click("agent-button");
+    desk.click(("mode", 0usize));
+    desk.cx.simulate_keystrokes("escape");
+    desk.write("planeje");
+    desk.say(Event::Text("Plano".into()));
+    desk.say(Event::Ask(Ask {
+        id: "p".into(),
+        step: Step::Plan,
+        detail: "1. fazer".into(),
+    }));
+    desk.click("allow");
+    desk.say(Event::Done);
+    desk.write("segue");
+    assert_eq!(desk.fake.0.borrow().briefs.len(), 1);
+}
+
+#[gpui_kit::test]
+fn a_profile_has_its_own_threads_and_manner(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("código");
+    desk.say(Event::Text("ok".into()));
+    desk.say(Event::Done);
+    let (first, spot) = (desk.profile(), desk.at());
+
+    desk.click("persona");
+    desk.click("new-profile");
+    desk.cx.simulate_input("Design");
+    desk.cx.simulate_keystrokes("enter");
+    desk.cx.run_until_parked();
+    let second = desk.profile();
+    assert_ne!(first, second);
+    assert_eq!(desk.names(), ["Sem título"]);
+    assert_ne!(desk.at(), spot);
+    desk.write("cores");
+    assert_eq!(desk.turns(), ["cores"]);
+
+    desk.click("persona");
+    desk.click(ElementId::Uuid(first));
+    assert_eq!(desk.at(), spot);
+    assert_eq!(desk.turns(), ["código", "ok"]);
+
+    desk.click("persona");
+    desk.click(ElementId::Uuid(second));
+    let mut desk = open(&room, cx);
+    assert_eq!(desk.profile(), second);
+}
+
+#[gpui_kit::test]
+fn a_reply_reaches_a_session_of_another_profile(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("código");
+    let first = desk.profile();
+    desk.click("persona");
+    desk.click("new-profile");
+    desk.cx.simulate_input("Design");
+    desk.cx.simulate_keystrokes("enter");
+    desk.say(Event::Text("terminei".into()));
+    desk.say(Event::Done);
+    desk.click("persona");
+    desk.click(ElementId::Uuid(first));
+    assert_eq!(desk.turns(), ["código", "terminei"]);
+}

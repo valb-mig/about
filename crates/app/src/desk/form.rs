@@ -1,0 +1,232 @@
+use std::rc::Rc;
+
+use about_core::agent::Offer;
+use about_core::profile::Profile;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
+use gpui_kit::component::scroll::ScrollableElement as _;
+use gpui_kit::component::switch::Switch;
+use gpui_kit::component::{Disableable as _, StyledExt as _};
+use gpui_kit::prelude::*;
+use gpui_kit::*;
+
+use crate::theme::{self, TINTS};
+use crate::ui::{self, Change};
+
+const WIDTH: Pixels = px(656.);
+const EDGE: Pixels = px(32.);
+
+pub enum Verdict {
+    Save(Profile),
+    Cancel,
+    Discard,
+}
+
+impl EventEmitter<Verdict> for Form {}
+
+pub struct Form {
+    profile: Profile,
+    offer: Offer,
+    fresh: bool,
+    spare: bool,
+    name: Entity<InputState>,
+    manner: Entity<TextareaState>,
+    _typing: Subscription,
+}
+
+impl Form {
+    pub fn new(
+        profile: Profile,
+        offer: Offer,
+        fresh: bool,
+        spare: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let name = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder("Design")
+                .default_value(profile.name.clone())
+        });
+        let manner = cx.new(|cx| {
+            TextareaState::new(window, cx)
+                .auto_grow(6, 16)
+                .placeholder(
+                    "Fale de arquitetura antes de código. Vá direto, sem explicar o básico.",
+                )
+                .default_value(profile.manner.clone())
+        });
+        name.update(cx, |name, cx| name.focus(window, cx));
+        let typing = cx.subscribe(&name, |form, _, event, cx| match event {
+            InputEvent::PressEnter { .. } => form.save(cx),
+            InputEvent::Change => cx.notify(),
+            _ => {}
+        });
+        Self {
+            profile,
+            offer,
+            fresh,
+            spare,
+            name,
+            manner,
+            _typing: typing,
+        }
+    }
+
+    pub fn title(&self) -> &str {
+        if self.fresh {
+            "Novo perfil"
+        } else {
+            &self.profile.name
+        }
+    }
+
+    fn save(&mut self, cx: &mut Context<Self>) {
+        let name = self.name.read(cx).value().trim().to_owned();
+        if name.is_empty() {
+            return;
+        }
+        let manner = self.manner.read(cx).value().trim().to_owned();
+        cx.emit(Verdict::Save(Profile {
+            name,
+            manner,
+            ..self.profile.clone()
+        }));
+    }
+
+    fn tints(&self, cx: &mut Context<Self>) -> Div {
+        let chosen = self.profile.tint;
+        div()
+            .flex()
+            .gap_2()
+            .children(TINTS.iter().enumerate().map(|(index, color)| {
+                div()
+                    .id(("tint", index))
+                    .p(px(3.))
+                    .rounded(px(8.))
+                    .border_2()
+                    .border_color(rgb(if index == chosen {
+                        *color
+                    } else {
+                        theme::PAPER
+                    }))
+                    .cursor_pointer()
+                    .child(div().size(px(20.)).rounded(px(4.)).bg(rgb(*color)))
+                    .on_click(cx.listener(move |form, _, _, cx| {
+                        form.profile.tint = index;
+                        cx.notify();
+                    }))
+            }))
+    }
+}
+
+impl Render for Form {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let blank = self.name.read(cx).value().trim().is_empty();
+        let tuning = self.offer.fit(self.profile.tuning.as_ref());
+        let form = cx.entity();
+        let change: Change = Rc::new(move |tuning, _, cx| {
+            form.update(cx, |form, cx| {
+                form.profile.tuning = Some(tuning);
+                cx.notify();
+            });
+        });
+        let bar = div()
+            .flex()
+            .gap_2()
+            .when(!self.fresh && self.spare, |this| {
+                this.child(
+                    Button::new("discard")
+                        .ghost()
+                        .label("Mover para a lixeira")
+                        .on_click(cx.listener(|_, _, _, cx| cx.emit(Verdict::Discard))),
+                )
+            })
+            .child(div().flex_1())
+            .child(
+                Button::new("cancel")
+                    .label("Cancelar")
+                    .on_click(cx.listener(|_, _, _, cx| cx.emit(Verdict::Cancel))),
+            )
+            .child(
+                Button::new("save")
+                    .primary()
+                    .disabled(blank)
+                    .label(if self.fresh { "Criar perfil" } else { "Salvar" })
+                    .on_click(cx.listener(|form, _, _, cx| form.save(cx))),
+            )
+            .w_full()
+            .max_w(WIDTH + EDGE * 2.)
+            .mx_auto()
+            .px(EDGE)
+            .py_3();
+        let body = div().id("form").size_full().overflow_y_scrollbar().child(
+            div()
+                .flex()
+                .flex_col()
+                .gap_8()
+                .w_full()
+                .max_w(WIDTH + EDGE * 2.)
+                .mx_auto()
+                .p(EDGE)
+                .child(
+                    div()
+                        .text_size(px(30.))
+                        .line_height(px(36.))
+                        .font_bold()
+                        .child(self.title().to_owned()),
+                )
+                .child(field("Nome do perfil", None).child(Input::new(&self.name)))
+                .child(field("Cor", None).child(self.tints(cx)))
+                .child(
+                    field(
+                        "Como o agente deve responder",
+                        Some("Toda sessão deste perfil lê isto. Mudanças valem para sessões novas."),
+                    )
+                    .child(Textarea::new(&self.manner)),
+                )
+                .child(
+                    field(
+                        "Agente",
+                        Some("Como as sessões novas começam. Dá para mudar em cada uma."),
+                    )
+                    .child(ui::tuner(&self.offer, &tuning, change).max_w(px(372.))),
+                )
+                .child(
+                    field(
+                        "Regras globais",
+                        Some("Carrega o CLAUDE.md, as skills, os hooks e os servidores MCP que você já usa no Claude Code."),
+                    )
+                    .child(
+                        Switch::new("inherit")
+                            .checked(self.profile.inherit)
+                            .label("Usar as minhas regras do Claude Code")
+                            .on_change(cx.listener(|form, on: &bool, _, cx| {
+                                form.profile.inherit = *on;
+                                cx.notify();
+                            })),
+                    ),
+                ),
+        );
+        div()
+            .flex()
+            .flex_col()
+            .size_full()
+            .child(div().flex_1().min_h_0().child(body))
+            .child(bar)
+    }
+}
+
+fn field(name: &'static str, help: Option<&'static str>) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .gap_2()
+        .child(div().text_size(px(14.)).font_semibold().child(name))
+        .children(help.map(|help| {
+            div()
+                .text_size(px(13.))
+                .text_color(rgb(theme::FADED))
+                .child(help)
+        }))
+}

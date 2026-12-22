@@ -1,0 +1,520 @@
+mod board;
+mod form;
+mod menu;
+mod persona;
+mod sidebar;
+mod spot;
+#[cfg(test)]
+mod tests;
+
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
+
+use about_core::session::State;
+use gpui_kit::component::input::{InputEvent, InputState};
+use gpui_kit::component::{Icon, TITLE_BAR_HEIGHT, TitleBar, window_corner_radii, window_paddings};
+use gpui_kit::prelude::*;
+use gpui_kit::*;
+use uuid::Uuid;
+
+use crate::library::Library;
+use crate::session::{Desktop, Noted, Sheet};
+use crate::theme;
+use crate::ui::Glyph;
+
+use form::Form;
+use spot::Spot;
+
+const CONTEXT: &str = "Desk";
+const SIDEBAR: Pixels = px(296.);
+const NARROW: Pixels = px(860.);
+const UNTITLED: &str = "Sem título";
+const NEW: &str = "Sessão nova";
+
+actions!(desk, [NewSession, NewThread, ToggleSidebar]);
+
+pub fn bind(cx: &mut App) {
+    cx.bind_keys([
+        KeyBinding::new("ctrl-n", NewSession, Some(CONTEXT)),
+        KeyBinding::new("ctrl-shift-n", NewThread, Some(CONTEXT)),
+        KeyBinding::new("ctrl-b", ToggleSidebar, Some(CONTEXT)),
+    ]);
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Sign {
+    Quiet,
+    Working,
+    Yours,
+}
+
+struct Naming {
+    spot: Spot,
+    input: Entity<InputState>,
+    _done: Subscription,
+}
+
+pub struct Desk {
+    desktop: Desktop,
+    library: Library,
+    sheets: HashMap<Uuid, (Entity<Sheet>, Subscription)>,
+    unseen: HashSet<Uuid>,
+    folded: HashSet<Uuid>,
+    naming: Option<Naming>,
+    form: Option<(Entity<Form>, Subscription)>,
+    stood: HashMap<Uuid, Spot>,
+    at: Spot,
+    sidebar: bool,
+    room: Size<Pixels>,
+    focus: FocusHandle,
+}
+
+impl Desk {
+    pub fn new(
+        desktop: Desktop,
+        folder: Option<PathBuf>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let mut library = Library::open(desktop.store.clone());
+        let known = library.recent();
+        let thread = match folder {
+            Some(folder) => library.thread_at(folder),
+            None => known.unwrap_or_else(|| library.add_thread(UNTITLED)),
+        };
+        let folded = library
+            .shelves
+            .iter()
+            .map(|shelf| shelf.thread.id)
+            .filter(|id| *id != thread)
+            .collect();
+        let mut desk = Self {
+            desktop,
+            library,
+            sheets: HashMap::new(),
+            unseen: HashSet::new(),
+            folded,
+            naming: None,
+            form: None,
+            stood: HashMap::new(),
+            at: Spot::Thread(thread),
+            sidebar: true,
+            room: Size::default(),
+            focus: cx.focus_handle(),
+        };
+        let fresh = desk
+            .library
+            .shelf(thread)
+            .is_some_and(|shelf| shelf.heads.is_empty());
+        if fresh {
+            desk.begin(thread, None, window, cx);
+        } else {
+            desk.focus.focus(window, cx);
+        }
+        desk
+    }
+
+    fn go(&mut self, spot: Spot, window: &mut Window, cx: &mut Context<Self>) {
+        self.form = None;
+        self.leave(Some(spot), cx);
+        self.at = spot;
+        self.folded.remove(&spot.thread());
+        match spot {
+            Spot::Session(thread, session) => {
+                self.unseen.remove(&session);
+                if let Some(sheet) = self.sheet(thread, session, window, cx) {
+                    Sheet::refocus(&sheet, window, cx);
+                }
+            }
+            _ => self.focus.focus(window, cx),
+        }
+        cx.notify();
+    }
+
+    fn leave(&mut self, next: Option<Spot>, cx: &mut Context<Self>) {
+        let Spot::Session(thread, session) = self.at else {
+            return;
+        };
+        let blank = self
+            .sheets
+            .get(&session)
+            .is_some_and(|(sheet, _)| sheet.read(cx).blank(cx));
+        if let (Some((sheet, _)), false) = (self.sheets.get(&session), blank) {
+            sheet.update(cx, |sheet, cx| sheet.save_draft(cx));
+            self.library.note(thread, sheet.read(cx).head());
+        }
+        if blank && next != Some(self.at) {
+            self.sheets.remove(&session);
+            self.library.drop_session(thread, session);
+        }
+    }
+
+    fn sheet(
+        &mut self,
+        thread: Uuid,
+        session: Uuid,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Entity<Sheet>> {
+        if let Some((sheet, _)) = self.sheets.get(&session) {
+            return Some(sheet.clone());
+        }
+        let head = self.library.head(thread, session)?.clone();
+        let shelf = self.library.shelf(thread)?;
+        let sheet = cx.new(|cx| {
+            Sheet::new(
+                &self.desktop,
+                &self.library.profile,
+                &shelf.thread,
+                head,
+                window,
+                cx,
+            )
+        });
+        let heard = cx.subscribe(&sheet, move |desk, sheet, event, cx| {
+            desk.library.note(thread, sheet.read(cx).head());
+            if matches!(event, Noted::Ended) && desk.at != Spot::Session(thread, session) {
+                desk.unseen.insert(session);
+            }
+            cx.notify();
+        });
+        self.sheets.insert(session, (sheet.clone(), heard));
+        Some(sheet)
+    }
+
+    fn begin(
+        &mut self,
+        thread: Uuid,
+        folder: Option<Uuid>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(session) = self.library.add_session(thread, folder) {
+            if let Some(folder) = folder {
+                self.folded.remove(&folder);
+            }
+            self.go(Spot::Session(thread, session), window, cx);
+        }
+    }
+
+    fn begin_thread(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let thread = self.library.add_thread(UNTITLED);
+        self.begin(thread, None, window, cx);
+        self.name(Spot::Thread(thread), window, cx);
+    }
+
+    fn begin_folder(&mut self, thread: Uuid, window: &mut Window, cx: &mut Context<Self>) {
+        let folder = self
+            .library
+            .edit(thread, |thread| thread.fold("Nova pasta"));
+        if let Some(folder) = folder {
+            self.folded.remove(&thread);
+            self.sidebar = true;
+            self.name(Spot::Folder(thread, folder), window, cx);
+        }
+    }
+
+    fn label(&self, spot: Spot) -> String {
+        let shelf = self.library.shelf(spot.thread());
+        let name = match spot {
+            Spot::Thread(_) => shelf.map(|shelf| shelf.thread.name.clone()),
+            Spot::Folder(_, id) => shelf.and_then(|shelf| {
+                let mut folders = shelf.thread.folders.iter();
+                folders
+                    .find(|folder| folder.id == id)
+                    .map(|folder| folder.name.clone())
+            }),
+            Spot::Session(thread, id) => {
+                let title = self.library.head(thread, id).map(|head| head.title.clone());
+                title.filter(|title| !title.is_empty()).or(Some(NEW.into()))
+            }
+        };
+        name.unwrap_or_default()
+    }
+
+    fn name(&mut self, spot: Spot, window: &mut Window, cx: &mut Context<Self>) {
+        let label = self.label(spot);
+        let input = cx.new(|cx| InputState::new(window, cx).default_value(label));
+        input.update(cx, |input, cx| {
+            input.focus(window, cx);
+            input.select_all(window, cx);
+        });
+        let done = cx.subscribe_in(&input, window, |desk, _, event, window, cx| match event {
+            InputEvent::PressEnter { .. } => desk.named(true, window, cx),
+            InputEvent::Blur if window.is_window_active() => desk.named(false, window, cx),
+            _ => {}
+        });
+        self.naming = Some(Naming {
+            spot,
+            input,
+            _done: done,
+        });
+        cx.notify();
+    }
+
+    fn named(&mut self, back: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(naming) = self.naming.take() else {
+            return;
+        };
+        let name = naming.input.read(cx).value().trim().to_owned();
+        if !name.is_empty() {
+            match naming.spot {
+                Spot::Thread(thread) => {
+                    self.library.edit(thread, |thread| thread.name = name);
+                }
+                Spot::Folder(thread, id) => {
+                    self.library.edit(thread, |thread| {
+                        if let Some(folder) = thread.folder(id) {
+                            folder.name = name;
+                        }
+                    });
+                }
+                Spot::Session(thread, id) => {
+                    self.library.revise(thread, id, |head| head.title = name);
+                    self.revised(thread, id, cx);
+                }
+            }
+        }
+        if back || window.focused(cx).is_none() {
+            self.return_focus(window, cx);
+        }
+        cx.notify();
+    }
+
+    fn unname(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.naming = None;
+        self.return_focus(window, cx);
+        cx.notify();
+    }
+
+    fn return_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match self.at {
+            Spot::Session(_, id) if self.sheets.contains_key(&id) => {
+                Sheet::refocus(&self.sheets[&id].0, window, cx)
+            }
+            _ => self.focus.focus(window, cx),
+        }
+    }
+
+    fn revised(&mut self, thread: Uuid, session: Uuid, cx: &mut Context<Self>) {
+        if let (Some((sheet, _)), Some(head)) = (
+            self.sheets.get(&session),
+            self.library.head(thread, session).cloned(),
+        ) {
+            sheet.update(cx, |sheet, _| sheet.revise(&head));
+        }
+    }
+
+    fn shift(&mut self, session: Spot, folder: Option<Uuid>, cx: &mut Context<Self>) {
+        let (thread, id) = (session.thread(), session.id());
+        self.library.revise(thread, id, |head| head.folder = folder);
+        self.revised(thread, id, cx);
+        cx.notify();
+    }
+
+    fn discard(&mut self, spot: Spot, window: &mut Window, cx: &mut Context<Self>) {
+        let thread = spot.thread();
+        match spot {
+            Spot::Thread(_) => {
+                let heads = self.library.shelf(thread).map(|shelf| &shelf.heads);
+                for head in heads.into_iter().flatten() {
+                    self.sheets.remove(&head.id);
+                }
+                self.library.drop_thread(thread);
+            }
+            Spot::Folder(_, id) => {
+                self.library.edit(thread, |thread| {
+                    thread.folders.retain(|folder| folder.id != id)
+                });
+            }
+            Spot::Session(_, id) => {
+                self.sheets.remove(&id);
+                self.library.drop_session(thread, id);
+            }
+        }
+        if self.at == spot || (matches!(spot, Spot::Thread(_)) && self.at.thread() == thread) {
+            match (spot, self.library.recent()) {
+                (Spot::Session(..), _) => self.go(Spot::Thread(thread), window, cx),
+                (_, Some(thread)) => self.go(Spot::Thread(thread), window, cx),
+                (_, None) => {
+                    let thread = self.library.add_thread(UNTITLED);
+                    self.begin(thread, None, window, cx);
+                }
+            }
+        }
+        cx.notify();
+    }
+
+    fn attach(&mut self, thread: Uuid, window: &mut Window, cx: &mut Context<Self>) {
+        let paths = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: true,
+            multiple: true,
+            prompt: Some("Anexar".into()),
+        });
+        cx.spawn_in(window, async move |desk, cx| {
+            if let Ok(Ok(Some(paths))) = paths.await {
+                desk.update(cx, |desk, cx| {
+                    desk.library.edit(thread, |thread| {
+                        paths.into_iter().for_each(|path| thread.attach(path))
+                    });
+                    desk.settle(thread, cx);
+                })
+                .ok();
+            }
+        })
+        .detach();
+    }
+
+    fn detach(&mut self, thread: Uuid, path: &PathBuf, cx: &mut Context<Self>) {
+        self.library
+            .edit(thread, |thread| thread.attached.retain(|item| item != path));
+        self.settle(thread, cx);
+    }
+
+    fn settle(&mut self, thread: Uuid, cx: &mut Context<Self>) {
+        if let Some(shelf) = self.library.shelf(thread) {
+            for head in &shelf.heads {
+                if let Some((sheet, _)) = self.sheets.get(&head.id) {
+                    sheet.update(cx, |sheet, _| sheet.settle(&shelf.thread));
+                }
+            }
+        }
+        cx.notify();
+    }
+
+    fn sign(&self, session: Uuid, cx: &App) -> Sign {
+        let state = self
+            .sheets
+            .get(&session)
+            .map(|(sheet, _)| sheet.read(cx).state().clone());
+        match state {
+            Some(State::Waiting(_)) => Sign::Yours,
+            Some(State::Working(_)) => Sign::Working,
+            _ if self.unseen.contains(&session) => Sign::Yours,
+            _ => Sign::Quiet,
+        }
+    }
+
+    fn signs(&self, sessions: impl Iterator<Item = Uuid>, cx: &App) -> Sign {
+        let all = sessions.map(|id| self.sign(id, cx)).collect::<Vec<_>>();
+        [Sign::Yours, Sign::Working]
+            .into_iter()
+            .find(|sign| all.contains(sign))
+            .unwrap_or(Sign::Quiet)
+    }
+
+    fn trail(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let thread = Spot::Thread(self.at.thread());
+        let folder = match self.at {
+            Spot::Session(thread, id) => self
+                .library
+                .head(thread, id)
+                .and_then(|head| head.folder)
+                .map(|folder| self.label(Spot::Folder(thread, folder)))
+                .filter(|name| !name.is_empty()),
+            _ => None,
+        };
+        let part = |glyph: Glyph, text: String| {
+            div()
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .child(Icon::from(glyph).size(px(14.)))
+                .child(text)
+        };
+        let split = || div().text_color(rgb(theme::LINE)).child("/");
+        div()
+            .flex()
+            .items_center()
+            .gap_2()
+            .overflow_hidden()
+            .text_size(px(13.))
+            .text_color(rgb(theme::FADED))
+            .map(|this| match &self.form {
+                Some((form, _)) => this.child(form.read(cx).title().to_owned()),
+                None => this,
+            })
+            .when(self.form.is_none(), |this| {
+                this.child(
+                    part(Glyph::Thread, self.label(thread))
+                        .id("trail")
+                        .cursor_pointer()
+                        .hover(|style| style.text_color(rgb(theme::PENCIL)))
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .on_click(
+                            cx.listener(move |desk, _, window, cx| desk.go(thread, window, cx)),
+                        ),
+                )
+                .when_some(folder, |this, name| {
+                    this.child(split()).child(part(Glyph::Folder, name))
+                })
+                .when(matches!(self.at, Spot::Session(..)), |this| {
+                    this.child(split()).child(
+                        part(Glyph::Session, self.label(self.at)).text_color(rgb(theme::GRAPHITE)),
+                    )
+                })
+            })
+    }
+}
+
+impl Render for Desk {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let view = window.viewport_size();
+        let frame = window_paddings(window);
+        let width = view.width - frame.left - frame.right;
+        let sidebar = self.sidebar && width >= NARROW;
+        self.room = size(
+            width - if sidebar { SIDEBAR } else { px(0.) },
+            view.height - frame.top - frame.bottom - TITLE_BAR_HEIGHT,
+        );
+        let form = self.form.as_ref().map(|(form, _)| form.clone());
+        let content = match self.at {
+            _ if form.is_some() => form.map(IntoElement::into_any_element),
+            Spot::Session(thread, session) => {
+                let room = self.room;
+                self.sheet(thread, session, window, cx).map(|sheet| {
+                    sheet.update(cx, |sheet, cx| sheet.fit(room, cx));
+                    sheet.into_any_element()
+                })
+            }
+            spot => Some(self.board(spot.thread(), cx).into_any_element()),
+        };
+        let loss = self.library.loss.clone();
+        let corners = window_corner_radii(window, cx);
+        div()
+            .key_context(CONTEXT)
+            .track_focus(&self.focus)
+            .on_action(cx.listener(|desk, _: &NewSession, window, cx| {
+                desk.begin(desk.at.thread(), None, window, cx)
+            }))
+            .on_action(cx.listener(|desk, _: &NewThread, window, cx| desk.begin_thread(window, cx)))
+            .on_action(cx.listener(|desk, _: &ToggleSidebar, _, cx| {
+                desk.sidebar = !desk.sidebar;
+                cx.notify();
+            }))
+            .flex()
+            .size_full()
+            .text_color(rgb(theme::INK))
+            .font(theme::font(theme::USER, FontWeight::NORMAL))
+            .when(sidebar, |this| this.child(self.sidebar(corners, cx)))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .child(TitleBar::new().child(self.trail(cx)))
+                    .children(loss.map(|loss| {
+                        div()
+                            .px_4()
+                            .py_2()
+                            .bg(rgb(theme::WORK_SOFT))
+                            .text_size(px(13.))
+                            .child(loss)
+                    }))
+                    .child(div().flex_1().min_h_0().children(content)),
+            )
+    }
+}

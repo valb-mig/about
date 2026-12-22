@@ -1,0 +1,262 @@
+use gpui_kit::base::input::Escape;
+use gpui_kit::component::input::Input;
+use gpui_kit::component::menu::ContextMenuExt as _;
+use gpui_kit::component::{Icon, Sizable as _, StyledExt as _};
+use gpui_kit::prelude::*;
+use gpui_kit::*;
+use uuid::Uuid;
+
+use super::spot::Spot;
+use super::{Desk, SIDEBAR, Sign};
+use crate::library::Shelf;
+use crate::theme;
+use crate::ui::Glyph;
+
+impl Desk {
+    pub fn sidebar(
+        &self,
+        corners: Corners<Pixels>,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        div()
+            .flex()
+            .flex_col()
+            .flex_none()
+            .w(SIDEBAR)
+            .h_full()
+            .bg(rgb(theme::DESK))
+            .border_r_1()
+            .border_color(rgb(theme::LINE))
+            .rounded_tl(corners.top_left)
+            .rounded_bl(corners.bottom_left)
+            .child(
+                div()
+                    .px_5()
+                    .pt_4()
+                    .pb_2()
+                    .text_size(px(13.))
+                    .font_medium()
+                    .text_color(rgb(theme::FADED))
+                    .child("Threads"),
+            )
+            .child(
+                div()
+                    .id("tree")
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .px_3()
+                    .gap(px(2.))
+                    .children(
+                        self.library
+                            .shelves
+                            .iter()
+                            .map(|shelf| self.shelf(shelf, cx)),
+                    )
+                    .child(
+                        div()
+                            .id("new-thread")
+                            .test_support()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .h(px(32.))
+                            .mt_2()
+                            .px_2()
+                            .rounded(px(6.))
+                            .cursor_pointer()
+                            .text_size(px(14.))
+                            .font_medium()
+                            .hover(|style| style.bg(rgb(theme::HOVER)))
+                            .child(Icon::from(Glyph::Plus).size(px(15.)))
+                            .child("Nova thread")
+                            .on_click(
+                                cx.listener(|desk, _, window, cx| desk.begin_thread(window, cx)),
+                            ),
+                    ),
+            )
+            .child(self.persona(cx))
+    }
+
+    fn shelf(&self, shelf: &Shelf, cx: &mut Context<Self>) -> Div {
+        let id = shelf.thread.id;
+        let open = !self.folded.contains(&id);
+        let sign = if open {
+            Sign::Quiet
+        } else {
+            self.signs(shelf.heads.iter().map(|head| head.id), cx)
+        };
+        div()
+            .child(self.branch(Spot::Thread(id), Glyph::Thread, Some(open), sign, cx))
+            .when(open, |this| {
+                let folders = shelf.thread.folders.iter().map(|folder| {
+                    let open = !self.folded.contains(&folder.id);
+                    let glyph = if open { Glyph::Opened } else { Glyph::Folder };
+                    let inside = shelf.within(Some(folder.id)).map(|head| head.id);
+                    let inside = inside.collect::<Vec<_>>();
+                    let sign = if open {
+                        Sign::Quiet
+                    } else {
+                        self.signs(inside.iter().copied(), cx)
+                    };
+                    div()
+                        .child(self.branch(
+                            Spot::Folder(id, folder.id),
+                            glyph,
+                            Some(open),
+                            sign,
+                            cx,
+                        ))
+                        .when(open && !inside.is_empty(), |this| {
+                            this.child(limb().children(self.leaves(id, &inside, cx)))
+                        })
+                });
+                let folders = folders.collect::<Vec<_>>();
+                let loose = shelf.within(None).map(|head| head.id).collect::<Vec<_>>();
+                this.child(
+                    limb()
+                        .mb_2()
+                        .children(self.leaves(id, &loose, cx))
+                        .children(folders),
+                )
+            })
+    }
+
+    fn leaves(&self, thread: Uuid, sessions: &[Uuid], cx: &mut Context<Self>) -> Vec<AnyElement> {
+        sessions
+            .iter()
+            .map(|id| {
+                let sign = self.sign(*id, cx);
+                self.branch(Spot::Session(thread, *id), Glyph::Session, None, sign, cx)
+            })
+            .collect()
+    }
+
+    fn branch(
+        &self,
+        spot: Spot,
+        glyph: Glyph,
+        open: Option<bool>,
+        sign: Sign,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let here = self.at == spot;
+        let thread = matches!(spot, Spot::Thread(_));
+        let id = spot.id();
+        let naming = self.naming.as_ref().filter(|naming| naming.spot == spot);
+        let desk = cx.entity();
+        let arrow = open.map(|open| if open { Glyph::Down } else { Glyph::Right });
+        let row = div()
+            .id(ElementId::Uuid(id))
+            .test_support()
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .h(px(if thread { 36. } else { 30. }))
+            .pl_1()
+            .pr_2()
+            .rounded(px(6.))
+            .cursor_pointer()
+            .text_size(px(if thread { 15. } else { 14. }))
+            .map(|this| match spot {
+                Spot::Thread(_) => this.font_semibold(),
+                Spot::Folder(..) => this.font_medium(),
+                Spot::Session(..) => this.text_color(rgb(theme::GRAPHITE)),
+            })
+            .when(here, |this| {
+                this.bg(rgb(theme::PAPER))
+                    .shadow_xs()
+                    .font_semibold()
+                    .text_color(rgb(theme::INK))
+            })
+            .when(!here, |this| {
+                this.hover(|style| style.bg(rgb(theme::HOVER)))
+            })
+            .child(
+                div()
+                    .id("arrow")
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .size(px(14.))
+                    .text_color(rgb(theme::FADED))
+                    .children(arrow.map(|glyph| Icon::from(glyph).size(px(12.))))
+                    .when(arrow.is_some(), |this| {
+                        this.on_click(cx.listener(move |desk, _, _, cx| {
+                            cx.stop_propagation();
+                            desk.flip(id, cx);
+                        }))
+                    }),
+            )
+            .child(
+                Icon::from(glyph)
+                    .size(px(if thread { 17. } else { 15. }))
+                    .text_color(rgb(match (here, thread) {
+                        (true, false) => theme::PENCIL,
+                        (_, true) => theme::INK,
+                        _ => theme::FADED,
+                    })),
+            )
+            .child(match naming {
+                Some(naming) => div()
+                    .flex_1()
+                    .on_action(cx.listener(|desk, _: &Escape, window, cx| desk.unname(window, cx)))
+                    .child(Input::new(&naming.input).xsmall())
+                    .into_any_element(),
+                None => div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .child(self.label(spot))
+                    .into_any_element(),
+            })
+            .children(mark(sign))
+            .on_click(cx.listener(move |desk, _, window, cx| match spot {
+                Spot::Folder(..) => desk.flip(id, cx),
+                _ => desk.go(spot, window, cx),
+            }))
+            .context_menu(move |menu, window, cx| Self::choices(&desk, spot, menu, window, cx));
+        row.into_any_element()
+    }
+
+    fn flip(&mut self, id: Uuid, cx: &mut Context<Self>) {
+        if !self.folded.remove(&id) {
+            self.folded.insert(id);
+        }
+        cx.notify();
+    }
+}
+
+pub fn mark(sign: Sign) -> Option<Div> {
+    let (color, text) = match sign {
+        Sign::Quiet => return None,
+        Sign::Working => (theme::WORK, None),
+        Sign::Yours => (theme::PENCIL, Some("sua vez")),
+    };
+    Some(
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(6.))
+            .text_size(px(12.))
+            .font_medium()
+            .text_color(rgb(color))
+            .children(text)
+            .child(div().size(px(8.)).rounded_full().bg(rgb(color))),
+    )
+}
+
+fn limb() -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(1.))
+        .ml(px(10.))
+        .pl(px(6.))
+        .border_l_1()
+        .border_color(rgb(theme::LINE))
+}
