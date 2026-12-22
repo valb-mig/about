@@ -1,10 +1,9 @@
 use gpui_kit::component::StyledExt as _;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
-use uuid::Uuid;
 
-use super::index::Pulse;
 use super::sheet::Sheet;
+use super::view::note;
 use crate::theme;
 
 const NEAR: Pixels = px(4.);
@@ -38,24 +37,35 @@ impl Sheet {
                 .border_color(rgb(theme::LINE))
                 .bg(rgb(theme::PAPER))
                 .shadow_md()
+                .child(
+                    div()
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .justify_between()
+                        .h(px(30.))
+                        .pl_2()
+                        .text_size(px(13.))
+                        .font_medium()
+                        .text_color(rgb(theme::FADED))
+                        .child("Tópicos")
+                        .children(self.adder(cx)),
+                )
                 .children(self.names(cx))
                 .into_any_element()
         } else {
             rail.px(px(6.))
                 .py(px(8.))
                 .overflow_hidden()
-                .children(self.dashes())
+                .children(self.dashes(cx))
                 .into_any_element()
         }
     }
 
-    fn dashes(&self) -> Vec<Div> {
-        let shown = self.shown();
-        let topics = self.topics.iter().enumerate();
-        let dashes = topics.map(|(index, topic)| {
-            let here = shown == Some(topic.id);
-            let color = self.hue(index, topic.id);
-            let color = color.unwrap_or(if here { theme::INK } else { theme::DIM });
+    fn dashes(&self, cx: &App) -> Vec<Div> {
+        let entries = self.entries(cx).into_iter();
+        let dashes = entries.map(|entry| {
+            let rest = if entry.here { theme::INK } else { theme::DIM };
             div()
                 .flex_none()
                 .h(px(10.))
@@ -65,19 +75,18 @@ impl Sheet {
                 .child(
                     div()
                         .h(px(2.))
-                        .w(if here { px(18.) } else { px(12.) })
+                        .w(if entry.here { px(18.) } else { px(12.) })
                         .rounded_full()
-                        .bg(rgb(color)),
+                        .bg(rgb(entry.hue.unwrap_or(rest))),
                 )
         });
         dashes.collect()
     }
 
     fn names(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let shown = self.shown();
-        let topics = self.index().into_iter().enumerate();
-        let names = topics.map(|(index, (id, name))| {
-            let here = shown == Some(id);
+        let entries = self.entries(cx).into_iter().enumerate();
+        let names = entries.map(|(index, entry)| {
+            let topic = entry.topic;
             div()
                 .id(("stop", index))
                 .test_support()
@@ -92,22 +101,19 @@ impl Sheet {
                 .text_size(px(14.))
                 .text_color(rgb(theme::GRAPHITE))
                 .hover(|style| style.bg(rgb(theme::DESK)))
-                .when(here, |this| this.font_medium().text_color(rgb(theme::INK)))
-                .child(div().flex_1().min_w_0().truncate().child(name))
+                .when(entry.here, |this| {
+                    this.font_medium().text_color(rgb(theme::INK))
+                })
+                .child(div().flex_1().min_w_0().truncate().child(entry.name))
+                .when(topic.is_none(), |this| this.child(note(entry.fact)))
                 .children(
-                    self.hue(index, id)
+                    entry
+                        .hue
                         .map(|color| div().flex_none().size(px(6.)).rounded_full().bg(rgb(color))),
                 )
-                .on_click(cx.listener(move |sheet, _, _, cx| sheet.visit(id, cx)))
+                .on_click(cx.listener(move |sheet, _, window, cx| sheet.visit(topic, window, cx)))
                 .into_any_element()
         });
         names.collect()
-    }
-
-    fn hue(&self, index: usize, topic: Uuid) -> Option<u32> {
-        self.pulse(index, topic).map(|pulse| match pulse {
-            Pulse::Working => theme::WORK,
-            Pulse::Yours => theme::PENCIL,
-        })
     }
 }

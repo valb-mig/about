@@ -6,7 +6,7 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::popover::Popover;
 use gpui_kit::component::scroll::ScrollableElement as _;
-use gpui_kit::component::{Disableable as _, Icon, Selectable as _, Sizable as _, StyledExt as _};
+use gpui_kit::component::{Disableable as _, Icon, Sizable as _, StyledExt as _};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use uuid::Uuid;
@@ -223,22 +223,6 @@ impl Sheet {
             )
     }
 
-    fn opener(&self, cx: &mut Context<Self>) -> Option<Button> {
-        let offered = self.started() && self.head().origin.is_none();
-        offered.then(|| {
-            Button::new("add-topic")
-                .ghost()
-                .small()
-                .selected(self.composing())
-                .icon(Icon::from(Glyph::Plus))
-                .label("Adicionar tópico")
-                .on_click(cx.listener(|sheet, _, window, cx| {
-                    let open = !sheet.composing();
-                    sheet.compose(open, window, cx)
-                }))
-        })
-    }
-
     fn picker(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let sheet = cx.entity();
         Popover::new("agent")
@@ -385,7 +369,6 @@ impl Render for Sheet {
             cx.on_next_frame(window, |sheet, _, cx| sheet.reveal(cx));
         }
         let (left, column) = (self.left(), self.column());
-        let resting = self.resting();
         div()
             .image_cache(retain_all("pictures"))
             .key_context(CONTEXT)
@@ -413,16 +396,12 @@ impl Render for Sheet {
                     .flex_1()
                     .min_h_0()
                     .when(self.composing(), |this| {
-                        let line = if resting { theme::PAPER } else { theme::LINE };
                         this.child(
-                            div().flex_none().pl(left).pt(TOP).child(
-                                div()
-                                    .w(column)
-                                    .pb_2()
-                                    .border_b_1()
-                                    .border_color(rgb(line))
-                                    .child(self.writing(column, cx)),
-                            ),
+                            div()
+                                .flex_none()
+                                .pl(left)
+                                .pt(TOP)
+                                .child(div().w(column).pb_2().child(self.writing(column, cx))),
                         )
                     })
                     .child(
@@ -439,7 +418,7 @@ impl Render for Sheet {
                                 .child(self.index_column(cx).pt(TOP + px(4.)).pb_8()),
                         )
                     })
-                    .when(!self.indexed() && self.topics.len() > 1, |this| {
+                    .when(!self.indexed() && self.started(), |this| {
                         this.child(self.rail(left, cx))
                     })
                     .when(self.wide(), |this| {
@@ -458,9 +437,7 @@ impl Render for Sheet {
                     .px_3()
                     .border_t_1()
                     .border_color(rgb(theme::LINE))
-                    .child(self.picker(cx))
-                    .child(div().flex_1())
-                    .children(self.opener(cx)),
+                    .child(self.picker(cx)),
             )
     }
 }

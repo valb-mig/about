@@ -113,7 +113,24 @@ struct Bench<'a> {
 }
 
 impl Bench<'_> {
+    fn fresh(&mut self) {
+        let desk = self.desk.clone();
+        self.cx.update(|window, cx| {
+            let sheet = desk.read(cx).known(desk.read(cx).at.id(), cx).unwrap();
+            sheet.update(cx, |sheet, cx| sheet.visit(None, window, cx));
+        });
+        self.cx.run_until_parked();
+    }
+
     fn write(&mut self, text: &str) {
+        let desk = self.desk.clone();
+        let idle = self.cx.update(|window, cx| {
+            let sheet = desk.read(cx).known(desk.read(cx).at.id(), cx);
+            sheet.is_some_and(|sheet| sheet.read(cx).resting(window))
+        });
+        if idle {
+            self.fresh();
+        }
         self.cx.simulate_input(text);
         self.cx.simulate_keystrokes("ctrl-enter");
     }
@@ -400,10 +417,9 @@ fn pasting_and_typing_reach_the_text_from_anywhere(cx: &mut TestAppContext) {
     desk.cx
         .write_to_clipboard(ClipboardItem::new_string("colado".into()));
     desk.cx.simulate_keystrokes("ctrl-v");
-    assert_eq!(desk.draft(), "colado");
     desk.click(("entry", 0usize));
-    desk.cx.simulate_keystrokes("a");
-    assert_eq!(desk.draft(), "coladoa");
+    desk.cx.simulate_keystrokes("a ctrl-enter");
+    assert_eq!(desk.turns()[2], "coladoa");
 }
 
 #[gpui_kit::test]
@@ -633,7 +649,10 @@ fn a_permission_shows_below_the_reply_even_when_it_is_long(cx: &mut TestAppConte
     desk.sheet(|sheet, cx| sheet.reveal(cx));
     desk.frames(2);
     let allow = desk.top("allow");
-    assert!(allow > px(0.) && allow < desk.top("add-topic"), "{allow:?}");
+    assert!(
+        allow > px(0.) && allow < desk.top("agent-button"),
+        "{allow:?}"
+    );
     assert!(allow < px(800.), "{allow:?}");
 }
 
@@ -1012,7 +1031,7 @@ fn branched<'a>(room: &Room, cx: &'a mut TestAppContext) -> (Bench<'a>, Spot) {
     desk.say(Event::Text("O banco avisa.".into()));
     desk.say(Event::Done);
     let parent = desk.at();
-    desk.click("add-topic");
+    desk.fresh();
     desk.click("branch");
     (desk, parent)
 }
@@ -1051,7 +1070,7 @@ fn an_unused_branch_leaves_nothing_and_a_session_takes_its_branches(cx: &mut Tes
     assert_eq!(heads(&mut desk), (2, 1));
     desk.click("close");
     assert_eq!((desk.at(), heads(&mut desk)), (parent, (1, 1)));
-    desk.click("add-topic");
+    desk.fresh();
     desk.click("branch");
     desk.write("fica");
     let branch = desk.at();
@@ -1061,7 +1080,7 @@ fn an_unused_branch_leaves_nothing_and_a_session_takes_its_branches(cx: &mut Tes
     });
     assert_eq!((desk.at(), heads(&mut desk)), (parent, (1, 1)));
     assert_ne!(branch, parent);
-    desk.click("add-topic");
+    desk.fresh();
     desk.click("branch");
     desk.write("vai junto");
     desk.cx.update(|window, cx| {
@@ -1107,21 +1126,28 @@ fn a_selected_passage_opens_a_branch_about_it(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn the_field_opens_from_the_status_bar_once_there_are_topics(cx: &mut TestAppContext) {
+fn a_new_topic_is_an_empty_page_kept_as_a_draft(cx: &mut TestAppContext) {
     let room = Room::new();
     let mut desk = open(&room, cx);
+    desk.cx.simulate_resize(size(px(1800.), px(900.)));
+    desk.cx.run_until_parked();
     assert!(desk.shows("send") && !desk.shows("add-topic"));
     desk.write("um");
-    assert!(!desk.shows("send") && desk.shows("stop"));
     desk.say(Event::Done);
-    desk.click("add-topic");
-    assert!(desk.shows("send"));
-    desk.cx.simulate_keystrokes("escape");
     assert!(!desk.shows("send"));
     desk.click("add-topic");
-    desk.write("dois");
+    assert!(desk.shows("send") && !desk.shows(("entry", 0usize)));
+    desk.cx.simulate_input("dois");
+    desk.click(("index", 1usize));
+    assert!(!desk.shows("send") && desk.shows(("entry", 0usize)));
+    assert_eq!(desk.draft(), "dois");
+    desk.click(("index", 0usize));
+    desk.cx.simulate_keystrokes("end ctrl-enter");
     assert_eq!(desk.sent(), ["um", "dois"]);
-    assert!(!desk.shows("send"));
+    assert!(!desk.shows("send") && desk.shows(("entry", 1usize)));
+    desk.click("add-topic");
+    desk.cx.simulate_keystrokes("escape");
+    assert!(!desk.shows("send") && !desk.shows(("index", 2usize)));
 }
 
 #[gpui_kit::test]
@@ -1457,6 +1483,6 @@ fn a_growing_answer_stays_in_sight(cx: &mut TestAppContext) {
         window.render_frame(cx);
         window.find(("answer", 0usize)).bounds().bottom()
     });
-    assert!(bottom <= desk.top("add-topic"), "{bottom:?}");
+    assert!(bottom <= desk.top("agent-button"), "{bottom:?}");
     assert!(bottom > px(700.), "{bottom:?}");
 }

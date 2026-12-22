@@ -1,6 +1,6 @@
 use about_core::store::Place;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::{Icon, Sizable as _};
+use gpui_kit::component::{Icon, Sizable as _, StyledExt as _};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
@@ -224,10 +224,11 @@ impl Desk {
         if sheet.as_ref().is_some_and(|sheet| sheet.read(cx).indexed()) {
             return None;
         }
-        let topics = sheet.as_ref().map(|sheet| sheet.read(cx).index());
-        let rows = topics.unwrap_or_default().into_iter().enumerate();
-        let rows = rows.map(|(index, (topic, name))| {
-            let sheet = sheet.clone();
+        let sheet = sheet?;
+        let adder = sheet.update(cx, |sheet, cx| sheet.adder(cx));
+        let rows = sheet.read(cx).entries(cx).into_iter().enumerate();
+        let rows = rows.map(|(index, entry)| {
+            let (sheet, topic) = (sheet.clone(), entry.topic);
             div()
                 .id(("topic", index))
                 .test_support()
@@ -240,17 +241,25 @@ impl Desk {
                 .text_size(px(14.))
                 .text_color(rgb(theme::GRAPHITE))
                 .hover(|style| style.bg(rgb(theme::HOVER)))
-                .child(div().min_w_0().truncate().child(name))
-                .on_click(move |_, _, cx| {
-                    if let Some(sheet) = &sheet {
-                        sheet.update(cx, |sheet, cx| sheet.visit(topic, cx));
-                    }
+                .when(entry.here, |this| {
+                    this.font_medium().text_color(rgb(theme::INK))
+                })
+                .child(div().min_w_0().truncate().child(entry.name))
+                .on_click(move |_, window, cx| {
+                    sheet.update(cx, |sheet, cx| sheet.visit(topic, window, cx));
                 })
         });
         Some(
             div()
                 .pt_4()
-                .child(heading("Tópicos").px_2())
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .child(heading("Tópicos").px_2())
+                        .children(adder),
+                )
                 .children(rows.collect::<Vec<_>>()),
         )
     }

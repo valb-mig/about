@@ -35,7 +35,7 @@ impl Sheet {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let shown = self.shown()?;
+        let shown = self.shown().filter(|_| !self.composing())?;
         let index = self.topics.iter().position(|topic| topic.id == shown)?;
         let (topic, newest) = (self.topics[index].clone(), index == 0);
         let answer = self.answer_field(&topic, window, cx);
@@ -171,7 +171,12 @@ impl Sheet {
             )
     }
 
-    fn editor(&mut self, topic: Uuid, window: &mut Window, cx: &mut Context<Self>) -> &Answer {
+    pub(super) fn editor(
+        &mut self,
+        topic: Uuid,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> &Answer {
         if !self.answers.contains_key(&topic) {
             let input = Field {
                 label: "Responder no tópico",

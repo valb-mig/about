@@ -133,7 +133,6 @@ impl Sheet {
             (false, _) => MORE,
         };
         let draft = desktop.store.draft(place, head.id, None);
-        let drafted = !draft.is_empty();
         let (compose, typing) = Self::field(hint, draft, window, cx);
         cx.on_app_quit(|sheet, cx| {
             sheet.leave(cx);
@@ -177,7 +176,7 @@ impl Sheet {
             answers: HashMap::new(),
             moving: false,
             revealing: false,
-            composing: drafted,
+            composing: false,
             reading: HashSet::new(),
             _typing: typing,
         };
@@ -227,24 +226,17 @@ impl Sheet {
         cx.notify();
     }
 
-    pub fn index(&self) -> Vec<(Uuid, String)> {
-        let topics = self.topics.iter().map(|topic| {
-            let text = &self.session.turns()[topic.turns[0]].text;
-            let words = text.split_whitespace().collect::<Vec<_>>();
-            (topic.id, words.join(" "))
-        });
-        topics.collect()
-    }
-
     pub(super) fn shown(&self) -> Option<Uuid> {
         let known = |id: &Uuid| self.topics.iter().any(|topic| topic.id == *id);
         let first = self.topics.first().map(|topic| topic.id);
         self.chosen.filter(known).or(first)
     }
 
-    pub fn visit(&mut self, topic: Uuid, cx: &mut Context<Self>) {
-        self.pick(Some(topic));
-        cx.notify();
+    pub fn visit(&mut self, topic: Option<Uuid>, window: &mut Window, cx: &mut Context<Self>) {
+        if topic.is_some() {
+            self.pick(topic);
+        }
+        self.compose(topic.is_none(), window, cx);
     }
 
     fn pick(&mut self, topic: Option<Uuid>) -> bool {
@@ -761,15 +753,20 @@ impl Sheet {
     }
 
     pub fn insert(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
-        self.compose(true, window, cx);
-        self.compose.update(cx, |compose, cx| {
+        let shown = self.shown().filter(|_| !self.composing());
+        let field = match shown {
+            Some(topic) => self.editor(topic, window, cx).input.clone(),
+            None => self.compose.clone(),
+        };
+        field.update(cx, |compose, cx| {
+            compose.focus(window, cx);
             compose.insert(text.to_owned(), window, cx);
         });
     }
 
     pub(super) fn escape(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.session.idle() {
-            self.tuck(window, cx);
+        if self.started() && self.composing() {
+            return self.compose(false, window, cx);
         }
         self.stop(cx);
     }
@@ -903,11 +900,6 @@ impl Sheet {
         self.scroll.scroll_to(ListOffset::default());
     }
 
-    pub(super) fn resting(&self) -> bool {
-        let top = self.scroll.logical_scroll_top();
-        top.item_ix == 0 && top.offset_in_item <= px(0.)
-    }
-
     fn arrange(&mut self) {
         let shown = self.shown();
         self.topics = topics(self.session.turns());
@@ -932,6 +924,10 @@ impl Sheet {
 impl Sheet {
     pub fn written(&self, cx: &App) -> String {
         self.compose.read(cx).value().to_string()
+    }
+
+    pub fn resting(&self, window: &Window) -> bool {
+        self.focus.is_focused(window)
     }
 
     pub fn texts(&self) -> Vec<String> {
