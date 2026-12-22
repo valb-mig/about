@@ -75,7 +75,7 @@ fn body(ask: &Ask, cx: &App) -> Div {
         })
 }
 
-fn replies(step: &Step) -> (&'static str, &'static str) {
+pub fn replies(step: &Step) -> (&'static str, &'static str) {
     match step {
         Step::Plan => ("Seguir com o plano", "Ainda não"),
         _ => ("Permitir uma vez", "Negar"),
@@ -99,7 +99,7 @@ pub fn doing(step: Option<&Step>) -> String {
     }
 }
 
-fn question(step: &Step) -> String {
+pub fn question(step: &Step) -> String {
     match step {
         Step::Write => "Posso escrever?".to_owned(),
         Step::Read(file) => format!("Posso ler {file}?"),

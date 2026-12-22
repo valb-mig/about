@@ -460,7 +460,6 @@ impl Render for Sheet {
                     .border_color(rgb(theme::LINE))
                     .child(self.picker(cx))
                     .child(div().flex_1())
-                    .children(self.requests(cx))
                     .children(self.opener(cx)),
             )
     }

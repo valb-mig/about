@@ -7,6 +7,7 @@ mod form;
 mod menu;
 mod panel;
 mod persona;
+mod requests;
 mod scope;
 mod sidebar;
 mod spot;
@@ -300,8 +301,10 @@ impl Desk {
                 desk.fleet.update(cx, |fleet, _| fleet.mark(session, false));
             }
             let sign = desk.sign(session, cx);
+            let asks = sheet.read(cx).requests().into_iter();
+            let asks = asks.map(|request| request.ask.id).collect();
             desk.fleet
-                .update(cx, |fleet, cx| fleet.signal(session, sign, cx));
+                .update(cx, |fleet, cx| fleet.signal(session, sign, asks, cx));
             cx.notify();
         });
         let me = cx.entity_id();
@@ -602,6 +605,10 @@ impl Desk {
     }
 
     fn folder(&self, cx: &mut Context<Self>) -> Div {
+        let color = match self.sidebar || self.requests(cx).is_empty() {
+            true => theme::FADED,
+            false => theme::PENCIL,
+        };
         let tip = if self.sidebar {
             "Esconder a lateral (Ctrl B)"
         } else {
@@ -614,7 +621,7 @@ impl Desk {
                 Button::new("fold-sidebar")
                     .ghost()
                     .small()
-                    .icon(Icon::from(Glyph::Sidebar).text_color(rgb(theme::FADED)))
+                    .icon(Icon::from(Glyph::Sidebar).text_color(rgb(color)))
                     .tooltip(tip)
                     .on_click(cx.listener(|desk, _, _, cx| desk.fold(cx))),
             )

@@ -656,10 +656,9 @@ fn a_permission_does_not_pull_who_reads_old_text(cx: &mut TestAppContext) {
     desk.frames(3);
     assert_eq!(desk.top(("entry", 1usize)), before);
     assert!(!desk.shows("allow"));
-    desk.click("requests-button");
-    desk.click("allow");
+    desk.click("request-allow");
     assert_eq!(desk.fake.0.borrow().answers, [("a1".to_owned(), true)]);
-    assert!(!desk.shows("requests-button"));
+    assert!(!desk.shows("request-allow"));
     assert_eq!(desk.top(("entry", 1usize)), before);
 }
 
@@ -1402,4 +1401,41 @@ fn the_sidebar_folds_and_comes_back(cx: &mut TestAppContext) {
     assert!(!desk.shows("new-thread"));
     desk.cx.simulate_keystrokes("ctrl-b");
     assert!(desk.shows("new-thread"));
+}
+
+#[gpui_kit::test]
+fn requests_of_every_session_wait_in_line_in_the_sidebar(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    let request = |id: &str| {
+        Event::Ask(Ask {
+            id: id.into(),
+            step: Step::Run("Listar".into()),
+            detail: format!("ls {id}"),
+        })
+    };
+    desk.write("um");
+    desk.say(errand(News::Began("Olhar".into())));
+    desk.say(request("a1"));
+    desk.say(request("a2"));
+    desk.cx.simulate_keystrokes("ctrl-n");
+    desk.write("dois");
+    desk.say(request("b1"));
+    let line = |desk: &mut Bench| {
+        desk.desk.read_with(desk.cx, |desk, cx| {
+            let requests = desk.requests(cx).into_iter();
+            requests
+                .map(|(_, request)| request.ask.id)
+                .collect::<Vec<_>>()
+        })
+    };
+    assert_eq!(line(&mut desk), ["a1", "a2", "b1"]);
+    let second = desk.at();
+    desk.click("request-allow");
+    assert_eq!(line(&mut desk), ["a2", "b1"]);
+    desk.click("request-deny");
+    assert_eq!(line(&mut desk), ["b1"]);
+    assert_eq!(desk.at(), second);
+    let answers = desk.fake.0.borrow().answers.clone();
+    assert_eq!(answers, [("a1".to_owned(), true), ("a2".to_owned(), false)]);
 }

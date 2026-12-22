@@ -47,6 +47,7 @@ impl Desk {
                     .gap(px(2.))
                     .map(|this| self.tree(this, cx)),
             )
+            .children(self.stack(cx))
             .child(match self.scope {
                 Scope::Whole => self.persona(cx).into_any_element(),
                 _ => self.homeward(cx).into_any_element(),

@@ -72,6 +72,14 @@ impl Session {
         &self.state
     }
 
+    pub fn asks(&self) -> Vec<&Ask> {
+        let front = match &self.state {
+            State::Waiting(ask) => Some(ask),
+            _ => None,
+        };
+        front.into_iter().chain(&self.asks).collect()
+    }
+
     pub fn queue(&self) -> &VecDeque<Queued> {
         &self.queue
     }

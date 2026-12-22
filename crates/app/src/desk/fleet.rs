@@ -35,6 +35,7 @@ pub struct Fleet {
     berths: HashMap<Uuid, Berth>,
     decks: HashMap<EntityId, Deck>,
     unseen: HashSet<Uuid>,
+    queue: Vec<(Uuid, String)>,
 }
 
 impl Fleet {
@@ -71,6 +72,11 @@ impl Fleet {
     pub fn drop_sheet(&mut self, session: Uuid) {
         self.berths.remove(&session);
         self.unseen.remove(&session);
+        self.queue.retain(|(id, _)| *id != session);
+    }
+
+    pub fn queue(&self) -> &[(Uuid, String)] {
+        &self.queue
     }
 
     pub fn enlist(&mut self, id: EntityId, deck: Deck) {
@@ -117,11 +123,23 @@ impl Fleet {
         }
     }
 
-    pub fn signal(&mut self, session: Uuid, sign: Sign, cx: &mut Context<Self>) {
-        if let Some(berth) = self.berths.get_mut(&session)
-            && berth.sign != sign
-        {
-            berth.sign = sign;
+    pub fn signal(&mut self, session: Uuid, sign: Sign, asks: Vec<String>, cx: &mut Context<Self>) {
+        let Some(berth) = self.berths.get_mut(&session) else {
+            return;
+        };
+        let before = self.queue.len();
+        self.queue
+            .retain(|(id, ask)| *id != session || asks.contains(ask));
+        let mut changed = self.queue.len() != before || berth.sign != sign;
+        berth.sign = sign;
+        for ask in asks {
+            let entry = (session, ask);
+            if !self.queue.contains(&entry) {
+                self.queue.push(entry);
+                changed = true;
+            }
+        }
+        if changed {
             cx.notify();
         }
     }
