@@ -1,0 +1,163 @@
+mod file;
+mod record;
+
+use std::env;
+use std::path::{Path, PathBuf};
+
+use about_core::profile::Profile;
+use about_core::session::{Head, Turn};
+use about_core::store::{Kept, Place, Store};
+use about_core::thread::Thread;
+use uuid::Uuid;
+
+use record::{HeadRecord, ProfileRecord, ThreadRecord, TurnRecord};
+
+const CURRENT: &str = "current";
+const DRAFT: &str = "draft.md";
+
+pub struct Disk {
+    root: PathBuf,
+}
+
+impl Disk {
+    pub fn new(root: impl Into<PathBuf>) -> Self {
+        Self { root: root.into() }
+    }
+
+    pub fn user() -> Self {
+        let own = env::var_os("ABOUT_DIR").map(PathBuf::from);
+        let data = env::var_os("XDG_DATA_HOME")
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute())
+            .unwrap_or_else(|| env::home_dir().unwrap_or_default().join(".local/share"));
+        Self::new(own.unwrap_or_else(|| data.join("about")))
+    }
+
+    fn profile(&self, id: Uuid) -> PathBuf {
+        self.root.join("profiles").join(id.to_string())
+    }
+
+    fn thread(&self, place: Place) -> PathBuf {
+        self.profile(place.profile)
+            .join("threads")
+            .join(place.thread.to_string())
+    }
+
+    fn session(&self, place: Place, id: Uuid) -> PathBuf {
+        self.thread(place).join("sessions").join(id.to_string())
+    }
+
+    fn discard(&self, path: &Path, id: Uuid) -> Kept<()> {
+        file::shift(path, &self.root.join("trash").join(id.to_string()))
+    }
+}
+
+impl Store for Disk {
+    fn profiles(&self) -> Kept<Vec<Profile>> {
+        let found = file::list(&self.root.join("profiles"))?;
+        Ok(found
+            .into_iter()
+            .filter_map(|(id, path)| {
+                let record: ProfileRecord = file::load(&path.join("profile.toml"))?;
+                let manner = file::text(&path.join("profile.md"));
+                Some(record.restore(id, manner))
+            })
+            .collect())
+    }
+
+    fn current(&self) -> Option<Uuid> {
+        Uuid::parse_str(file::text(&self.root.join(CURRENT)).trim()).ok()
+    }
+
+    fn threads(&self, profile: Uuid) -> Kept<Vec<Thread>> {
+        let found = file::list(&self.profile(profile).join("threads"))?;
+        Ok(found
+            .into_iter()
+            .filter_map(|(id, path)| {
+                let record: ThreadRecord = file::load(&path.join("thread.toml"))?;
+                Some(record.restore(id))
+            })
+            .collect())
+    }
+
+    fn sessions(&self, place: Place) -> Kept<Vec<Head>> {
+        let found = file::list(&self.thread(place).join("sessions"))?;
+        Ok(found
+            .into_iter()
+            .filter_map(|(id, path)| {
+                let record: HeadRecord = file::load(&path.join("session.toml"))?;
+                Some(record.restore(id))
+            })
+            .collect())
+    }
+
+    fn turns(&self, place: Place, session: Uuid) -> Kept<Vec<Turn>> {
+        let lines = file::lines(&self.session(place, session).join("log.jsonl"))?;
+        Ok(lines
+            .iter()
+            .filter_map(|line| serde_json::from_str::<TurnRecord>(line).ok())
+            .map(TurnRecord::restore)
+            .collect())
+    }
+
+    fn draft(&self, place: Place, session: Uuid) -> String {
+        file::text(&self.session(place, session).join(DRAFT))
+    }
+
+    fn save_profile(&self, profile: &Profile) -> Kept<()> {
+        let path = self.profile(profile.id);
+        file::save(&path.join("profile.md"), &profile.manner)?;
+        file::store(&path.join("profile.toml"), &ProfileRecord::from(profile))
+    }
+
+    fn save_current(&self, profile: Uuid) -> Kept<()> {
+        file::save(&self.root.join(CURRENT), &format!("{profile}\n"))
+    }
+
+    fn save_thread(&self, profile: Uuid, thread: &Thread) -> Kept<()> {
+        let place = Place {
+            profile,
+            thread: thread.id,
+        };
+        file::store(
+            &self.thread(place).join("thread.toml"),
+            &ThreadRecord::from(thread),
+        )
+    }
+
+    fn save_session(&self, place: Place, head: &Head) -> Kept<()> {
+        file::store(
+            &self.session(place, head.id).join("session.toml"),
+            &HeadRecord::from(head),
+        )
+    }
+
+    fn append(&self, place: Place, session: Uuid, turns: &[Turn]) -> Kept<()> {
+        let lines = turns
+            .iter()
+            .filter_map(|turn| serde_json::to_string(&TurnRecord::from(turn)).ok())
+            .collect::<Vec<_>>();
+        file::append(&self.session(place, session).join("log.jsonl"), &lines)
+    }
+
+    fn save_draft(&self, place: Place, session: Uuid, text: &str) -> Kept<()> {
+        let path = self.session(place, session).join(DRAFT);
+        if text.is_empty() {
+            file::remove(&path)
+        } else {
+            file::save(&path, text)
+        }
+    }
+
+    fn discard_profile(&self, profile: Uuid) -> Kept<()> {
+        self.discard(&self.profile(profile), profile)
+    }
+
+    fn discard_thread(&self, place: Place) -> Kept<()> {
+        self.discard(&self.thread(place), place.thread)
+    }
+
+    fn discard_session(&self, place: Place, session: Uuid) -> Kept<()> {
+        self.discard(&self.session(place, session), session)
+    }
+}

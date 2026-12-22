@@ -1,0 +1,180 @@
+use std::env::temp_dir;
+use std::fs;
+use std::io::Write as _;
+use std::path::PathBuf;
+
+use about_core::agent::{Effort, Mode, Tuning};
+use about_core::profile::Profile;
+use about_core::session::{Head, Turn, Voice};
+use about_core::store::{Place, Store};
+use about_core::thread::Thread;
+use about_infra::disk::Disk;
+use uuid::Uuid;
+
+struct Room(PathBuf);
+
+impl Room {
+    fn new() -> Self {
+        Self(temp_dir().join(format!("about-disk-{}", Uuid::now_v7())))
+    }
+
+    fn disk(&self) -> Disk {
+        Disk::new(&self.0)
+    }
+
+    fn log(&self, place: Place, session: Uuid) -> PathBuf {
+        self.0
+            .join("profiles")
+            .join(place.profile.to_string())
+            .join("threads")
+            .join(place.thread.to_string())
+            .join("sessions")
+            .join(session.to_string())
+            .join("log.jsonl")
+    }
+}
+
+impl Drop for Room {
+    fn drop(&mut self) {
+        fs::remove_dir_all(&self.0).ok();
+    }
+}
+
+fn place() -> Place {
+    Place {
+        profile: Uuid::now_v7(),
+        thread: Uuid::now_v7(),
+    }
+}
+
+fn turn(voice: Voice, text: &str) -> Turn {
+    Turn::new(voice, text.into())
+}
+
+#[test]
+fn an_empty_disk_has_nothing() {
+    let room = Room::new();
+    assert!(room.disk().profiles().unwrap().is_empty());
+    assert!(
+        room.disk()
+            .turns(place(), Uuid::now_v7())
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
+fn everything_comes_back_as_it_was() {
+    let room = Room::new();
+    let mut profile = Profile::new("Desenvolvimento", 1);
+    profile.inherit = true;
+    profile.tuning = Some(Tuning {
+        model: "opus".into(),
+        effort: Some(Effort::Extra),
+        mode: Mode::Edit,
+    });
+    profile.manner = "Fale de arquitetura.\n".into();
+    let mut thread = Thread::new("Loja de café");
+    thread.attach("/tmp".into());
+    let folder = thread.fold("Pagamento");
+    let place = Place {
+        profile: profile.id,
+        thread: thread.id,
+    };
+    let mut head = Head::new(Some(folder));
+    head.tuning.clone_from(&profile.tuning);
+    let turns = [
+        turn(Voice::User, "Pix:\n\"já\" ❤️"),
+        turn(Voice::Agent, "ok"),
+    ];
+    turns.iter().for_each(|turn| head.note(turn));
+
+    let disk = room.disk();
+    disk.save_profile(&profile).unwrap();
+    disk.save_current(profile.id).unwrap();
+    disk.save_thread(profile.id, &thread).unwrap();
+    disk.save_session(place, &head).unwrap();
+    disk.append(place, head.id, &turns[..1]).unwrap();
+    disk.append(place, head.id, &turns[1..]).unwrap();
+
+    let disk = room.disk();
+    assert_eq!(disk.profiles().unwrap(), [profile.clone()]);
+    assert_eq!(disk.current(), Some(profile.id));
+    assert_eq!(disk.threads(profile.id).unwrap(), [thread]);
+    assert_eq!(disk.sessions(place).unwrap(), [head.clone()]);
+    assert_eq!(disk.turns(place, head.id).unwrap(), turns);
+}
+
+#[test]
+fn a_torn_line_costs_only_itself() {
+    let room = Room::new();
+    let (place, session) = (place(), Uuid::now_v7());
+    let disk = room.disk();
+    disk.append(place, session, &[turn(Voice::User, "um")])
+        .unwrap();
+    fs::OpenOptions::new()
+        .append(true)
+        .open(room.log(place, session))
+        .unwrap()
+        .write_all(b"{\"voice\":\"agent\",\"te")
+        .unwrap();
+    disk.append(place, session, &[turn(Voice::User, "dois")])
+        .unwrap();
+    let texts = disk
+        .turns(place, session)
+        .unwrap()
+        .into_iter()
+        .map(|turn| turn.text)
+        .collect::<Vec<_>>();
+    assert_eq!(texts, ["um", "dois"]);
+}
+
+#[test]
+fn a_discarded_session_goes_to_the_trash() {
+    let room = Room::new();
+    let place = place();
+    let head = Head::new(None);
+    let disk = room.disk();
+    disk.save_session(place, &head).unwrap();
+    disk.discard_session(place, head.id).unwrap();
+    assert!(disk.sessions(place).unwrap().is_empty());
+    assert!(
+        room.0
+            .join("trash")
+            .join(head.id.to_string())
+            .join("session.toml")
+            .is_file()
+    );
+}
+
+#[test]
+fn a_broken_file_does_not_hide_the_others() {
+    let room = Room::new();
+    let profile = Uuid::now_v7();
+    let good = Thread::new("boa");
+    let bad = Thread::new("ruim");
+    let disk = room.disk();
+    disk.save_thread(profile, &good).unwrap();
+    disk.save_thread(profile, &bad).unwrap();
+    let path = room
+        .0
+        .join("profiles")
+        .join(profile.to_string())
+        .join("threads");
+    fs::write(path.join(bad.id.to_string()).join("thread.toml"), "name = ").unwrap();
+    assert_eq!(disk.threads(profile).unwrap(), [good]);
+}
+
+#[test]
+fn a_draft_stays_until_it_is_emptied() {
+    let room = Room::new();
+    let (place, session) = (place(), Uuid::now_v7());
+    let disk = room.disk();
+    assert_eq!(disk.draft(place, session), "");
+    disk.save_draft(place, session, "metade\n de uma ideia ")
+        .unwrap();
+    assert_eq!(room.disk().draft(place, session), "metade\n de uma ideia ");
+    disk.save_draft(place, session, "").unwrap();
+    disk.save_draft(place, session, "").unwrap();
+    assert_eq!(disk.draft(place, session), "");
+}
