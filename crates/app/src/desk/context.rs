@@ -59,8 +59,8 @@ impl Desk {
             }
         });
         self.share(place, cx);
-        let sheet = author.and_then(|session| self.sheets.get(&session));
-        let (Some(context), Some((sheet, _))) = (judged, sheet) else {
+        let sheet = author.and_then(|session| self.known(session, cx));
+        let (Some(context), Some(sheet)) = (judged, sheet) else {
             return;
         };
         let accepted = matches!(verdict, Verdict::Accept(_));
@@ -79,7 +79,7 @@ impl Desk {
 
     pub fn share(&mut self, place: Place, cx: &mut Context<Self>) {
         let contexts = self.library.contexts(place);
-        for (sheet, _) in self.sheets.values() {
+        for sheet in self.fleet.read(cx).sheets() {
             if sheet.read(cx).place() == place {
                 sheet.update(cx, |sheet, cx| sheet.share(&contexts, cx));
             }
@@ -104,7 +104,7 @@ impl Desk {
         let Spot::Session(_, session) = self.at else {
             return;
         };
-        let Some((sheet, _)) = self.sheets.get(&session) else {
+        let Some(sheet) = self.known(session, cx) else {
             return;
         };
         sheet.update(cx, |sheet, cx| {

@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::rc::Rc;
 
@@ -47,10 +48,12 @@ pub struct Library {
     pub profiles: Vec<Profile>,
     pub shelves: Vec<Shelf>,
     pub loss: Option<String>,
+    pub stale: HashSet<Place>,
+    pub renamed: bool,
 }
 
 impl Library {
-    pub fn open(store: Rc<dyn Store>) -> Self {
+    pub fn open(store: Rc<dyn Store>, wanted: Option<Uuid>) -> Self {
         let profile = Profile::new("Geral", 0);
         let mut library = Self {
             store,
@@ -58,13 +61,15 @@ impl Library {
             profile,
             shelves: Vec::new(),
             loss: None,
+            stale: HashSet::new(),
+            renamed: false,
         };
         match library.store.profiles() {
             Ok(profiles) if profiles.is_empty() => {
                 library.keep(library.store.save_profile(&library.profile));
             }
             Ok(profiles) => {
-                let current = library.store.current();
+                let current = wanted.or(library.store.current());
                 let known = profiles.iter().find(|item| Some(item.id) == current);
                 library.profile = known.unwrap_or(&profiles[0]).clone();
                 library.profiles = profiles;
@@ -88,6 +93,7 @@ impl Library {
     }
 
     pub fn save_profile(&mut self, profile: &Profile) {
+        self.renamed = true;
         self.keep(self.store.save_profile(profile));
         match self.profiles.iter_mut().find(|item| item.id == profile.id) {
             Some(known) => known.clone_from(profile),
@@ -99,6 +105,7 @@ impl Library {
     }
 
     pub fn drop_profile(&mut self, id: Uuid) {
+        self.renamed = true;
         self.profiles.retain(|profile| profile.id != id);
         self.keep(self.store.discard_profile(id));
     }
@@ -186,16 +193,22 @@ impl Library {
         if head.excerpt.is_some() {
             let head = head.clone();
             self.keep(self.store.save_session(place, &head));
+            self.stale.insert(place);
         }
     }
 
     pub fn note(&mut self, thread: Uuid, fresh: &Head) {
+        let place = self.place(thread);
         if let Some(shelf) = self.shelf_mut(thread)
             && let Some(head) = shelf.heads.iter_mut().find(|head| head.id == fresh.id)
         {
+            let changed = head != fresh;
             head.clone_from(fresh);
             if !shelf.kept {
                 self.save_thread(thread);
+            }
+            if changed {
+                self.stale.insert(place);
             }
         }
     }
@@ -203,6 +216,7 @@ impl Library {
     pub fn drop_thread(&mut self, thread: Uuid) {
         self.shelves.retain(|shelf| shelf.thread.id != thread);
         self.keep(self.store.discard_thread(self.place(thread)));
+        self.stale.insert(self.place(thread));
     }
 
     pub fn drop_session(&mut self, thread: Uuid, session: Uuid) {
@@ -210,6 +224,7 @@ impl Library {
             shelf.heads.retain(|head| head.id != session);
         }
         self.keep(self.store.discard_session(self.place(thread), session));
+        self.stale.insert(self.place(thread));
     }
 
     pub fn contexts(&mut self, place: Place) -> Vec<Context> {
@@ -259,6 +274,7 @@ impl Library {
     }
 
     fn recall(&mut self, place: Place) {
+        self.stale.insert(place);
         let contexts = self.contexts(place);
         if place.profile == self.profile.id
             && let Some(shelf) = self.shelf_mut(place.thread)
@@ -291,10 +307,59 @@ impl Library {
         }
     }
 
-    fn save_thread(&mut self, id: Uuid) {
+    pub fn refresh(&mut self, place: Place) {
+        if place.profile != self.profile.id {
+            return;
+        }
+        let threads = self.store.threads(place.profile).unwrap_or_default();
+        let thread = threads.into_iter().find(|item| item.id == place.thread);
+        let known = self
+            .shelves
+            .iter()
+            .position(|shelf| shelf.thread.id == place.thread);
+        let Some(thread) = thread else {
+            if let Some(index) = known.filter(|index| self.shelves[*index].kept) {
+                self.shelves.remove(index);
+            }
+            return;
+        };
+        let mut heads = self.store.sessions(place).unwrap_or_default();
+        let contexts = self.contexts(place);
+        if let Some(index) = known {
+            let old = std::mem::take(&mut self.shelves[index].heads);
+            let unsaved = old.into_iter().filter(|head| head.excerpt.is_none());
+            let unsaved = unsaved.filter(|head| heads.iter().all(|item| item.id != head.id));
+            let unsaved = unsaved.collect::<Vec<_>>();
+            heads.extend(unsaved);
+        }
+        let shelf = Shelf {
+            thread,
+            heads,
+            contexts,
+            kept: true,
+        };
+        match known {
+            Some(index) => self.shelves[index] = shelf,
+            None => self.shelves.push(shelf),
+        }
+    }
+
+    pub fn reprofile(&mut self) -> bool {
+        self.profiles = self.store.profiles().unwrap_or_default();
+        let current = self.profiles.iter();
+        let current = current.clone().find(|item| item.id == self.profile.id);
+        if let Some(profile) = current.cloned() {
+            self.profile = profile;
+            return true;
+        }
+        false
+    }
+
+    pub fn save_thread(&mut self, id: Uuid) {
         let Some(shelf) = self.shelf(id) else { return };
         let saved = self.store.save_thread(self.profile.id, &shelf.thread);
         let kept = saved.is_ok();
+        self.stale.insert(self.place(id));
         self.keep(saved);
         if let Some(shelf) = self.shelf_mut(id) {
             shelf.kept = kept;

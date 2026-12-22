@@ -1,6 +1,7 @@
 mod desk;
 mod library;
 mod session;
+mod shell;
 mod theme;
 mod ui;
 
@@ -8,7 +9,7 @@ use std::env;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use gpui_kit::component::{TitleBar, set_locale};
+use gpui_kit::component::set_locale;
 use gpui_kit::*;
 
 use about_infra::claude::Claude;
@@ -41,24 +42,13 @@ fn main() {
                 }
             })
             .detach();
-            let options = WindowOptions {
-                titlebar: Some(TitlebarOptions {
-                    title: Some("about".into()),
-                    ..TitleBar::title_bar_options()
-                }),
-                window_decorations: Some(WindowDecorations::Client),
-                app_id: Some("about".into()),
-                window_min_size: Some(size(px(480.), px(400.))),
-                ..TitleBar::window_options()
-            };
-            gpui_kit::open_window(options, cx, move |window, cx| {
+            shell::open(cx, move |window, cx| {
                 let desktop = Desktop {
                     agent: Rc::new(Claude),
                     store: Rc::new(Disk::user()),
                     home: env::home_dir().unwrap_or_default(),
                 };
-                cx.new(|cx| Desk::new(desktop, folder, window, cx))
-            })
-            .detach_and_log_err(cx);
+                Desk::new(desktop, folder, window, cx)
+            });
         });
 }

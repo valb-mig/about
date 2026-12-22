@@ -56,6 +56,7 @@ pub enum Noted {
 
 impl EventEmitter<Noted> for Sheet {}
 
+#[derive(Clone)]
 pub struct Desktop {
     pub agent: Rc<dyn Agent>,
     pub store: Rc<dyn Store>,
@@ -131,27 +132,7 @@ impl Sheet {
         };
         let draft = desktop.store.draft(place, head.id, None);
         let drafted = !draft.is_empty();
-        let compose = Field {
-            label: "Escrever na sessão",
-            hint,
-            text: draft,
-            rows: (ROWS, BLANK_ROWS),
-        }
-        .open(window, cx);
-        let typing = cx.subscribe_in(
-            &compose,
-            window,
-            |sheet, _, event, window, cx| match event {
-                InputEvent::PressEnter {
-                    secondary: true, ..
-                } => sheet.submit(window, cx),
-                InputEvent::Change => {
-                    sheet.jot(cx);
-                    cx.notify();
-                }
-                _ => {}
-            },
-        );
+        let (compose, typing) = Self::field(hint, draft, window, cx);
         cx.on_app_quit(|sheet, cx| {
             sheet.leave(cx);
             ready(())
@@ -200,6 +181,69 @@ impl Sheet {
         sheet.settle(thread);
         sheet.mirror(cx);
         sheet
+    }
+
+    fn field(
+        hint: &'static str,
+        text: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> (Entity<TextareaState>, Subscription) {
+        let compose = Field {
+            label: "Escrever na sessão",
+            hint,
+            text,
+            rows: (ROWS, BLANK_ROWS),
+        }
+        .open(window, cx);
+        let typing = cx.subscribe_in(
+            &compose,
+            window,
+            |sheet, _, event, window, cx| match event {
+                InputEvent::PressEnter {
+                    secondary: true, ..
+                } => sheet.submit(window, cx),
+                InputEvent::Change => {
+                    sheet.jot(cx);
+                    cx.notify();
+                }
+                _ => {}
+            },
+        );
+        (compose, typing)
+    }
+
+    pub fn rehome(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.save_draft(cx);
+        let text = self.compose.read(cx).value().to_string();
+        let hint = if self.started() { MORE } else { BLANK };
+        (self.compose, self._typing) = Self::field(hint, text, window, cx);
+        self.answers.clear();
+        self.editing = None;
+        self.rows = (0, 0);
+        cx.notify();
+    }
+
+    pub fn index(&self) -> Vec<(Uuid, String)> {
+        let topics = self.topics.iter().map(|topic| {
+            let text = &self.session.turns()[topic.turns[0]].text;
+            let words = text.split_whitespace().collect::<Vec<_>>();
+            (topic.id, words.join(" "))
+        });
+        topics.collect()
+    }
+
+    pub fn visit(&mut self, topic: Uuid, cx: &mut Context<Self>) {
+        let index = self.topics.iter().position(|item| item.id == topic);
+        let Some(index) = index else { return };
+        if index > 0 {
+            self.unfolded.insert(topic);
+        }
+        self.scroll.scroll_to(ListOffset {
+            item_ix: index + NEWEST,
+            offset_in_item: px(0.),
+        });
+        cx.notify();
     }
 
     pub fn state(&self) -> &State {

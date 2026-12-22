@@ -3,6 +3,7 @@ use gpui_kit::*;
 use uuid::Uuid;
 
 use super::Desk;
+use super::scope::Scope;
 use super::spot::Spot;
 
 type Act = fn(&mut Desk, Spot, &mut Window, &mut Context<Desk>);
@@ -20,6 +21,23 @@ impl Desk {
             PopupMenuItem::new(label).on_click(move |_, window, cx| {
                 desk.update(cx, |desk, cx| act(desk, spot, window, cx));
             })
+        };
+        let owner = desk.read(cx);
+        let saved = match spot {
+            Spot::Thread(_) => true,
+            Spot::Folder(..) => false,
+            Spot::Session(thread, id) => {
+                let head = owner.library.head(thread, id);
+                head.is_some_and(|head| head.origin.is_none() && head.excerpt.is_some())
+            }
+        };
+        let menu = if saved && owner.scope != Scope::of(spot) {
+            menu.item(item("Abrir separado", |desk, spot, window, cx| {
+                desk.part(spot, window, cx)
+            }))
+            .separator()
+        } else {
+            menu
         };
         let menu = match spot {
             Spot::Thread(_) => menu

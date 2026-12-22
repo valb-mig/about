@@ -6,6 +6,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use uuid::Uuid;
 
+use super::scope::Scope;
 use super::spot::Spot;
 use super::{Desk, SIDEBAR, Sign};
 use crate::library::Shelf;
@@ -29,16 +30,11 @@ impl Desk {
             .border_color(rgb(theme::LINE))
             .rounded_tl(corners.top_left)
             .rounded_bl(corners.bottom_left)
-            .child(
-                div()
-                    .px_5()
-                    .pt_4()
-                    .pb_2()
-                    .text_size(px(13.))
-                    .font_medium()
-                    .text_color(rgb(theme::FADED))
-                    .child("Threads"),
-            )
+            .child(heading(match self.scope {
+                Scope::Whole => "Threads",
+                Scope::Thread(_) => "Thread",
+                Scope::Session(..) => "Sessão",
+            }))
             .child(
                 div()
                     .id("tree")
@@ -49,35 +45,40 @@ impl Desk {
                     .overflow_y_scroll()
                     .px_3()
                     .gap(px(2.))
-                    .children(
-                        self.library
-                            .shelves
-                            .iter()
-                            .map(|shelf| self.shelf(shelf, cx)),
-                    )
-                    .child(
-                        div()
-                            .id("new-thread")
-                            .test_support()
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .h(px(32.))
-                            .mt_2()
-                            .px_2()
-                            .rounded(px(6.))
-                            .cursor_pointer()
-                            .text_size(px(14.))
-                            .font_medium()
-                            .hover(|style| style.bg(rgb(theme::HOVER)))
-                            .child(Icon::from(Glyph::Plus).size(px(15.)))
-                            .child("Nova thread")
-                            .on_click(
-                                cx.listener(|desk, _, window, cx| desk.begin_thread(window, cx)),
-                            ),
-                    ),
+                    .map(|this| self.tree(this, cx)),
             )
-            .child(self.persona(cx))
+            .child(match self.scope {
+                Scope::Whole => self.persona(cx).into_any_element(),
+                _ => self.homeward(cx).into_any_element(),
+            })
+    }
+
+    fn tree(&self, tree: Stateful<Div>, cx: &mut Context<Self>) -> Stateful<Div> {
+        match self.scope {
+            Scope::Whole => {
+                let shelves = self.library.shelves.iter();
+                let shelves = shelves.map(|shelf| self.shelf(shelf, cx));
+                tree.children(shelves.collect::<Vec<_>>()).child(
+                    fresh("new-thread", "Nova thread")
+                        .on_click(cx.listener(|desk, _, window, cx| desk.begin_thread(window, cx)))
+                        .test_support(),
+                )
+            }
+            Scope::Thread(thread) => {
+                let shelf = self.library.shelf(thread);
+                tree.children(shelf.map(|shelf| self.shelf(shelf, cx)))
+                    .child(
+                        fresh("new-inside", "Nova sessão")
+                            .on_click(cx.listener(move |desk, _, window, cx| {
+                                desk.begin(thread, None, window, cx)
+                            }))
+                            .test_support(),
+                    )
+            }
+            Scope::Session(thread, session) => tree
+                .children(self.leaves(thread, &[session], cx))
+                .child(self.topics(cx)),
+        }
     }
 
     fn shelf(&self, shelf: &Shelf, cx: &mut Context<Self>) -> Div {
@@ -273,4 +274,33 @@ fn limb() -> Div {
         .pl(px(6.))
         .border_l_1()
         .border_color(rgb(theme::LINE))
+}
+
+pub fn heading(text: &'static str) -> Div {
+    div()
+        .px_5()
+        .pt_4()
+        .pb_2()
+        .text_size(px(13.))
+        .font_medium()
+        .text_color(rgb(theme::FADED))
+        .child(text)
+}
+
+fn fresh(id: &'static str, label: &'static str) -> Stateful<Div> {
+    div()
+        .id(id)
+        .flex()
+        .items_center()
+        .gap_2()
+        .h(px(32.))
+        .mt_2()
+        .px_2()
+        .rounded(px(6.))
+        .cursor_pointer()
+        .text_size(px(14.))
+        .font_medium()
+        .hover(|style| style.bg(rgb(theme::HOVER)))
+        .child(Icon::from(Glyph::Plus).size(px(15.)))
+        .child(label)
 }

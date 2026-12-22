@@ -97,3 +97,11 @@ A lista de sessões do próprio Claude Code (`ListAgents`) também fica escondid
 **Decision.** "Anexar" abre um menu com "Arquivos" e "Pastas", e cada item abre o seletor do sistema no modo certo. Arrastar para a janela aceita os dois juntos.
 
 **Consequences.** Um clique a mais, em troca do seletor que o usuário já conhece.
+
+## ADR-013: Várias janelas num processo só
+
+**Context.** Abrir uma thread ou uma sessão à parte poderia ser outro processo do about, mas dois processos gravariam os mesmos arquivos e falariam com a mesma conversa do agente.
+
+**Decision.** Um processo, várias janelas. As folhas abertas são compartilhadas e cada sessão tem uma janela dona. As bibliotecas se atualizam pelo disco, que já é a fonte da verdade.
+
+**Consequences.** Um agente nunca roda em dobro, e fechar uma janela não para o trabalho enquanto houver outra. Trazer uma janela para a frente depende do compositor, então a interface sempre mostra o caminho também na janela atual. Rodar o binário duas vezes continua abrindo dois processos.

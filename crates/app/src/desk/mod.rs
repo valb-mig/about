@@ -1,10 +1,13 @@
+mod apart;
 mod board;
 mod branch;
 mod context;
+mod fleet;
 mod form;
 mod menu;
 mod panel;
 mod persona;
+mod scope;
 mod sidebar;
 mod spot;
 #[cfg(test)]
@@ -31,8 +34,10 @@ use crate::session::{Desktop, Noted, Sheet};
 use crate::theme;
 use crate::ui::{Glyph, Viewer, ago, viewer};
 
+use fleet::{Deck, Fleet};
 use form::Form;
 use panel::Panel;
+use scope::Scope;
 use spot::Spot;
 
 const CONTEXT: &str = "Desk";
@@ -54,7 +59,7 @@ pub fn bind(cx: &mut App) {
 }
 
 #[derive(Clone, Copy, PartialEq)]
-enum Sign {
+pub enum Sign {
     Quiet,
     Paused,
     Working,
@@ -70,8 +75,9 @@ struct Naming {
 pub struct Desk {
     desktop: Desktop,
     library: Library,
-    sheets: HashMap<Uuid, (Entity<Sheet>, Subscription)>,
-    unseen: HashSet<Uuid>,
+    fleet: Entity<Fleet>,
+    scope: Scope,
+    title: String,
     folded: HashSet<Uuid>,
     naming: Option<Naming>,
     form: Option<(Entity<Form>, Subscription)>,
@@ -91,56 +97,103 @@ impl Desk {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let mut library = Library::open(desktop.store.clone());
+        let mut library = Library::open(desktop.store.clone(), None);
         let known = library.recent();
         let thread = match folder {
             Some(folder) => library.thread_at(folder),
             None => known.unwrap_or_else(|| library.add_thread(UNTITLED)),
         };
-        let folded = library
-            .shelves
-            .iter()
-            .map(|shelf| shelf.thread.id)
-            .filter(|id| *id != thread)
-            .collect();
-        let mut desk = Self {
-            desktop,
-            library,
-            sheets: HashMap::new(),
-            unseen: HashSet::new(),
-            folded,
-            naming: None,
-            form: None,
-            panel: None,
-            viewer: None,
-            stood: HashMap::new(),
-            at: Spot::Thread(thread),
-            sidebar: true,
-            room: Size::default(),
-            focus: cx.focus_handle(),
-        };
+        let fleet = cx.new(|_| Fleet::default());
+        let at = Spot::Thread(thread);
+        let mut desk = Self::build(desktop, fleet, library, Scope::Whole, at, window, cx);
         let fresh = desk
             .library
             .shelf(thread)
             .is_some_and(|shelf| shelf.heads.is_empty());
         if fresh {
             desk.begin(thread, None, window, cx);
-        } else {
-            desk.focus.focus(window, cx);
         }
         desk
     }
 
+    fn build(
+        desktop: Desktop,
+        fleet: Entity<Fleet>,
+        library: Library,
+        scope: Scope,
+        at: Spot,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let others = library.shelves.iter().map(|shelf| shelf.thread.id);
+        let folded = others.filter(|id| *id != at.thread()).collect();
+        let deck = Deck {
+            desk: cx.weak_entity(),
+            window: window.window_handle(),
+            scope,
+            shown: None,
+        };
+        let me = cx.entity_id();
+        fleet.update(cx, |fleet, _| fleet.enlist(me, deck));
+        cx.observe(&fleet, |_, _, cx| cx.notify()).detach();
+        cx.subscribe_in(&fleet, window, Self::heard).detach();
+        cx.observe_self(Self::spread).detach();
+        cx.on_release(move |desk, cx| desk.moor(me, cx)).detach();
+        let focus = cx.focus_handle();
+        focus.focus(window, cx);
+        Self {
+            desktop,
+            library,
+            fleet,
+            scope,
+            title: String::new(),
+            folded,
+            naming: None,
+            form: None,
+            panel: None,
+            viewer: None,
+            stood: HashMap::new(),
+            at,
+            sidebar: true,
+            room: Size::default(),
+            focus,
+        }
+    }
+
     fn go(&mut self, spot: Spot, window: &mut Window, cx: &mut Context<Self>) {
+        let root = self.parent(spot).unwrap_or(spot);
+        if !self.scope.holds(root) {
+            window.remove_window();
+            return;
+        }
+        let shown = match root {
+            Spot::Session(_, session) => Some(session),
+            _ => None,
+        };
+        let me = cx.entity_id();
+        let other = shown.and_then(|session| self.fleet.read(cx).showing(session, me));
+        if let Some(deck) = other.clone() {
+            Self::send(deck, Some(spot), cx);
+        }
+        let shown = shown.filter(|_| other.is_none());
         self.form = None;
         self.panel = None;
         self.leave(Some(spot), cx);
         self.at = spot;
         self.folded.remove(&spot.thread());
+        self.fleet.update(cx, |fleet, _| fleet.show(me, shown));
+        if other.is_some() {
+            self.focus.focus(window, cx);
+            cx.notify();
+            return;
+        }
+        if let Some(session) = shown {
+            self.claim(root.thread(), session, window, cx);
+        }
         match spot {
             Spot::Session(thread, session) => {
-                self.unseen.remove(&session);
-                if let Some(sheet) = self.sheet(thread, session, window, cx) {
+                self.fleet.update(cx, |fleet, _| fleet.mark(session, true));
+                if let Some(sheet) = self.claim(thread, session, window, cx) {
                     Sheet::refocus(&sheet, window, cx);
                 }
             }
@@ -149,20 +202,32 @@ impl Desk {
         cx.notify();
     }
 
+    fn known(&self, session: Uuid, cx: &App) -> Option<Entity<Sheet>> {
+        self.fleet.read(cx).sheet(session)
+    }
+
+    fn away(&self, session: Uuid, cx: &Context<Self>) -> bool {
+        let fleet = self.fleet.read(cx);
+        fleet.sheet(session).is_some() && !fleet.owns(cx.entity_id(), session)
+    }
+
+    fn forget(&self, session: Uuid, cx: &mut Context<Self>) {
+        self.fleet.update(cx, |fleet, _| fleet.drop_sheet(session));
+    }
+
     fn leave(&mut self, next: Option<Spot>, cx: &mut Context<Self>) {
         let Spot::Session(thread, session) = self.at else {
             return;
         };
-        let blank = self
-            .sheets
-            .get(&session)
-            .is_some_and(|(sheet, _)| sheet.read(cx).blank(cx));
-        if let (Some((sheet, _)), false) = (self.sheets.get(&session), blank) {
+        let own = self.known(session, cx).filter(|_| !self.away(session, cx));
+        let Some(sheet) = own else {
+            return;
+        };
+        if !sheet.read(cx).blank(cx) {
             sheet.update(cx, |sheet, cx| sheet.save_draft(cx));
             self.library.note(thread, sheet.read(cx).head());
-        }
-        if blank && next != Some(self.at) {
-            self.sheets.remove(&session);
+        } else if next != Some(self.at) {
+            self.forget(session, cx);
             self.library.drop_session(thread, session);
         }
     }
@@ -174,8 +239,8 @@ impl Desk {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<Entity<Sheet>> {
-        if let Some((sheet, _)) = self.sheets.get(&session) {
-            return Some(sheet.clone());
+        if let Some(sheet) = self.known(session, cx) {
+            return Some(sheet);
         }
         let head = self.library.head(thread, session)?.clone();
         let shelf = self.library.shelf(thread)?;
@@ -189,7 +254,32 @@ impl Desk {
                 cx,
             )
         });
-        let heard = cx.subscribe_in(&sheet, window, move |desk, sheet, event, window, cx| {
+        self.berth(&sheet, window, cx);
+        Some(sheet)
+    }
+
+    fn claim(
+        &mut self,
+        thread: Uuid,
+        session: Uuid,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Entity<Sheet>> {
+        let sheet = self.sheet(thread, session, window, cx)?;
+        if !self.fleet.read(cx).owns(cx.entity_id(), session) {
+            self.adopt(&sheet, window, cx);
+        }
+        Some(sheet)
+    }
+
+    fn adopt(&mut self, sheet: &Entity<Sheet>, window: &mut Window, cx: &mut Context<Self>) {
+        sheet.update(cx, |sheet, cx| sheet.rehome(window, cx));
+        self.berth(sheet, window, cx);
+    }
+
+    fn berth(&mut self, sheet: &Entity<Sheet>, window: &mut Window, cx: &mut Context<Self>) {
+        let (thread, session) = (sheet.read(cx).place().thread, sheet.read(cx).head().id);
+        let heard = cx.subscribe_in(sheet, window, move |desk, sheet, event, window, cx| {
             match event {
                 Noted::Call(call) => return desk.call(sheet, call, cx),
                 Noted::Judged(context, verdict) => {
@@ -208,12 +298,17 @@ impl Desk {
             let spot = Spot::Session(thread, session);
             let seen = desk.at == spot || desk.parent(desk.at) == Some(spot);
             if matches!(event, Noted::Ended) && !seen {
-                desk.unseen.insert(session);
+                desk.fleet.update(cx, |fleet, _| fleet.mark(session, false));
             }
+            let sign = desk.sign(session, cx);
+            desk.fleet
+                .update(cx, |fleet, cx| fleet.signal(session, sign, cx));
             cx.notify();
         });
-        self.sheets.insert(session, (sheet.clone(), heard));
-        Some(sheet)
+        let me = cx.entity_id();
+        self.fleet.update(cx, |fleet, _| {
+            fleet.berth(session, sheet.clone(), me, heard);
+        });
     }
 
     fn begin(
@@ -330,16 +425,18 @@ impl Desk {
 
     fn return_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match self.at {
-            Spot::Session(_, id) if self.sheets.contains_key(&id) => {
-                Sheet::refocus(&self.sheets[&id].0, window, cx)
+            Spot::Session(_, id) if self.known(id, cx).is_some() => {
+                if let Some(sheet) = self.known(id, cx) {
+                    Sheet::refocus(&sheet, window, cx);
+                }
             }
             _ => self.focus.focus(window, cx),
         }
     }
 
     fn revised(&mut self, thread: Uuid, session: Uuid, cx: &mut Context<Self>) {
-        if let (Some((sheet, _)), Some(head)) = (
-            self.sheets.get(&session),
+        if let (Some(sheet), Some(head)) = (
+            self.known(session, cx),
             self.library.head(thread, session).cloned(),
         ) {
             sheet.update(cx, |sheet, _| sheet.revise(&head));
@@ -360,7 +457,7 @@ impl Desk {
             Spot::Thread(_) => {
                 let heads = self.library.shelf(thread).map(|shelf| &shelf.heads);
                 for head in heads.into_iter().flatten() {
-                    self.sheets.remove(&head.id);
+                    self.forget(head.id, cx);
                 }
                 self.library.drop_thread(thread);
             }
@@ -374,7 +471,7 @@ impl Desk {
                 let branches = shelf.into_iter().flat_map(|shelf| shelf.branches(id));
                 let gone = branches.map(|head| head.id).chain([id]);
                 for id in gone.collect::<Vec<_>>() {
-                    self.sheets.remove(&id);
+                    self.forget(id, cx);
                     self.library.drop_session(thread, id);
                 }
             }
@@ -433,7 +530,7 @@ impl Desk {
     fn settle(&mut self, thread: Uuid, cx: &mut Context<Self>) {
         if let Some(shelf) = self.library.shelf(thread) {
             for head in &shelf.heads {
-                if let Some((sheet, _)) = self.sheets.get(&head.id) {
+                if let Some(sheet) = self.known(head.id, cx) {
                     sheet.update(cx, |sheet, _| sheet.settle(&shelf.thread));
                 }
             }
@@ -477,21 +574,17 @@ impl Desk {
     }
 
     fn sign(&self, session: Uuid, cx: &App) -> Sign {
-        let state = self
-            .sheets
-            .get(&session)
-            .map(|(sheet, _)| sheet.read(cx).state().clone());
-        let errands = self
-            .sheets
-            .get(&session)
-            .map_or(&[][..], |(sheet, _)| sheet.read(cx).errands());
+        let sheet = self.known(session, cx);
+        let sheet = sheet.as_ref().map(|sheet| sheet.read(cx));
+        let state = sheet.map(|sheet| sheet.state().clone());
+        let errands = sheet.map_or(&[][..], |sheet| sheet.errands());
         match state {
             Some(State::Waiting(_)) => Sign::Yours,
             _ if errands.iter().any(|errand| !errand.asks.is_empty()) => Sign::Yours,
             Some(State::Working(_)) => Sign::Working,
             _ if errands.iter().any(Errand::running) => Sign::Working,
             Some(State::Paused) => Sign::Paused,
-            _ if self.unseen.contains(&session) => Sign::Yours,
+            _ if self.fleet.read(cx).unseen(session) => Sign::Yours,
             _ => Sign::Quiet,
         }
     }
@@ -509,7 +602,10 @@ impl Desk {
             return None;
         }
         let main = self.parent(self.at).unwrap_or(self.at);
-        let (sheet, _) = self.sheets.get(&main.id())?;
+        if self.away(main.id(), cx) {
+            return None;
+        }
+        let sheet = &self.known(main.id(), cx)?;
         Some(
             div()
                 .flex_none()
@@ -555,7 +651,7 @@ impl Desk {
                 Some((form, _)) => this.child(form.read(cx).title().to_owned()),
                 None => this,
             })
-            .when(self.form.is_none(), |this| {
+            .when(self.form.is_none() && self.scope.wide(), |this| {
                 this.child(
                     part(Glyph::Thread, self.label(thread))
                         .id("trail")
@@ -569,24 +665,28 @@ impl Desk {
                 .when_some(folder, |this, name| {
                     this.child(split()).child(part(Glyph::Folder, name))
                 })
-                .when_some(self.parent(self.at), |this, parent| {
-                    this.child(split()).child(
-                        part(Glyph::Session, self.label(parent))
-                            .id("trail-parent")
-                            .cursor_pointer()
-                            .hover(|style| style.text_color(rgb(theme::PENCIL)))
-                            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                            .on_click(
-                                cx.listener(move |desk, _, window, cx| desk.go(parent, window, cx)),
-                            ),
-                    )
+            })
+            .when(self.form.is_none(), |this| {
+                this.when_some(self.parent(self.at), |this, parent| {
+                    this.when(self.scope.wide(), |this| this.child(split()))
+                        .child(
+                            part(Glyph::Session, self.label(parent))
+                                .id("trail-parent")
+                                .cursor_pointer()
+                                .hover(|style| style.text_color(rgb(theme::PENCIL)))
+                                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                                .on_click(cx.listener(move |desk, _, window, cx| {
+                                    desk.go(parent, window, cx)
+                                })),
+                        )
                 })
                 .when(matches!(self.at, Spot::Session(..)), |this| {
                     let glyph = match self.parent(self.at) {
                         Some(_) => Glyph::Branch,
                         None => Glyph::Session,
                     };
-                    this.child(split())
+                    let first = !self.scope.wide() && self.parent(self.at).is_none();
+                    this.when(!first, |this| this.child(split()))
                         .child(part(glyph, self.label(self.at)).text_color(rgb(theme::GRAPHITE)))
                 })
             })
@@ -622,6 +722,14 @@ fn add_topic(sheet: &Entity<Sheet>, id: &'static str, cx: &App) -> Option<Button
 
 impl Render for Desk {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let title = match self.scope {
+            Scope::Whole => "about".to_owned(),
+            _ => self.label(self.parent(self.at).unwrap_or(self.at)),
+        };
+        if self.title != title {
+            window.set_window_title(&title);
+            self.title = title;
+        }
         let view = window.viewport_size();
         let frame = window_paddings(window);
         let width = view.width - frame.left - frame.right;
@@ -634,6 +742,9 @@ impl Render for Desk {
         let form = self.form.as_ref().map(|(form, _)| form.clone());
         let content = match self.at {
             _ if form.is_some() => form.map(IntoElement::into_any_element),
+            spot if self.away(self.parent(spot).unwrap_or(spot).id(), cx) => {
+                Some(self.elsewhere(cx).into_any_element())
+            }
             spot if self.parent(spot).is_some() => {
                 let parent = self.parent(spot);
                 parent.and_then(|parent| {
@@ -659,9 +770,15 @@ impl Render for Desk {
             .key_context(CONTEXT)
             .track_focus(&self.focus)
             .on_action(cx.listener(|desk, _: &NewSession, window, cx| {
-                desk.begin(desk.at.thread(), None, window, cx)
+                if !matches!(desk.scope, Scope::Session(..)) {
+                    desk.begin(desk.at.thread(), None, window, cx)
+                }
             }))
-            .on_action(cx.listener(|desk, _: &NewThread, window, cx| desk.begin_thread(window, cx)))
+            .on_action(cx.listener(|desk, _: &NewThread, window, cx| {
+                if desk.scope == Scope::Whole {
+                    desk.begin_thread(window, cx)
+                }
+            }))
             .on_action(cx.listener(|desk, _: &ToggleSidebar, _, cx| {
                 desk.sidebar = !desk.sidebar;
                 cx.notify();

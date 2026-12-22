@@ -20,6 +20,7 @@ use gpui_kit::{
 };
 use uuid::Uuid;
 
+use super::scope::Scope;
 use super::spot::Spot;
 use super::{Desk, bind};
 use crate::session::{self, Desktop, Sheet};
@@ -157,21 +158,21 @@ impl Bench<'_> {
     fn sheet(&mut self, act: impl FnOnce(&mut Sheet, &mut Context<Sheet>)) {
         let sheet = self
             .desk
-            .read_with(self.cx, |desk, _| desk.sheets[&desk.at.id()].0.clone());
+            .read_with(self.cx, |desk, cx| desk.known(desk.at.id(), cx).unwrap());
         sheet.update(self.cx, act);
         self.cx.run_until_parked();
     }
 
     fn turns(&mut self) -> Vec<String> {
         self.desk.read_with(self.cx, |desk, cx| {
-            let sheet = &desk.sheets[&desk.at.id()].0;
+            let sheet = desk.known(desk.at.id(), cx).unwrap();
             sheet.read(cx).texts()
         })
     }
 
     fn draft(&mut self) -> String {
         self.desk.read_with(self.cx, |desk, cx| {
-            let sheet = &desk.sheets[&desk.at.id()].0;
+            let sheet = desk.known(desk.at.id(), cx).unwrap();
             sheet.read(cx).written(cx)
         })
     }
@@ -368,11 +369,13 @@ fn a_reply_that_ends_out_of_sight_waits_for_you(cx: &mut TestAppContext) {
     let first = desk.at().id();
     desk.cx.simulate_keystrokes("ctrl-n");
     desk.say(Event::Done);
-    let unseen = desk.desk.read_with(desk.cx, |desk, _| desk.unseen.clone());
-    assert!(unseen.contains(&first));
+    let unseen = |desk: &mut Bench| {
+        desk.desk
+            .read_with(desk.cx, |desk, cx| desk.fleet.read(cx).unseen(first))
+    };
+    assert!(unseen(&mut desk));
     desk.click(ElementId::Uuid(first));
-    let unseen = desk.desk.read_with(desk.cx, |desk, _| desk.unseen.clone());
-    assert!(unseen.is_empty());
+    assert!(!unseen(&mut desk));
 }
 
 #[gpui_kit::test]
@@ -1256,4 +1259,111 @@ fn an_image_the_agent_mentions_shows_in_the_reply_and_in_the_session(cx: &mut Te
     assert!(desk.shows(("own", 2usize)));
     desk.click(picture);
     assert!(desk.shows("viewer-close"));
+}
+
+impl Bench<'_> {
+    fn part(&mut self, spot: Spot) -> (Entity<Desk>, VisualTestContext) {
+        let desk = self.desk.clone();
+        self.cx
+            .update(|window, cx| desk.update(cx, |desk, cx| desk.part(spot, window, cx)));
+        self.cx.run_until_parked();
+        let deck = self.desk.read_with(self.cx, |desk, cx| {
+            desk.fleet.read(cx).deck(Scope::of(spot)).unwrap()
+        });
+        let window = VisualTestContext::from_window(deck.window, self.cx);
+        (deck.desk.upgrade().unwrap(), window)
+    }
+
+    fn owns(&mut self, session: Uuid) -> bool {
+        let me = self.desk.entity_id();
+        self.desk
+            .read_with(self.cx, |desk, cx| desk.fleet.read(cx).owns(me, session))
+    }
+}
+
+#[gpui_kit::test]
+fn a_session_goes_on_in_its_own_window_and_comes_back(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("um");
+    let session = desk.at();
+    let (other, mut window) = desk.part(session);
+    assert_eq!(desk.at(), Spot::Thread(session.thread()));
+    assert_eq!(other.read_with(&window, |desk, _| desk.at), session);
+    desk.say(Event::Text("olá".into()));
+    desk.say(Event::Done);
+    window.simulate_input("dois");
+    window.simulate_keystrokes("ctrl-enter");
+    window.run_until_parked();
+    assert_eq!(desk.sent(), ["um", "dois"]);
+    assert_eq!(desk.fake.0.borrow().briefs.len(), 1);
+    desk.click(ElementId::Uuid(session.id()));
+    assert!(desk.shows("fetch"));
+    assert!(!desk.owns(session.id()));
+    assert_eq!(other.read_with(&window, |desk, _| desk.at), session);
+    drop(other);
+    window.update(|window, _| window.remove_window());
+    desk.cx.run_until_parked();
+    assert!(desk.owns(session.id()));
+    desk.say(Event::Text("de volta".into()));
+    desk.say(Event::Done);
+    desk.click(ElementId::Uuid(session.id()));
+    assert_eq!(desk.turns(), ["um", "olá", "dois", "de volta"]);
+    desk.write("três");
+    assert_eq!(desk.sent().len(), 3);
+}
+
+#[gpui_kit::test]
+fn windows_of_the_same_thread_follow_each_other(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("um");
+    desk.say(Event::Done);
+    let thread = Spot::Thread(desk.at().thread());
+    desk.visit(thread);
+    let (other, mut window) = desk.part(thread);
+    window.simulate_keystrokes("ctrl-n");
+    window.simulate_input("dois");
+    window.simulate_keystrokes("ctrl-enter");
+    window.run_until_parked();
+    let heads = |desk: &mut Bench| {
+        desk.desk.read_with(desk.cx, |desk, _| {
+            let shelf = desk.library.shelf(desk.at.thread());
+            shelf.map_or(0, |shelf| shelf.heads.len())
+        })
+    };
+    assert_eq!(heads(&mut desk), 2);
+    let whole = desk.desk.clone();
+    whole.update(desk.cx, |desk, cx| {
+        desk.library
+            .edit(thread.thread(), |thread| thread.name = "Loja".into());
+        cx.notify();
+    });
+    desk.cx.run_until_parked();
+    let label = other.read_with(&window, |desk, _| desk.label(thread));
+    assert_eq!(label, "Loja");
+    desk.cx.update(|window, cx| {
+        whole.update(cx, |desk, cx| desk.discard(thread, window, cx));
+    });
+    desk.cx.run_until_parked();
+    assert_eq!(desk.cx.windows().len(), 1);
+}
+
+#[gpui_kit::test]
+fn a_session_is_brought_back_from_its_window(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("um");
+    let session = desk.at();
+    let (other, _) = desk.part(session);
+    drop(other);
+    desk.click(ElementId::Uuid(session.id()));
+    desk.click("fetch");
+    assert!(desk.owns(session.id()));
+    assert_eq!(desk.at(), session);
+    assert_eq!(desk.cx.windows().len(), 1);
+    desk.say(Event::Text("olá".into()));
+    desk.say(Event::Done);
+    desk.write("dois");
+    assert_eq!(desk.turns(), ["um", "olá", "dois"]);
 }

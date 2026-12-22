@@ -190,8 +190,11 @@ impl Desk {
         };
         self.become_profile(next, window, cx);
         self.stood.remove(&gone);
-        self.sheets
-            .retain(|_, (sheet, _)| sheet.read(cx).profile() != gone);
+        for sheet in self.fleet.read(cx).sheets() {
+            if sheet.read(cx).profile() == gone {
+                self.forget(sheet.read(cx).head().id, cx);
+            }
+        }
         self.library.drop_profile(gone);
     }
 }

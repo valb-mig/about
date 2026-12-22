@@ -89,6 +89,14 @@ A subsessão do agente é um agente de fundo dele, um `Errand`. Vive dentro da c
 
 Pausar interrompe o turno e guarda onde parou; retomar pede para o agente continuar, e o texto segue na mesma resposta. Um comando interrompido no meio pode ter ficado pela metade. Fechar o app guarda a resposta parcial.
 
+## Janelas
+
+"Abrir separado" põe uma thread ou uma sessão numa janela própria. Todas são um `Desk` com um `Scope`: tudo, uma thread ou uma sessão, e é ele que escolhe a lateral.
+
+O `Fleet` é compartilhado e guarda as folhas abertas, com a janela dona de cada uma. Mudar de janela troca só os campos de texto: a conversa com o agente continua. Uma sessão aparece em uma janela por vez; nas outras, um aviso oferece ir até ela ou trazê-la. Quem fecha passa as sessões para outra janela, e só a última encerra os agentes.
+
+Cada janela tem a sua `Library`. Quando uma grava, avisa as outras pelo `Fleet`, e elas leem aquela thread de novo do disco.
+
 ## Outra IA
 
 Uma nova IA implementa `Agent` e `Talk` em `infra` e declara quem é em `Face` (nome, ícone e cores) e o que tem em `Offer` (modelos, esforços, modos e se carrega regras globais). O core e a folha não mudam.
