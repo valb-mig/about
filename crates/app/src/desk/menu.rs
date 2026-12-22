@@ -26,7 +26,7 @@ impl Desk {
         let owner = desk.read(cx);
         let saved = match spot {
             Spot::Thread(_) => true,
-            Spot::Folder(..) => false,
+            Spot::Nowhere | Spot::Folder(..) => false,
             Spot::Session(thread, id) => {
                 let head = owner.library.head(thread, id);
                 head.is_some_and(|head| head.origin.is_none() && head.excerpt.is_some())
@@ -41,6 +41,7 @@ impl Desk {
             menu
         };
         let menu = match spot {
+            Spot::Nowhere => menu,
             Spot::Thread(_) => menu
                 .item(item("Nova sessão", |desk, spot, window, cx| {
                     desk.begin(spot.thread(), None, window, cx)
@@ -83,6 +84,7 @@ impl Desk {
 
     pub fn remove(&mut self, spot: Spot, window: &mut Window, cx: &mut Context<Self>) {
         let text = match spot {
+            Spot::Nowhere => return,
             Spot::Folder(..) => return self.discard(spot, window, cx),
             Spot::Thread(id) => {
                 let count = self

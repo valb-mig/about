@@ -178,6 +178,7 @@ impl Desk {
             .cursor_pointer()
             .text_size(px(if thread { 15. } else { 14. }))
             .map(|this| match spot {
+                Spot::Nowhere => this,
                 Spot::Thread(_) => this.font_semibold(),
                 Spot::Folder(..) => this.font_medium(),
                 Spot::Session(..) => this.text_color(rgb(theme::GRAPHITE)),
@@ -245,7 +246,7 @@ impl Desk {
             return nested;
         }
         match spot {
-            Spot::Thread(_) => 0,
+            Spot::Nowhere | Spot::Thread(_) => 0,
             Spot::Folder(..) => 1,
             Spot::Session(thread, session) => {
                 let root = self.parent(spot).map_or(session, Spot::id);

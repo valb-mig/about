@@ -4,11 +4,11 @@ use gpui_kit::component::{Icon, Sizable as _, StyledExt as _};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
+use super::Desk;
 use super::fleet::{Deck, Fleet, Fresh};
 use super::scope::Scope;
 use super::sidebar::heading;
 use super::spot::Spot;
-use super::{Desk, UNTITLED};
 use crate::library::Library;
 use crate::shell;
 use crate::theme;
@@ -129,8 +129,7 @@ impl Desk {
             true => Some(thread),
             false => self.library.recent(),
         };
-        let next = next.unwrap_or_else(|| self.library.add_thread(UNTITLED));
-        self.go(Spot::Thread(next), window, cx);
+        self.go(next.map_or(Spot::Nowhere, Spot::Thread), window, cx);
     }
 
     pub fn moor(&mut self, me: EntityId, cx: &mut App) {

@@ -244,6 +244,12 @@ fn open<'a>(room: &Room, cx: &'a mut TestAppContext) -> Bench<'a> {
             home: PathBuf::from("/"),
         };
         let desk = cx.new(|cx| Desk::new(desktop, None, window, cx));
+        desk.update(cx, |desk, cx| {
+            if desk.at == Spot::Nowhere {
+                let thread = desk.library.add_thread(super::UNTITLED);
+                desk.begin(thread, None, window, cx);
+            }
+        });
         made = Some(desk.clone());
         Root::new(desk, window, cx)
     });
@@ -533,8 +539,10 @@ fn a_profile_has_its_own_threads_and_manner(cx: &mut TestAppContext) {
     desk.cx.run_until_parked();
     let second = desk.profile();
     assert_ne!(first, second);
-    assert_eq!(desk.names(), ["Sem título"]);
-    assert_ne!(desk.at(), spot);
+    assert_eq!((desk.names().len(), desk.at()), (0, Spot::Nowhere));
+    desk.click("first-thread");
+    desk.cx.simulate_keystrokes("enter");
+    desk.cx.run_until_parked();
     desk.write("cores");
     assert_eq!(desk.turns(), ["cores"]);
 
@@ -833,7 +841,8 @@ impl Bench<'_> {
     fn contexts(&mut self) -> Vec<Note> {
         let thread = self.at().thread();
         self.desk.read_with(self.cx, |desk, _| {
-            desk.library.shelf(thread).unwrap().contexts.clone()
+            let shelf = desk.library.shelf(thread);
+            shelf.map_or(Vec::new(), |shelf| shelf.contexts.clone())
         })
     }
 
@@ -1654,4 +1663,20 @@ fn a_session_and_a_thread_leave_only_after_you_confirm(cx: &mut TestAppContext) 
     assert_eq!(remove(&mut desk, session, "ok"), Some(0));
     assert_eq!(remove(&mut desk, thread, "cancel"), Some(0));
     assert_eq!(remove(&mut desk, thread, "ok"), None);
+}
+
+#[gpui_kit::test]
+fn a_profile_may_have_no_threads(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("um");
+    let thread = Spot::Thread(desk.at().thread());
+    let whole = desk.desk.clone();
+    desk.cx.update(|window, cx| {
+        whole.update(cx, |desk, cx| desk.discard(thread, window, cx));
+    });
+    assert_eq!((desk.at(), desk.names().len()), (Spot::Nowhere, 0));
+    desk.click("first-thread");
+    assert_eq!(desk.names(), ["Sem título"]);
+    assert!(desk.shows("send"));
 }

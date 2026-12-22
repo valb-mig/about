@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use super::form::{Form, Verdict};
 use super::spot::Spot;
-use super::{Desk, SIDEBAR, UNTITLED};
+use super::{Desk, SIDEBAR};
 use crate::theme::{self, TINTS};
 use crate::ui::{self, Glyph};
 
@@ -137,10 +137,7 @@ impl Desk {
         self.at = Spot::Thread(id);
         match spot {
             Some(spot) => self.go(spot, window, cx),
-            None => {
-                let thread = self.library.add_thread(UNTITLED);
-                self.begin(thread, None, window, cx);
-            }
+            None => self.go(Spot::Nowhere, window, cx),
         }
     }
 

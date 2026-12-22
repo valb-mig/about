@@ -98,19 +98,16 @@ impl Desk {
         cx: &mut Context<Self>,
     ) -> Self {
         let mut library = Library::open(desktop.store.clone(), None);
-        let known = library.recent();
         let thread = match folder {
-            Some(folder) => library.thread_at(folder),
-            None => known.unwrap_or_else(|| library.add_thread(UNTITLED)),
+            Some(folder) => Some(library.thread_at(folder)),
+            None => library.recent(),
         };
         let fleet = cx.new(|_| Fleet::default());
-        let at = Spot::Thread(thread);
+        let at = thread.map_or(Spot::Nowhere, Spot::Thread);
         let mut desk = Self::build(desktop, fleet, library, Scope::Whole, at, window, cx);
-        let fresh = desk
-            .library
-            .shelf(thread)
-            .is_some_and(|shelf| shelf.heads.is_empty());
-        if fresh {
+        let shelf = thread.and_then(|thread| desk.library.shelf(thread));
+        let bare = shelf.is_some_and(|shelf| shelf.heads.is_empty());
+        if let Some(thread) = thread.filter(|_| bare) {
             desk.begin(thread, None, window, cx);
         }
         desk
@@ -335,6 +332,29 @@ impl Desk {
         self.name(Spot::Thread(thread), window, cx);
     }
 
+    fn nowhere(&self, cx: &mut Context<Self>) -> Div {
+        let button = Button::new("first-thread")
+            .primary()
+            .icon(Icon::from(Glyph::Plus))
+            .label("Nova thread")
+            .on_click(cx.listener(|desk, _, window, cx| desk.begin_thread(window, cx)));
+        let body = div()
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap_4()
+            .text_size(px(15.))
+            .text_color(rgb(theme::FADED))
+            .child("Nenhuma thread neste perfil.")
+            .child(button);
+        div()
+            .size_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(ui::enter("nowhere", point(px(0.), px(8.)), body))
+    }
+
     fn begin_folder(&mut self, thread: Uuid, window: &mut Window, cx: &mut Context<Self>) {
         let folder = self
             .library
@@ -349,6 +369,7 @@ impl Desk {
     fn label(&self, spot: Spot) -> String {
         let shelf = self.library.shelf(spot.thread());
         let name = match spot {
+            Spot::Nowhere => None,
             Spot::Thread(_) => shelf.map(|shelf| shelf.thread.name.clone()),
             Spot::Folder(_, id) => shelf.and_then(|shelf| {
                 let mut folders = shelf.thread.folders.iter();
@@ -398,6 +419,7 @@ impl Desk {
         let name = naming.input.read(cx).value().trim().to_owned();
         if !name.is_empty() {
             match naming.spot {
+                Spot::Nowhere => {}
                 Spot::Thread(thread) => {
                     self.library.edit(thread, |thread| thread.name = name);
                 }
@@ -457,6 +479,7 @@ impl Desk {
         let thread = spot.thread();
         let parent = self.parent(self.at);
         match spot {
+            Spot::Nowhere => {}
             Spot::Thread(_) => {
                 let heads = self.library.shelf(thread).map(|shelf| &shelf.heads);
                 for head in heads.into_iter().flatten() {
@@ -489,10 +512,7 @@ impl Desk {
                     self.go(back.unwrap_or(Spot::Thread(thread)), window, cx)
                 }
                 (_, Some(thread)) => self.go(Spot::Thread(thread), window, cx),
-                (_, None) => {
-                    let thread = self.library.add_thread(UNTITLED);
-                    self.begin(thread, None, window, cx);
-                }
+                (_, None) => self.go(Spot::Nowhere, window, cx),
             }
         }
         cx.notify();
@@ -659,21 +679,24 @@ impl Desk {
                 Some((form, _)) => this.child(form.read(cx).title().to_owned()),
                 None => this,
             })
-            .when(self.form.is_none() && self.scope.wide(), |this| {
-                this.child(
-                    part(Glyph::Thread, self.label(thread))
-                        .id("trail")
-                        .cursor_pointer()
-                        .hover(|style| style.text_color(rgb(theme::PENCIL)))
-                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                        .on_click(
-                            cx.listener(move |desk, _, window, cx| desk.go(thread, window, cx)),
-                        ),
-                )
-                .when_some(folder, |this, name| {
-                    this.child(split()).child(part(Glyph::Folder, name))
-                })
-            })
+            .when(
+                self.form.is_none() && self.scope.wide() && self.at != Spot::Nowhere,
+                |this| {
+                    this.child(
+                        part(Glyph::Thread, self.label(thread))
+                            .id("trail")
+                            .cursor_pointer()
+                            .hover(|style| style.text_color(rgb(theme::PENCIL)))
+                            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                            .on_click(
+                                cx.listener(move |desk, _, window, cx| desk.go(thread, window, cx)),
+                            ),
+                    )
+                    .when_some(folder, |this, name| {
+                        this.child(split()).child(part(Glyph::Folder, name))
+                    })
+                },
+            )
             .when(self.form.is_none(), |this| {
                 this.when_some(self.parent(self.at), |this, parent| {
                     this.when(self.scope.wide(), |this| this.child(split()))
@@ -740,6 +763,7 @@ impl Render for Desk {
                     sheet.into_any_element()
                 })
             }
+            Spot::Nowhere => Some(self.nowhere(cx).into_any_element()),
             spot => Some(
                 self.board(spot.thread(), corners.bottom_right, cx)
                     .into_any_element(),
@@ -751,7 +775,9 @@ impl Render for Desk {
             .key_context(CONTEXT)
             .track_focus(&self.focus)
             .on_action(cx.listener(|desk, _: &NewSession, window, cx| {
-                if !matches!(desk.scope, Scope::Session(..)) {
+                if desk.at == Spot::Nowhere {
+                    desk.begin_thread(window, cx)
+                } else if !matches!(desk.scope, Scope::Session(..)) {
                     desk.begin(desk.at.thread(), None, window, cx)
                 }
             }))
