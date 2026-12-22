@@ -1,0 +1,130 @@
+use std::env::temp_dir;
+use std::sync::mpsc::{Receiver, channel};
+use std::time::Duration;
+
+use about_core::agent::{Agent, Brief, Effort, Event, Mode, Tuning};
+use about_infra::claude::Claude;
+use uuid::Uuid;
+
+fn next(events: &Receiver<Event>, wanted: fn(&Event) -> bool) -> (Event, String) {
+    let mut text = String::new();
+    loop {
+        let event = events
+            .recv_timeout(Duration::from_secs(40))
+            .expect("the agent went quiet");
+        if let Event::Text(part) = &event {
+            text.push_str(part);
+        }
+        if wanted(&event) {
+            return (event, text);
+        }
+    }
+}
+
+#[test]
+#[ignore = "talks to the installed Claude Code"]
+fn a_real_conversation_streams_asks_and_stops() {
+    let folder = temp_dir().join(format!("about-{}", Uuid::now_v7()));
+    std::fs::create_dir(&folder).unwrap();
+    std::fs::write(folder.join("nota.txt"), "o número é 42").unwrap();
+    let brief = Brief {
+        session: Uuid::now_v7(),
+        resumed: false,
+        folder: folder.clone(),
+        reach: Vec::new(),
+        guarded: true,
+        tuning: Tuning {
+            model: "haiku".into(),
+            effort: None,
+            mode: Mode::Ask,
+        },
+        manner: String::new(),
+        inherit: false,
+    };
+    let (sender, events) = channel();
+    let sink = Box::new(move |event| {
+        sender.send(event).ok();
+    });
+    let mut talk = Claude.open(&brief, sink).unwrap();
+
+    talk.send("Leia nota.txt e diga só o número.").unwrap();
+    let (Event::Ask(ask), _) = next(&events, |event| matches!(event, Event::Ask(_))) else {
+        unreachable!()
+    };
+    talk.answer(&ask.id, true).unwrap();
+    let (_, text) = next(&events, |event| *event == Event::Done);
+    assert!(text.contains("42"), "{text}");
+
+    talk.send("Escreva um texto de mil palavras sobre café.")
+        .unwrap();
+    next(&events, |event| matches!(event, Event::Text(_)));
+    talk.stop().unwrap();
+    next(&events, |event| *event == Event::Stopped);
+
+    drop(talk);
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+#[ignore = "talks to the installed Claude Code"]
+fn a_conversation_claude_forgot_is_reported_as_lost() {
+    let brief = Brief {
+        session: Uuid::now_v7(),
+        resumed: true,
+        folder: temp_dir(),
+        reach: Vec::new(),
+        guarded: false,
+        tuning: Tuning {
+            model: "haiku".into(),
+            effort: None,
+            mode: Mode::Ask,
+        },
+        manner: String::new(),
+        inherit: false,
+    };
+    let (sender, events) = channel();
+    let sink = Box::new(move |event| {
+        sender.send(event).ok();
+    });
+    let mut talk = Claude.open(&brief, sink).unwrap();
+    talk.send("oi").unwrap();
+    next(&events, |event| *event == Event::Lost);
+}
+
+#[test]
+#[ignore = "talks to the installed Claude Code"]
+fn a_reopened_conversation_remembers() {
+    let mut brief = Brief {
+        session: Uuid::now_v7(),
+        resumed: false,
+        folder: temp_dir(),
+        reach: Vec::new(),
+        guarded: false,
+        tuning: Tuning {
+            model: "haiku".into(),
+            effort: None,
+            mode: Mode::Ask,
+        },
+        manner: "Termine toda resposta com a palavra FIM.".into(),
+        inherit: false,
+    };
+    let ask = |brief: &Brief, text: &str| {
+        let (sender, events) = channel();
+        let sink = Box::new(move |event| {
+            sender.send(event).ok();
+        });
+        let mut talk = Claude.open(brief, sink).unwrap();
+        talk.send(text).unwrap();
+        next(&events, |event| *event == Event::Done).1
+    };
+    ask(&brief, "A palavra combinada é abacate. Diga ok.");
+    brief.resumed = true;
+    brief.tuning = Tuning {
+        model: "sonnet".into(),
+        effort: Some(Effort::Low),
+        mode: Mode::Plan,
+    };
+    let reply = ask(&brief, "Qual a palavra combinada?");
+    assert!(reply.to_lowercase().contains("abacate"), "{reply}");
+    assert!(reply.contains("FIM"), "{reply}");
+}
