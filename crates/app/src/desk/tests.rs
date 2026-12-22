@@ -1486,3 +1486,39 @@ fn a_growing_answer_stays_in_sight(cx: &mut TestAppContext) {
     assert!(bottom <= desk.top("agent-button"), "{bottom:?}");
     assert!(bottom > px(700.), "{bottom:?}");
 }
+
+#[gpui_kit::test]
+fn an_attachment_leaves_only_after_you_confirm(cx: &mut TestAppContext) {
+    let room = Room::new();
+    fs::create_dir_all(room.0.join("mesa")).unwrap();
+    fs::write(room.0.join("a.png"), "").unwrap();
+    let mut desk = open(&room, cx);
+    let thread = desk.at().thread();
+    desk.visit(Spot::Thread(thread));
+    let paths = ["mesa", "a.png"].map(|name| room.0.join(name));
+    let whole = desk.desk.clone();
+    whole.update(desk.cx, |desk, cx| desk.attach(thread, paths.to_vec(), cx));
+    let left = |desk: &mut Bench| {
+        desk.desk.read_with(desk.cx, |desk, _| {
+            desk.library.shelf(thread).unwrap().thread.attached.len()
+        })
+    };
+    for (path, choice, count) in [
+        (&paths[1], "cancel", 2),
+        (&paths[1], "ok", 1),
+        (&paths[0], "ok", 0),
+    ] {
+        let row = ElementId::Name(format!("board:{}", path.display()).into());
+        desk.cx.update(|window, cx| {
+            window.render_frame(cx);
+            window.hover(row, cx);
+        });
+        desk.click(ElementId::Name(
+            format!("remove-board:{}", path.display()).into(),
+        ));
+        assert!(!desk.shows("viewer-close"));
+        desk.click(choice);
+        assert_eq!(left(&mut desk), count);
+    }
+    assert!(paths[1].exists());
+}

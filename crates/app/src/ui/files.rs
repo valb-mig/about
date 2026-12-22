@@ -3,9 +3,10 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use about_core::image::drawn;
+use gpui_kit::component::button::Button;
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
 use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::{Icon, StyledExt as _};
+use gpui_kit::component::{Icon, Sizable as _, StyledExt as _, WindowExt as _};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
@@ -130,7 +131,7 @@ impl Files {
     }
 
     fn rows(&self, paths: &[PathBuf]) -> Vec<AnyElement> {
-        let rows = paths.iter().map(|path| self.menu(path, file(path)));
+        let rows = paths.iter().map(|path| self.menu(path, file(path), false));
         rows.collect()
     }
 
@@ -152,26 +153,72 @@ impl Files {
             .hover(|style| style.opacity(0.85))
             .on_click(move |_, window, cx| look(images.clone(), index, window, cx))
             .child(picture);
-        self.menu(path, div().child(frame))
+        self.menu(path, div().child(frame), true)
     }
 
-    fn menu(&self, path: &Path, body: Div) -> AnyElement {
+    fn menu(&self, path: &Path, body: Div, picture: bool) -> AnyElement {
         let id = SharedString::from(format!("{}:{}", self.scope, path.display()));
         let whole = short(path);
         let body = body
-            .id(ElementId::Name(id))
+            .id(ElementId::Name(id.clone()))
+            .test_support()
             .tooltip(move |window, cx| Tooltip::new(whole.clone()).build(window, cx));
         let loose = self.loose.iter().any(|item| item == path);
         let Some(detach) = self.detach.clone().filter(|_| loose) else {
             return body.into_any_element();
         };
-        let path = path.to_owned();
-        body.context_menu(move |menu, _, _| {
-            let (path, detach) = (path.clone(), detach.clone());
-            menu.item(PopupMenuItem::new("Desanexar").on_click(move |_, _, cx| detach(&path, cx)))
-        })
-        .into_any_element()
+        let (path, again) = (path.to_owned(), detach.clone());
+        let same = path.clone();
+        let remove = Button::new(ElementId::Name(format!("remove-{id}").into()))
+            .xsmall()
+            .icon(Icon::from(Glyph::Close))
+            .tooltip("Tirar")
+            .on_click(move |_, window, cx| {
+                cx.stop_propagation();
+                confirm(same.clone(), again.clone(), window, cx)
+            });
+        body.relative()
+            .group(id.clone())
+            .child(
+                div()
+                    .absolute()
+                    .right(px(4.))
+                    .top(px(4.))
+                    .invisible()
+                    .group_hover(id, |style| style.visible())
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .rounded(px(6.))
+                    .when(picture, |this| this.shadow_md())
+                    .child(remove),
+            )
+            .context_menu(move |menu, _, _| {
+                let (path, detach) = (path.clone(), detach.clone());
+                menu.item(PopupMenuItem::new("Tirar").on_click(move |_, window, cx| {
+                    confirm(path.clone(), detach.clone(), window, cx)
+                }))
+            })
+            .into_any_element()
     }
+}
+
+fn confirm(path: PathBuf, detach: Detach, window: &mut Window, cx: &mut App) {
+    let name = path.file_name().unwrap_or(path.as_os_str());
+    let title = format!("Tirar {}?", name.to_string_lossy());
+    window.open_alert_dialog(cx, move |alert, _, _| {
+        let (path, detach) = (path.clone(), detach.clone());
+        alert
+            .title(title.clone())
+            .description(
+                "Continua no computador. Só sai dos anexos, e o agente deixa de contar com ele.",
+            )
+            .show_cancel(true)
+            .cancel_text("Cancelar")
+            .ok_text("Tirar")
+            .on_ok(move |_, _, cx| {
+                detach(&path, cx);
+                true
+            })
+    });
 }
 
 pub fn picture(path: &Path) -> bool {
