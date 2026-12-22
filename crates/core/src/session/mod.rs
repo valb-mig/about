@@ -43,6 +43,7 @@ pub struct Session {
     queue: VecDeque<Queued>,
     fault: Option<String>,
     pausing: bool,
+    asks: VecDeque<Ask>,
     errands: Vec<Errand>,
     ended: Option<Uuid>,
     waking: Option<Uuid>,
@@ -118,15 +119,20 @@ impl Session {
         if matches!(event, Event::Closed | Event::Lost) {
             self.cut();
         }
+        let ending = matches!(event, Event::Done | Event::Stopped | Event::Failed(_));
+        if ending || matches!(event, Event::Closed | Event::Lost) {
+            self.asks.clear();
+        }
         if self.idle() || self.state == State::Paused {
             return None;
         }
         match event {
             Event::Text(text) => {
                 self.reply().push_str(&text);
-                self.state = State::Working(Some(Step::Write));
+                self.advance(Step::Write);
             }
-            Event::Step(step) => self.state = State::Working(Some(step)),
+            Event::Step(step) => self.advance(step),
+            Event::Ask(ask) if self.waiting() => self.asks.push_back(ask),
             Event::Ask(ask) => self.state = State::Waiting(ask),
             Event::Done => return self.next(),
             Event::Call(_) | Event::Errand(..) | Event::Woke => {}
@@ -143,7 +149,10 @@ impl Session {
         let State::Waiting(ask) = std::mem::take(&mut self.state) else {
             return;
         };
-        self.state = State::Working(None);
+        self.state = match self.asks.pop_front() {
+            Some(next) => State::Waiting(next),
+            None => State::Working(None),
+        };
         if ask.step == Step::Plan {
             let reply = self.reply();
             if !reply.is_empty() {
@@ -187,11 +196,13 @@ impl Session {
     }
 
     pub fn halt(&mut self) {
+        self.asks.clear();
         self.pausing = false;
         self.state = State::Idle;
     }
 
     pub fn fail(&mut self, why: String) {
+        self.asks.clear();
         self.fault = Some(why);
         self.pausing = false;
         self.state = State::Idle;
@@ -207,6 +218,16 @@ impl Session {
             Voice::User => recall(past, &last.text),
             Voice::Agent => recall(&self.turns, PROCEED),
         })
+    }
+
+    fn waiting(&self) -> bool {
+        matches!(self.state, State::Waiting(_))
+    }
+
+    fn advance(&mut self, step: Step) {
+        if !self.waiting() {
+            self.state = State::Working(Some(step));
+        }
     }
 
     fn errand(&mut self, id: String, news: News) {

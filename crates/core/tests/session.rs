@@ -246,3 +246,26 @@ fn a_closed_agent_takes_its_errands() {
     session.apply(Event::Closed);
     assert_eq!(session.errands()[0].end, Some(End::Stopped));
 }
+
+#[test]
+fn asks_made_together_are_answered_one_by_one() {
+    let mut session = Session::default();
+    session.write("compare", None);
+    let second = Ask {
+        id: "2".into(),
+        ..ask()
+    };
+    session.apply(Event::Ask(ask()));
+    session.apply(Event::Step(Step::Read("outra.png".into())));
+    session.apply(Event::Text("Vou olhar.".into()));
+    session.apply(Event::Ask(second.clone()));
+    assert_eq!(session.state(), &State::Waiting(ask()));
+    session.answered();
+    assert_eq!(session.state(), &State::Waiting(second.clone()));
+    session.answered();
+    assert_eq!(session.state(), &State::Working(None));
+    session.apply(Event::Ask(ask()));
+    session.apply(Event::Ask(second));
+    session.apply(Event::Stopped);
+    assert!(session.idle());
+}
