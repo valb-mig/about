@@ -22,6 +22,7 @@ pub const CONTEXT: &str = "Sheet";
 const PAUSE: Duration = Duration::from_millis(500);
 const BLANK_ROWS: usize = 6;
 const ROWS: usize = 3;
+const NEWEST: usize = 1;
 const OVERDRAW: Pixels = px(600.);
 const BLANK: &str = "Escreva o que você quer pensar ou construir";
 const MORE: &str = "Continue escrevendo";
@@ -59,6 +60,7 @@ pub struct Sheet {
     pub(super) scroll: ListState,
     pub(super) trades: Vec<Range<usize>>,
     pub(super) unfolded: HashSet<usize>,
+    pub(super) revealing: bool,
     pub(super) loss: Option<String>,
     pub(super) focus: FocusHandle,
     store: Rc<dyn Store>,
@@ -165,6 +167,7 @@ impl Sheet {
             scroll: ListState::new(1, ListAlignment::Top, OVERDRAW),
             trades: Vec::new(),
             unfolded: HashSet::new(),
+            revealing: false,
             _typing: typing,
         };
         sheet.settle(thread);
@@ -295,7 +298,7 @@ impl Sheet {
         for event in events {
             let lost = event == Event::Lost;
             if matches!(event, Event::Ask(_)) {
-                self.rise();
+                self.revealing = self.scroll.logical_scroll_top().item_ix <= NEWEST;
             }
             match event {
                 Event::Closed => self.talk = None,
@@ -439,6 +442,16 @@ impl Sheet {
             self.compose
                 .update(cx, |compose, cx| compose.set_auto_grow(least, most, cx));
         }
+    }
+
+    pub(super) fn reveal(&mut self, cx: &mut Context<Self>) {
+        self.scroll.scroll_to(ListOffset {
+            item_ix: NEWEST + 1,
+            offset_in_item: px(0.),
+        });
+        self.scroll
+            .scroll_by(-self.scroll.viewport_bounds().size.height);
+        cx.notify();
     }
 
     fn rise(&self) {

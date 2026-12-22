@@ -37,7 +37,7 @@ impl Sheet {
             };
             turn::menu(index, body, &turn.text)
         });
-        let trace = newest.then(|| self.trace()).flatten();
+        let activity = newest.then(|| self.activity(cx)).flatten();
         Some(
             div()
                 .relative()
@@ -52,7 +52,7 @@ impl Sheet {
                     )
                 })
                 .children(entries)
-                .children(trace)
+                .children(activity)
                 .into_any_element(),
         )
     }
@@ -96,7 +96,6 @@ impl Sheet {
                 div()
                     .pt_8()
                     .children(self.fault().map(|fault| fault.pb_8()))
-                    .children(self.asking(cx).map(|ask| ask.pb_16()))
                     .children(self.waiting(cx).map(|queue| queue.pb_16()))
                     .into_any_element(),
             ),
@@ -138,24 +137,35 @@ impl Sheet {
         let State::Working(step) = self.session.state() else {
             return None;
         };
-        let line = work::trace(step.as_ref())?;
+        work::trace(step.as_ref())
+    }
+
+    fn activity(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let doing = self.trace().or_else(|| self.asking(cx))?;
         let speaking =
             matches!(self.session.turns().last(), Some(turn) if turn.voice == Voice::Agent);
         Some(if speaking {
-            line.pt_3()
+            div().pt_4().child(doing)
         } else {
-            turn::entry(ui::claude()).pt_8().child(line)
+            turn::entry(ui::claude()).pt_8().child(doing)
         })
     }
 
-    fn stopper(&self, cx: &mut Context<Self>) -> Option<Button> {
-        matches!(self.session.state(), State::Working(_)).then(|| {
-            Button::new("stop")
+    fn aside(&self, cx: &mut Context<Self>) -> AnyElement {
+        match self.session.state() {
+            State::Idle => note("Ctrl Enter").into_any_element(),
+            State::Working(_) => Button::new("stop")
                 .ghost()
                 .icon(Icon::from(Glyph::Stop))
                 .label("Parar")
                 .on_click(cx.listener(|sheet, _, _, cx| sheet.stop(cx)))
-        })
+                .into_any_element(),
+            State::Waiting(_) => Button::new("reveal")
+                .ghost()
+                .label("Ver pedido")
+                .on_click(cx.listener(|sheet, _, _, cx| sheet.reveal(cx)))
+                .into_any_element(),
+        }
     }
 
     fn asking(&self, cx: &mut Context<Self>) -> Option<Div> {
@@ -179,7 +189,7 @@ impl Sheet {
                     .label(deny)
                     .on_click(cx.listener(move |sheet, _, _, cx| sheet.answer(&no, false, cx))),
             );
-        Some(turn::entry(ui::claude()).child(work::ask(ask, cx).child(buttons)))
+        Some(work::ask(ask, cx).child(buttons))
     }
 
     fn waiting(&self, cx: &mut Context<Self>) -> Option<Div> {
@@ -222,10 +232,7 @@ impl Sheet {
                     .py_3()
                     .child(self.picker(cx))
                     .child(div().flex_1())
-                    .child(match self.stopper(cx) {
-                        Some(stop) => stop.into_any_element(),
-                        None => note("Ctrl Enter").into_any_element(),
-                    })
+                    .child(self.aside(cx))
                     .child(
                         Button::new("send")
                             .primary()
@@ -328,7 +335,10 @@ impl Sheet {
 }
 
 impl Render for Sheet {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if std::mem::take(&mut self.revealing) {
+            cx.on_next_frame(window, |sheet, _, cx| sheet.reveal(cx));
+        }
         let (left, column) = (self.left(), self.column());
         let resting = self.resting();
         div()

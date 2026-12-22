@@ -115,6 +115,13 @@ impl Bench<'_> {
         })
     }
 
+    fn frames(&mut self, count: usize) {
+        for _ in 0..count {
+            self.cx.update(|window, cx| window.render_frame(cx));
+            self.cx.run_until_parked();
+        }
+    }
+
     fn shows(&mut self, id: impl Into<ElementId>) -> bool {
         let id = id.into();
         self.cx.update(|window, cx| {
@@ -573,4 +580,42 @@ fn a_reply_being_read_does_not_fold(cx: &mut TestAppContext) {
     desk.say(Event::Done);
     assert_eq!(desk.sent(), ["um", "dois"]);
     assert!((desk.top(("entry", 1usize)) - before).abs() < px(40.));
+}
+
+#[gpui_kit::test]
+fn a_permission_shows_below_the_reply_even_when_it_is_long(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("um");
+    desk.say(Event::Text("linha\n\n".repeat(60)));
+    desk.say(ask());
+    desk.frames(2);
+    desk.click("reveal");
+    desk.frames(2);
+    let allow = desk.top("allow");
+    assert!(allow > desk.top("send"), "{allow:?}");
+    assert!(allow < px(800.), "{allow:?}");
+}
+
+#[gpui_kit::test]
+fn a_permission_does_not_pull_who_reads_old_text(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("um");
+    desk.say(Event::Text("linha\n\n".repeat(60)));
+    desk.say(Event::Done);
+    desk.write("dois");
+    desk.click(("trade", 0usize));
+    desk.cx.update(|window, cx| {
+        window.render_frame(cx);
+        let delta = ScrollDelta::Pixels(point(px(0.), px(-900.)));
+        window.scroll(("entry", 2usize), delta, cx);
+    });
+    let before = desk.top(("entry", 1usize));
+    desk.say(ask());
+    desk.frames(3);
+    assert_eq!(desk.top(("entry", 1usize)), before);
+    desk.click("reveal");
+    desk.frames(2);
+    assert!(desk.shows("allow"));
 }
