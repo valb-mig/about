@@ -33,7 +33,7 @@ flowchart LR
 │       │   ├── context.md    nome no título e o texto que vale
 │       │   └── proposal.toml mudança que espera aprovação e a sessão que propôs
 │       └── sessions/<uuid>/
-│           ├── session.toml  título, pasta, trecho, ajuste, contextos ligados e id da conversa no agente
+│           ├── session.toml  título, pasta, trecho, ajuste, contextos ligados, origem da subsessão e id da conversa no agente
 │           ├── log.jsonl     uma fala por linha, com o tópico dela
 │           ├── draft.md      texto escrito e não enviado
 │           └── drafts/       respostas não enviadas, uma por tópico
@@ -75,6 +75,12 @@ Um contexto é uma nota curta da thread. O agente escreve, o usuário aprova, e 
 4. O texto vai junto da próxima mensagem de cada sessão que tem o contexto ligado, e só volta a ir se mudar. Desligar também é avisado.
 
 Uma sessão não muda um contexto desligado nela, nem passa por cima da proposta de outra sessão: o agente recebe o motivo e fala com o usuário. O usuário pode editar o texto direto no quadro, sem agente.
+
+## Subsessões
+
+A subsessão do usuário nasce de uma sessão, com ou sem um trecho selecionado, e abre num painel ao lado dela. É uma sessão comum com `origin` no `session.toml`: a primeira mensagem bifurca a conversa do Claude (`Start::Fork`), então ela já sabe o que foi dito e a principal nunca vê o que acontece ali. "Trazer conclusão" põe a última resposta no campo do tópico de origem, para o usuário revisar e enviar. Descartar a sessão leva as subsessões junto.
+
+A subsessão do agente é um agente de fundo dele, um `Errand`. Vive dentro da conversa que o abriu, e por isso aparece como uma linha no tópico: o que faz agora, o pedido de permissão, o botão de parar e, no fim, o relatório. Quando ele termina, o Claude volta a falar sozinho (`Event::Woke`), e a fala entra no mesmo tópico.
 
 ## Pausar
 

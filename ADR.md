@@ -81,3 +81,11 @@ A lista de sessões do próprio Claude Code (`ListAgents`) também fica escondid
 **Decision.** O contexto é uma nota da thread, ligada por sessão. O agente só propõe, pela ferramenta `propose_context`, e nada vale antes da aprovação. O texto vai numa mensagem normal, e não nas instruções da conversa, porque o Claude só lê as instruções no começo; `session.toml` guarda o que cada sessão já recebeu. A comparação entre o texto atual e o proposto usa o `similar`, que o GPUI Kit já trazia.
 
 **Consequences.** Ligar, desligar e mudar valem na próxima mensagem, sem reabrir a conversa. Desligar avisa o agente, mas não apaga o que ele já leu.
+
+## ADR-011: Subsessão do usuário é um fork, a do agente é uma linha
+
+**Context.** Uma dúvida lateral suja a conversa principal, e os agentes de fundo do Claude trabalhavam sem aparecer.
+
+**Decision.** A subsessão do usuário usa `--fork-session`, que copia a conversa até ali, mesmo com a principal trabalhando. Nada volta sozinho: a conclusão entra como texto do usuário, que edita e envia. O agente de fundo não vira sessão, porque vive no processo da principal e não recebe mensagens do usuário; o about só mostra o que ele faz, a partir das mensagens `task_*` do Claude Code.
+
+**Consequences.** Abrir uma subsessão custa a releitura da conversa copiada. Fechar o app ou trocar o ajuste do agente encerra os agentes de fundo, e a linha deles não fica gravada; a resposta que o Claude dá sobre eles fica.
