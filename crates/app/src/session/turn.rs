@@ -32,6 +32,12 @@ pub fn menu(index: usize, body: Div, text: &str, asker: Option<Asker>) -> impl I
         .context_menu(move |menu, window, cx| {
             let text = text.clone();
             let selected = TextSelection::has_selection(window, cx);
+            let menu = menu.when_some(ui::pointed(cx), |menu, link| {
+                let copy = PopupMenuItem::new("Copiar link").on_click(move |_, _, cx| {
+                    cx.write_to_clipboard(ClipboardItem::new_string(link.to_string()))
+                });
+                menu.item(copy).separator()
+            });
             menu.menu_with_disabled("Copiar", Box::new(Copy), !selected)
                 .item(
                     PopupMenuItem::new("Copiar mensagem").on_click(move |_, _, cx| {

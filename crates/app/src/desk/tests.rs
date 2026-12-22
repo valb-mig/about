@@ -1597,3 +1597,33 @@ fn the_page_follows_the_reply_until_you_scroll_up(cx: &mut TestAppContext) {
     desk.frames(2);
     assert!(desk.top(("answer", 0usize)) < desk.top("agent-button"));
 }
+
+#[gpui_kit::test]
+fn a_link_is_copied_from_its_menu(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("um");
+    desk.say(Event::Text(
+        "[Documentação](https://docs.rs/gpui)\n\nfim".into(),
+    ));
+    desk.say(Event::Done);
+    desk.frames(3);
+    let menu = |desk: &mut Bench, down: f32| {
+        let entry = desk.cx.update(|window, cx| {
+            window.render_frame(cx);
+            window.find(("entry", 1usize)).bounds()
+        });
+        let at = point(entry.left() + px(20.), entry.bottom() - px(down));
+        let (button, keys) = (MouseButton::Right, Modifiers::default());
+        desk.cx.simulate_mouse_move(at, None, keys);
+        desk.frames(2);
+        desk.cx.simulate_mouse_down(at, button, keys);
+        desk.cx.simulate_mouse_up(at, button, keys);
+        desk.cx.simulate_keystrokes("down enter");
+        desk.cx.run_until_parked();
+        let copied = desk.cx.read_from_clipboard();
+        copied.and_then(|item| item.text()).unwrap_or_default()
+    };
+    assert_eq!(menu(&mut desk, 52.), "https://docs.rs/gpui");
+    assert!(menu(&mut desk, 12.).contains("fim"));
+}

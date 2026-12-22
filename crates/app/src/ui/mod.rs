@@ -17,7 +17,7 @@ pub use glyph::Glyph;
 pub use margin::margin;
 pub use path::short;
 pub use proposal::{Judge, Verdict, proposal};
-pub use prose::prose;
+pub use prose::{pointed, prose};
 pub use time::ago;
 pub use tuner::{Change, mode, summary, tuner};
 pub use viewer::Viewer;
