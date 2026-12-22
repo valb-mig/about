@@ -1,0 +1,57 @@
+# Decisões de arquitetura
+
+## ADR-001: Interface com GPUI Kit
+
+**Context.** O about é um app desktop em que escrever é a parte principal. Precisa de um campo de texto grande, markdown que cresce enquanto o agente responde e seleção de trechos.
+
+**Decision.** Usar `gpui-kit`, que junta GPUI, componentes e ícones numa dependência só, com licença Apache-2.0. A versão fica fixa (`=1.1.0`), porque o kit lança versão quase toda semana.
+
+**Consequences.** Campo de texto, markdown e seleção vêm prontos. Atualizar o kit é um passo consciente, com a folha testada de novo.
+
+## ADR-002: Falar direto com o Claude Code
+
+**Context.** Existem dois caminhos até o Claude: o Agent Client Protocol, cujo adaptador exige Node, e o próprio `claude`, com JSON por linha na entrada e na saída.
+
+**Decision.** Abrir um processo `claude` por sessão ativa e conversar por `stream-json`. O core conhece só os ports `Agent` e `Talk`; o protocolo fica em `infra/claude`.
+
+**Consequences.** Não há dependência de Node, e parar, pedir permissão e responder ao vivo usam o mesmo processo. Parte do protocolo de controle é pouco documentada e pode mudar entre versões do Claude Code: os testes de `infra` guardam linhas de exemplo, e um teste ignorado por padrão conversa com o Claude instalado.
+
+## ADR-003: Sessões isoladas da configuração global
+
+**Context.** O Claude Code carrega o `CLAUDE.md`, os hooks e os servidores MCP do usuário. Isso faria todos os perfis responderem do mesmo jeito.
+
+**Decision.** Abrir o processo com `--setting-sources ""` e `--strict-mcp-config`. Na Home, onde o agente roda quando nada está anexado, ler, procurar e rodar comandos sempre pedem permissão.
+
+**Consequences.** Cada perfil parte do zero. Quem quiser as regras globais liga "Usar as minhas regras do Claude Code" no perfil.
+
+## ADR-004: Arquivos são a fonte da verdade
+
+**Context.** Threads precisam ser fáceis de exportar e sincronizar no futuro.
+
+**Decision.** Perfis, threads e sessões em TOML, contextos em Markdown e conversas em JSONL, uma mensagem por linha. SQLite só entra se a busca precisar, como índice que pode ser refeito.
+
+**Consequences.** Copiar a pasta de uma thread já é exportar o texto dela. A sessão interna do Claude fica na máquina e não vai junto.
+
+## ADR-005: Rust 1.100.1 fixado no projeto
+
+**Context.** O GPUI 0.3, base do `gpui-kit` 1.x, usa funções que estabilizaram no Rust 1.100. O Rust do sistema pode ser mais velho.
+
+**Decision.** Fixar a versão em `rust-toolchain.toml`. As tarefas do `justfile` põem `~/.cargo/bin` na frente do `PATH`, para o rustup escolher essa versão mesmo onde o sistema tem outro `cargo`.
+
+**Consequences.** Todo mundo compila com o mesmo Rust, com rustup instalado. Um `cargo build` direto, com o `cargo` do sistema, só funciona a partir da 1.100.
+
+## ADR-006: Campo de escrita sem estilo, com altura limitada à janela
+
+**Context.** O `Textarea` com estilo do kit mede o texto com e sem a margem interna. A largura alterna a cada quadro e o editor quebra o texto inteiro de novo: 207 ms por tecla com 11.600 palavras.
+
+**Decision.** Usar o `Textarea` de `gpui_kit::base`, sem margem, numa coluna de largura fixa. Ele cresce até a altura da janela e depois rola por dentro.
+
+**Consequences.** Cada tecla custa cerca de 9 ms, com mil ou com 11.600 palavras, numa compilação de desenvolvimento. O menu do botão direito do campo com estilo não vem junto.
+
+## ADR-007: Fontes em pesos fixos
+
+**Context.** O GPUI no Linux usa só o peso padrão de uma fonte variável, e o negrito sumia.
+
+**Decision.** Embutir Schibsted Grotesk e Source Serif 4 em arquivos de peso fixo, gerados das fontes variáveis do Google Fonts com o `instancer` do fontTools. As duas têm licença OFL, guardada ao lado delas.
+
+**Consequences.** Um peso novo pede um arquivo novo.
