@@ -1117,3 +1117,24 @@ fn the_field_opens_from_the_window_bar_once_there_are_topics(cx: &mut TestAppCon
     assert_eq!(desk.sent(), ["um", "dois"]);
     assert!(!desk.shows("send"));
 }
+
+#[gpui_kit::test]
+fn images_and_folders_are_picked_apart(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    let image = PathBuf::from("/tmp/capa.png");
+    for (keys, folders) in [("down enter", false), ("down down enter", true)] {
+        desk.click("attach");
+        desk.cx.simulate_keystrokes(keys);
+        desk.cx.run_until_parked();
+        let answer = image.clone();
+        desk.cx.simulate_path_prompt_response(move |options| {
+            assert_eq!((options.files, options.directories), (!folders, folders));
+            Some(vec![answer])
+        });
+        desk.cx.run_until_parked();
+    }
+    desk.sheet(|sheet, _| assert_eq!(sheet.head().attached, [PathBuf::from("/tmp/capa.png")]));
+    desk.write("olha a capa");
+    assert!(desk.sent()[0].contains("/tmp/capa.png"));
+}

@@ -15,7 +15,7 @@ use super::sheet::{CONTEXT, Noted, Sheet, Stop};
 use super::topic::blank;
 use super::{turn, work};
 use crate::theme;
-use crate::ui::{self, Change, Detach, Glyph};
+use crate::ui::{self, Change, Detach, Glyph, Take};
 
 const COLUMN: Pixels = px(720.);
 const MARGIN: Pixels = px(240.);
@@ -160,6 +160,10 @@ impl Sheet {
 
     fn writing(&self, width: Pixels, cx: &mut Context<Self>) -> Div {
         let blank = blank(&self.compose, cx);
+        let sheet = cx.entity();
+        let take: Take = Rc::new(move |paths, cx| {
+            sheet.update(cx, |sheet, cx| sheet.take(paths, cx));
+        });
         turn::entry(ui::user())
             .child(
                 turn::written(div())
@@ -173,19 +177,7 @@ impl Sheet {
                     .gap_3()
                     .py_3()
                     .child(self.picker(cx))
-                    .child(
-                        Button::new("attach")
-                            .ghost()
-                            .icon(Icon::from(Glyph::Attach))
-                            .map(|this| {
-                                if self.tight() {
-                                    this.tooltip("Anexar")
-                                } else {
-                                    this.label("Anexar")
-                                }
-                            })
-                            .on_click(cx.listener(|sheet, _, window, cx| sheet.attach(window, cx))),
-                    )
+                    .child(ui::attach(self.tight(), take))
                     .when(self.branches(), |this| {
                         this.child(
                             Button::new("branch")

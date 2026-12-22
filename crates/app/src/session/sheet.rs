@@ -22,7 +22,7 @@ use uuid::Uuid;
 
 use super::field::Field;
 use super::topic::{Answer, blank};
-use crate::ui::{self, Verdict};
+use crate::ui::Verdict;
 
 pub const CONTEXT: &str = "Sheet";
 const PAUSE: Duration = Duration::from_millis(500);
@@ -241,15 +241,6 @@ impl Sheet {
 
     pub(super) fn own(&self) -> &[PathBuf] {
         &self.head.attached
-    }
-
-    pub(super) fn attach(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let paths = ui::pick(cx);
-        cx.spawn_in(window, async move |sheet, cx| {
-            let paths = paths.await;
-            sheet.update(cx, |sheet, cx| sheet.take(paths, cx)).ok();
-        })
-        .detach();
     }
 
     pub fn take(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {

@@ -29,7 +29,7 @@ use uuid::Uuid;
 use crate::library::Library;
 use crate::session::{Desktop, Noted, Sheet};
 use crate::theme;
-use crate::ui::{self, Glyph, ago};
+use crate::ui::{Glyph, ago};
 
 use form::Form;
 use panel::Panel;
@@ -392,21 +392,13 @@ impl Desk {
         cx.notify();
     }
 
-    fn attach(&mut self, thread: Uuid, window: &mut Window, cx: &mut Context<Self>) {
-        let paths = ui::pick(cx);
-        cx.spawn_in(window, async move |desk, cx| {
-            let paths = paths.await;
-            desk.update(cx, |desk, cx| {
-                desk.library.edit(thread, |thread| {
-                    paths
-                        .into_iter()
-                        .for_each(|path| add(&mut thread.attached, path))
-                });
-                desk.settle(thread, cx);
-            })
-            .ok();
-        })
-        .detach();
+    fn attach(&mut self, thread: Uuid, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
+        self.library.edit(thread, |thread| {
+            paths
+                .into_iter()
+                .for_each(|path| add(&mut thread.attached, path))
+        });
+        self.settle(thread, cx);
     }
 
     fn detach(&mut self, thread: Uuid, path: &Path, cx: &mut Context<Self>) {

@@ -15,7 +15,7 @@ use super::spot::Spot;
 use super::{Desk, Sign};
 use crate::library::Shelf;
 use crate::theme;
-use crate::ui::{self, Detach, Glyph, ago};
+use crate::ui::{self, Detach, Glyph, Take, ago};
 
 const EDGE: Pixels = px(32.);
 const GAP: Pixels = px(16.);
@@ -315,17 +315,13 @@ impl Desk {
         let rows = attached
             .map(|paths| ui::files(paths, &detach))
             .unwrap_or_default();
+        let desk = cx.entity();
+        let take: Take = Rc::new(move |paths, cx| {
+            desk.update(cx, |desk, cx| desk.attach(thread, paths, cx));
+        });
         section("Arquivos", "Todas as sessões enxergam.")
             .children(rows)
-            .child(
-                Button::new("attach")
-                    .ghost()
-                    .icon(Icon::from(Glyph::Attach))
-                    .label("Anexar")
-                    .on_click(
-                        cx.listener(move |desk, _, window, cx| desk.attach(thread, window, cx)),
-                    ),
-            )
+            .child(ui::attach(false, take))
     }
 }
 
