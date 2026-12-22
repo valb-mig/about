@@ -132,6 +132,17 @@ impl Bench<'_> {
         self.cx.run_until_parked();
     }
 
+    fn pick(&mut self, topic: usize) {
+        self.cx.update(|window, cx| {
+            window.render_frame(cx);
+            window.hover("rail", cx);
+        });
+        self.cx.run_until_parked();
+        self.click(("stop", topic));
+        self.cx
+            .simulate_mouse_move(point(px(900.), px(790.)), None, Modifiers::default());
+    }
+
     fn top(&mut self, id: impl Into<ElementId>) -> Pixels {
         let id = id.into();
         self.cx.update(|window, cx| {
@@ -564,7 +575,7 @@ fn reading_an_old_exchange_is_not_pushed_by_a_new_reply(cx: &mut TestAppContext)
         desk.say(Event::Done);
     }
     desk.write("mais uma");
-    desk.click(("stop", 2usize));
+    desk.pick(2);
     desk.cx.update(|window, cx| {
         window.render_frame(cx);
         let delta = ScrollDelta::Pixels(point(px(0.), px(-300.)));
@@ -587,9 +598,9 @@ fn a_narrow_window_has_a_stop_for_each_topic(cx: &mut TestAppContext) {
     }
     assert!(desk.shows(("entry", 3usize)));
     assert!(!desk.shows(("entry", 1usize)));
-    desk.click(("stop", 1usize));
+    desk.pick(1);
     assert!(desk.shows(("entry", 1usize)) && !desk.shows(("entry", 3usize)));
-    desk.click(("stop", 0usize));
+    desk.pick(0);
     assert!(desk.shows(("entry", 3usize)) && !desk.shows(("entry", 1usize)));
 }
 
@@ -634,7 +645,7 @@ fn a_permission_does_not_pull_who_reads_old_text(cx: &mut TestAppContext) {
     desk.say(Event::Text("linha\n\n".repeat(60)));
     desk.say(Event::Done);
     desk.write("dois");
-    desk.click(("stop", 1usize));
+    desk.pick(1);
     desk.cx.update(|window, cx| {
         window.render_frame(cx);
         let delta = ScrollDelta::Pixels(point(px(0.), px(-900.)));
@@ -743,7 +754,7 @@ fn an_answer_goes_on_in_its_topic(cx: &mut TestAppContext) {
     assert!(desk.top(("entry", 2usize)) < desk.top(("entry", 4usize)));
     assert!(desk.top(("entry", 5usize)) < desk.top(("answer", 2usize)));
 
-    desk.click(("stop", 1usize));
+    desk.pick(1);
     desk.click(("answer", 0usize));
     desk.write("e o trovão?");
     assert!(desk.sent()[3].contains("começou com: som"));
@@ -969,7 +980,7 @@ fn a_background_agent_asks_and_reports_while_you_go_on(cx: &mut TestAppContext) 
     desk.say(Event::Done);
     assert_eq!(desk.turns().last().unwrap(), "O banco B ganhou.");
     assert!(!desk.shows(("errand", 0usize)));
-    desk.click(("stop", 0usize));
+    desk.pick(0);
     assert!(desk.shows(("errand", 0usize)));
     let mut desk = open(&room, desk.cx);
     let spot = desk.desk.read_with(desk.cx, |desk, _| {
@@ -1369,14 +1380,14 @@ fn a_wide_window_lists_the_topics_beside_the_chosen_one(cx: &mut TestAppContext)
     desk.write("dois");
     desk.say(Event::Done);
     assert!(desk.shows(("entry", 1usize)) && !desk.shows(("entry", 0usize)));
-    assert!(!desk.shows(("stop", 0usize)));
+    assert!(!desk.shows("rail"));
     desk.click(("index", 1usize));
     assert!(desk.shows(("entry", 0usize)) && !desk.shows(("entry", 1usize)));
     desk.write("três");
     assert!(desk.shows(("entry", 2usize)) && !desk.shows(("entry", 0usize)));
     desk.cx.simulate_resize(size(px(1300.), px(900.)));
     desk.cx.run_until_parked();
-    assert!(!desk.shows(("index", 0usize)) && desk.shows(("stop", 0usize)));
+    assert!(!desk.shows(("index", 0usize)) && desk.shows("rail"));
 }
 
 #[gpui_kit::test]
