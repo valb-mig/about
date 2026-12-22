@@ -20,8 +20,6 @@ pub enum Glyph {
     Check,
     Gear,
     Close,
-    Expand,
-    Shrink,
 }
 
 impl From<Glyph> for Icon {
@@ -44,8 +42,6 @@ impl From<Glyph> for Icon {
             Glyph::Check => include_bytes!("../../../../assets/icons/atual.svg"),
             Glyph::Gear => include_bytes!("../../../../assets/icons/ajustes.svg"),
             Glyph::Close => include_bytes!("../../../../assets/icons/fechar.svg"),
-            Glyph::Expand => include_bytes!("../../../../assets/icons/expandir.svg"),
-            Glyph::Shrink => include_bytes!("../../../../assets/icons/recolher.svg"),
             Glyph::Attach => include_bytes!("../../../../assets/icons/anexar.svg"),
         })
     }
