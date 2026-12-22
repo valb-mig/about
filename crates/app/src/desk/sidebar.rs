@@ -13,6 +13,8 @@ use crate::library::Shelf;
 use crate::theme;
 use crate::ui::Glyph;
 
+const STEP: Pixels = px(18.);
+
 impl Desk {
     pub fn sidebar(
         &self,
@@ -142,7 +144,7 @@ impl Desk {
                 div()
                     .child(row)
                     .when(!inside.is_empty(), |this| {
-                        this.child(limb().ml(px(24.)).children(inside))
+                        this.child(limb().children(inside))
                     })
                     .into_any_element()
             })
@@ -170,7 +172,7 @@ impl Desk {
             .items_center()
             .gap(px(6.))
             .h(px(if thread { 36. } else { 30. }))
-            .pl_1()
+            .pl(px(4.) + STEP * self.depth(spot) as f32)
             .pr_2()
             .rounded(px(6.))
             .cursor_pointer()
@@ -237,6 +239,24 @@ impl Desk {
         row.into_any_element()
     }
 
+    fn depth(&self, spot: Spot) -> usize {
+        let nested = usize::from(self.parent(spot).is_some());
+        if !self.scope.wide() {
+            return nested;
+        }
+        match spot {
+            Spot::Thread(_) => 0,
+            Spot::Folder(..) => 1,
+            Spot::Session(thread, session) => {
+                let root = self.parent(spot).map_or(session, Spot::id);
+                let shelf = self.library.shelf(thread);
+                let folder = self.library.head(thread, root).and_then(|head| head.folder);
+                let folder = folder.filter(|id| shelf.is_some_and(|shelf| shelf.thread.holds(*id)));
+                1 + usize::from(folder.is_some()) + nested
+            }
+        }
+    }
+
     fn flip(&mut self, id: Uuid, cx: &mut Context<Self>) {
         if !self.folded.remove(&id) {
             self.folded.insert(id);
@@ -267,14 +287,7 @@ pub fn mark(sign: Sign) -> Option<Div> {
 }
 
 fn limb() -> Div {
-    div()
-        .flex()
-        .flex_col()
-        .gap(px(1.))
-        .ml(px(10.))
-        .pl(px(6.))
-        .border_l_1()
-        .border_color(rgb(theme::LINE))
+    div().flex().flex_col().gap(px(1.))
 }
 
 pub fn heading(text: &'static str) -> Div {
