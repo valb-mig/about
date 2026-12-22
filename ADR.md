@@ -22,7 +22,7 @@
 
 **Decision.** Abrir o processo com `--setting-sources ""` e `--strict-mcp-config`. Na Home, onde o agente roda quando nada está anexado, ler, procurar e rodar comandos sempre pedem permissão.
 
-A lista de sessões do próprio Claude Code (`ListAgents`) também fica escondida, porque mostraria conversas de fora do perfil.
+A lista de sessões do próprio Claude Code (`ListAgents`) também fica escondida, porque mostraria conversas de fora do perfil, e a memória automática dele fica desligada: ela é por pasta, valeria para todos os perfis e concorreria com os contextos da thread.
 
 **Consequences.** Cada perfil parte do zero. Quem quiser as regras globais liga "Usar as minhas regras do Claude Code" no perfil.
 
@@ -73,3 +73,11 @@ A lista de sessões do próprio Claude Code (`ListAgents`) também fica escondid
 **Decision.** O campo do topo abre um tópico, e cada tópico aberto tem o próprio campo de resposta. Cada fala guarda o `topic` dela, e a ordem dos tópicos vem da última fala. Todos usam a mesma conversa com o agente; quando o usuário muda de tópico, o about avisa numa linha antes da mensagem, que não aparece na folha.
 
 **Consequences.** O histórico vira uma lista de assuntos. O agente lembra dos outros tópicos da sessão, então isolar um assunto de verdade continua sendo papel de outra sessão ou de uma subsessão. Falas gravadas antes dos tópicos abrem um tópico por pergunta, com id calculado da posição, sempre o mesmo.
+
+## ADR-010: Contextos escritos pelo agente e aprovados pelo usuário
+
+**Context.** Uma decisão tomada numa sessão precisava ser recontada nas outras, e a memória automática do Claude guarda por conta própria, sem o usuário ver.
+
+**Decision.** O contexto é uma nota da thread, ligada por sessão. O agente só propõe, pela ferramenta `propose_context`, e nada vale antes da aprovação. O texto vai numa mensagem normal, e não nas instruções da conversa, porque o Claude só lê as instruções no começo; `session.toml` guarda o que cada sessão já recebeu. A comparação entre o texto atual e o proposto usa o `similar`, que o GPUI Kit já trazia.
+
+**Consequences.** Ligar, desligar e mudar valem na próxima mensagem, sem reabrir a conversa. Desligar avisa o agente, mas não apaga o que ele já leu.

@@ -15,7 +15,7 @@ flowchart LR
 
 | Crate | O que guarda |
 | --- | --- |
-| `crates/core` | Perfil, thread, sessão, falas e os ports `Agent` e `Store` |
+| `crates/core` | Perfil, thread, contexto, sessão, falas e os ports `Agent` e `Store` |
 | `crates/infra` | `claude`: processo, protocolo e tradução. `disk`: arquivos |
 | `crates/app` | `desk`: janela, lateral e quadro. `session`: a folha. `library`: o que está aberto do disco |
 
@@ -29,12 +29,15 @@ flowchart LR
 │   ├── profile.md            como o agente deve responder
 │   └── threads/<uuid>/
 │       ├── thread.toml       nome, pastas e anexos
+│       ├── contexts/<uuid>/
+│       │   ├── context.md    nome no título e o texto que vale
+│       │   └── proposal.toml mudança que espera aprovação e a sessão que propôs
 │       └── sessions/<uuid>/
-│           ├── session.toml  título, pasta, trecho, ajuste e id da conversa no agente
+│           ├── session.toml  título, pasta, trecho, ajuste, contextos ligados e id da conversa no agente
 │           ├── log.jsonl     uma fala por linha, com o tópico dela
 │           ├── draft.md      texto escrito e não enviado
 │           └── drafts/       respostas não enviadas, uma por tópico
-└── trash/<uuid>/             threads e sessões descartadas
+└── trash/<uuid>/             threads, sessões e contextos descartados
 ```
 
 `ABOUT_DIR` põe tudo em outra pasta. Uma linha estragada no `log.jsonl` custa só ela mesma, e um arquivo ilegível não esconde os outros.
@@ -61,6 +64,17 @@ Aprovar um plano tira a sessão do modo "Só planeja", e o plano fica no texto.
 Anexos da sessão vêm antes dos da thread. A primeira pasta é onde o agente roda, as outras entram no alcance dele, e a lista vai junto da mensagem só quando muda. Ler algo anexado não pede permissão, porque anexar já é permitir.
 
 O about oferece ao agente uma ferramenta, `sessions`, que devolve as outras sessões da thread com estado e última fala. O pedido chega como `Event::Call`, e a janela responde com `Talk::tell`.
+
+## Contextos
+
+Um contexto é uma nota curta da thread. O agente escreve, o usuário aprova, e cada sessão liga os que quer.
+
+1. O agente chama `propose_context` com o nome e o texto inteiro. O about grava a proposta e responde que nada mudou ainda.
+2. O pedido aparece embaixo da resposta e no quadro da thread. Contexto novo mostra o texto; mudança mostra o que sai e o que entra.
+3. Aprovar grava o texto e liga o contexto na sessão que propôs. Recusar descarta a proposta, e um contexto que nunca foi aprovado some junto.
+4. O texto vai junto da próxima mensagem de cada sessão que tem o contexto ligado, e só volta a ir se mudar. Desligar também é avisado.
+
+Uma sessão não muda um contexto desligado nela, nem passa por cima da proposta de outra sessão: o agente recebe o motivo e fala com o usuário. O usuário pode editar o texto direto no quadro, sem agente.
 
 ## Pausar
 
