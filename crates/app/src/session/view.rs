@@ -223,17 +223,6 @@ impl Sheet {
             )
     }
 
-    fn request(&self, cx: &mut Context<Self>) -> Option<Button> {
-        let waiting = matches!(self.session.state(), State::Waiting(_));
-        waiting.then(|| {
-            Button::new("reveal")
-                .ghost()
-                .small()
-                .label("Ver pedido")
-                .on_click(cx.listener(|sheet, _, _, cx| sheet.reveal(cx)))
-        })
-    }
-
     fn opener(&self, cx: &mut Context<Self>) -> Option<Button> {
         let offered = self.started() && self.head().origin.is_none();
         offered.then(|| {
@@ -471,7 +460,7 @@ impl Render for Sheet {
                     .border_color(rgb(theme::LINE))
                     .child(self.picker(cx))
                     .child(div().flex_1())
-                    .children(self.request(cx))
+                    .children(self.requests(cx))
                     .children(self.opener(cx)),
             )
     }

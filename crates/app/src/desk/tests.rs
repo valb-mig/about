@@ -630,7 +630,7 @@ fn a_permission_shows_below_the_reply_even_when_it_is_long(cx: &mut TestAppConte
     desk.say(Event::Text("linha\n\n".repeat(60)));
     desk.say(ask());
     desk.frames(2);
-    desk.click("reveal");
+    desk.sheet(|sheet, cx| sheet.reveal(cx));
     desk.frames(2);
     let allow = desk.top("allow");
     assert!(allow > px(0.) && allow < desk.top("add-topic"), "{allow:?}");
@@ -655,9 +655,12 @@ fn a_permission_does_not_pull_who_reads_old_text(cx: &mut TestAppContext) {
     desk.say(ask());
     desk.frames(3);
     assert_eq!(desk.top(("entry", 1usize)), before);
-    desk.click("reveal");
-    desk.frames(2);
-    assert!(desk.shows("allow"));
+    assert!(!desk.shows("allow"));
+    desk.click("requests-button");
+    desk.click("allow");
+    assert_eq!(desk.fake.0.borrow().answers, [("a1".to_owned(), true)]);
+    assert!(!desk.shows("requests-button"));
+    assert_eq!(desk.top(("entry", 1usize)), before);
 }
 
 #[gpui_kit::test]
