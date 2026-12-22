@@ -218,9 +218,12 @@ impl Desk {
         )
     }
 
-    pub fn topics(&self, cx: &mut Context<Self>) -> Div {
+    pub fn topics(&self, cx: &mut Context<Self>) -> Option<Div> {
         let root = self.parent(self.at).unwrap_or(self.at);
         let sheet = self.known(root.id(), cx);
+        if sheet.as_ref().is_some_and(|sheet| sheet.read(cx).indexed()) {
+            return None;
+        }
         let topics = sheet.as_ref().map(|sheet| sheet.read(cx).index());
         let rows = topics.unwrap_or_default().into_iter().enumerate();
         let rows = rows.map(|(index, (topic, name))| {
@@ -244,9 +247,11 @@ impl Desk {
                     }
                 })
         });
-        div()
-            .pt_4()
-            .child(heading("Tópicos").px_2())
-            .children(rows.collect::<Vec<_>>())
+        Some(
+            div()
+                .pt_4()
+                .child(heading("Tópicos").px_2())
+                .children(rows.collect::<Vec<_>>()),
+        )
     }
 }

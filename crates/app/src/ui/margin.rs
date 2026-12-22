@@ -2,9 +2,9 @@ use gpui_kit::*;
 
 const EDGE: Pixels = px(8.);
 
-pub fn margin(left: Pixels, width: Pixels) -> Stateful<Div> {
+pub fn margin(id: &'static str, left: Pixels, width: Pixels) -> Stateful<Div> {
     div()
-        .id("margin")
+        .id(id)
         .absolute()
         .top_0()
         .bottom_0()

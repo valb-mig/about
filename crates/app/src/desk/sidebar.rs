@@ -77,7 +77,7 @@ impl Desk {
             }
             Scope::Session(thread, session) => tree
                 .children(self.leaves(thread, &[session], cx))
-                .child(self.topics(cx)),
+                .children(self.topics(cx)),
         }
     }
 

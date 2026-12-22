@@ -74,6 +74,7 @@ pub struct Sheet {
     pub(super) scroll: ListState,
     pub(super) topics: Vec<Topic>,
     pub(super) unfolded: HashSet<Uuid>,
+    pub(super) chosen: Option<Uuid>,
     pub(super) answers: HashMap<Uuid, Answer>,
     pub(super) revealing: bool,
     composing: bool,
@@ -171,6 +172,7 @@ impl Sheet {
             scroll: ListState::new(1, ListAlignment::Top, OVERDRAW),
             topics: Vec::new(),
             unfolded: HashSet::new(),
+            chosen: None,
             answers: HashMap::new(),
             moving: false,
             revealing: false,
@@ -233,7 +235,18 @@ impl Sheet {
         topics.collect()
     }
 
+    pub(super) fn shown(&self) -> Option<Uuid> {
+        let known = |id: &Uuid| self.topics.iter().any(|topic| topic.id == *id);
+        let first = self.topics.first().map(|topic| topic.id);
+        self.chosen.filter(known).or(first)
+    }
+
     pub fn visit(&mut self, topic: Uuid, cx: &mut Context<Self>) {
+        if self.indexed() {
+            self.chosen = Some(topic);
+            self.rise();
+            return cx.notify();
+        }
         let index = self.topics.iter().position(|item| item.id == topic);
         let Some(index) = index else { return };
         if index > 0 {
@@ -860,6 +873,7 @@ impl Sheet {
     }
 
     pub fn reveal(&mut self, cx: &mut Context<Self>) {
+        self.chosen = None;
         self.scroll.scroll_to(ListOffset {
             item_ix: NEWEST + 1,
             offset_in_item: px(0.),
@@ -903,6 +917,11 @@ impl Sheet {
         };
         if !self.moving && !self.resting() {
             self.unfolded.insert(last);
+        }
+        if self.moving {
+            self.chosen = None;
+        } else {
+            self.chosen.get_or_insert(last);
         }
         self.unfolded.remove(&first);
         if let Some(from) = before.iter().position(|topic| topic.id == first) {

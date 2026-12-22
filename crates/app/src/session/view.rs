@@ -20,8 +20,10 @@ use crate::ui::{self, Change, Detach, Files, Glyph, Look, Take};
 const COLUMN: Pixels = px(720.);
 const MARGIN: Pixels = px(240.);
 const GAP: Pixels = px(48.);
+const FULL: Pixels = px(1256.);
 const EDGE: Pixels = px(32.);
 const TOP: Pixels = px(32.);
+const INDEX: Pixels = px(200.);
 const STATUS: Pixels = px(36.);
 const TIGHT: Pixels = px(600.);
 
@@ -53,6 +55,10 @@ impl Sheet {
         )
     }
 
+    pub fn indexed(&self) -> bool {
+        self.room.width >= FULL + EDGE * 2.
+    }
+
     fn wide(&self) -> bool {
         self.room.width >= COLUMN + GAP + MARGIN + EDGE * 2.
     }
@@ -66,7 +72,9 @@ impl Sheet {
     }
 
     fn left(&self) -> Pixels {
-        let content = if self.wide() {
+        let content = if self.indexed() {
+            return (self.room.width - FULL) / 2. + INDEX + GAP;
+        } else if self.wide() {
             COLUMN + GAP + MARGIN
         } else {
             self.column()
@@ -409,9 +417,15 @@ impl Render for Sheet {
                             .child(list(self.scroll.clone(), cx.processor(Self::item)).size_full())
                             .vertical_scrollbar(&self.scroll),
                     )
+                    .when(self.indexed() && self.started(), |this| {
+                        this.child(
+                            ui::margin("index", left - GAP - INDEX, INDEX)
+                                .child(self.index_column(cx).pt(TOP + px(4.)).pb_8()),
+                        )
+                    })
                     .when(self.wide(), |this| {
                         this.child(
-                            ui::margin(left + COLUMN + GAP, MARGIN)
+                            ui::margin("margin", left + COLUMN + GAP, MARGIN)
                                 .child(self.details(cx).pt(TOP + px(4.)).pb_8()),
                         )
                     }),

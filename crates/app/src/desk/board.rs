@@ -137,7 +137,10 @@ impl Desk {
                 ),
             )
             .when(wide, |this| {
-                this.child(ui::margin(left + width + SPLIT, MARGIN).child(extras.pt(EDGE).pb_8()))
+                this.child(
+                    ui::margin("margin", left + width + SPLIT, MARGIN)
+                        .child(extras.pt(EDGE).pb_8()),
+                )
             })
     }
 

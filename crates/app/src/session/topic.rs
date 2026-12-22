@@ -39,7 +39,11 @@ impl Sheet {
     ) -> Option<AnyElement> {
         let topic = self.topics.get(index)?.clone();
         let newest = index == 0;
-        if !newest && !self.unfolded.contains(&topic.id) {
+        let alone = self.indexed();
+        if alone && self.shown() != Some(topic.id) {
+            return None;
+        }
+        if !newest && !alone && !self.unfolded.contains(&topic.id) {
             return Some(self.folded(&topic, cx).into_any_element());
         }
         let answer = self.answer_field(&topic, window, cx);
@@ -65,7 +69,7 @@ impl Sheet {
             div()
                 .relative()
                 .pb_12()
-                .when(!newest, |this| {
+                .when(!newest && !alone, |this| {
                     this.pt_6().child(
                         arrow(Glyph::Down, px(30.))
                             .id(("fold", first))

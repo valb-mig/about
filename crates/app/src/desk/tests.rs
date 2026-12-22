@@ -1367,3 +1367,24 @@ fn a_session_is_brought_back_from_its_window(cx: &mut TestAppContext) {
     desk.write("dois");
     assert_eq!(desk.turns(), ["um", "olá", "dois"]);
 }
+
+#[gpui_kit::test]
+fn a_wide_window_lists_the_topics_beside_the_chosen_one(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.cx.simulate_resize(size(px(1800.), px(900.)));
+    desk.cx.run_until_parked();
+    desk.write("um");
+    desk.say(Event::Done);
+    desk.write("dois");
+    desk.say(Event::Done);
+    assert!(desk.shows(("entry", 1usize)) && !desk.shows(("entry", 0usize)));
+    assert!(!desk.shows(("trade", 0usize)));
+    desk.click(("index", 1usize));
+    assert!(desk.shows(("entry", 0usize)) && !desk.shows(("entry", 1usize)));
+    desk.write("três");
+    assert!(desk.shows(("entry", 2usize)) && !desk.shows(("entry", 0usize)));
+    desk.cx.simulate_resize(size(px(1300.), px(900.)));
+    desk.cx.run_until_parked();
+    assert!(!desk.shows(("index", 0usize)) && desk.shows(("trade", 0usize)));
+}
