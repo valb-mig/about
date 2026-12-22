@@ -1,7 +1,10 @@
+use std::rc::Rc;
+
 use gpui_kit::base::input::{Copy, Paste};
 use gpui_kit::base::{SelectableText, TextSelection};
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
 use gpui_kit::component::text::{TextView, TextViewState};
+use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use crate::{theme, ui};
@@ -17,7 +20,9 @@ pub fn agent(reply: &Entity<TextViewState>) -> Div {
     entry(ui::claude()).child(ui::prose(TextView::new(reply), px(17.)).max_w(px(620.)))
 }
 
-pub fn menu(index: usize, body: Div, text: &str) -> impl IntoElement + use<> {
+pub type Asker = Rc<dyn Fn(String, &mut App)>;
+
+pub fn menu(index: usize, body: Div, text: &str, asker: Option<Asker>) -> impl IntoElement + use<> {
     let text = SharedString::from(text.to_owned());
     body.id(("entry", index))
         .test_support()
@@ -32,6 +37,17 @@ pub fn menu(index: usize, body: Div, text: &str) -> impl IntoElement + use<> {
                 )
                 .separator()
                 .menu("Colar", Box::new(Paste))
+                .when_some(asker.clone(), |menu, asker| {
+                    let passage = TextSelection::selected_text(window, cx);
+                    let label = if passage.trim().is_empty() {
+                        "Abrir subsessão"
+                    } else {
+                        "Perguntar sobre o trecho"
+                    };
+                    let ask = PopupMenuItem::new(label)
+                        .on_click(move |_, _, cx| asker(passage.clone(), cx));
+                    menu.separator().item(ask)
+                })
         })
 }
 

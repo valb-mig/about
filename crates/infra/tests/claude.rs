@@ -2,7 +2,7 @@ use std::env::temp_dir;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
 
-use about_core::agent::{Agent, Brief, Effort, Event, Mode, Tool, Tuning};
+use about_core::agent::{Agent, Brief, Effort, Event, Mode, Start, Tool, Tuning};
 use about_infra::claude::Claude;
 use uuid::Uuid;
 
@@ -32,7 +32,7 @@ fn a_real_conversation_streams_asks_and_stops() {
     std::fs::write(folder.join("nota.txt"), "o número é 42").unwrap();
     let brief = Brief {
         session: Uuid::now_v7(),
-        resumed: false,
+        start: Start::New,
         folder: folder.clone(),
         reach: Vec::new(),
         guarded: true,
@@ -73,7 +73,7 @@ fn a_real_conversation_streams_asks_and_stops() {
 fn a_conversation_claude_forgot_is_reported_as_lost() {
     let brief = Brief {
         session: Uuid::now_v7(),
-        resumed: true,
+        start: Start::Resume,
         folder: temp_dir(),
         reach: Vec::new(),
         guarded: false,
@@ -99,7 +99,7 @@ fn a_conversation_claude_forgot_is_reported_as_lost() {
 fn a_reopened_conversation_remembers() {
     let mut brief = Brief {
         session: Uuid::now_v7(),
-        resumed: false,
+        start: Start::New,
         folder: temp_dir(),
         reach: Vec::new(),
         guarded: false,
@@ -121,7 +121,7 @@ fn a_reopened_conversation_remembers() {
         next(&events, |event| *event == Event::Done).1
     };
     ask(&brief, "A palavra combinada é abacate. Diga ok.");
-    brief.resumed = true;
+    brief.start = Start::Resume;
     brief.tuning = Tuning {
         model: "sonnet".into(),
         effort: Some(Effort::Low),
@@ -137,7 +137,7 @@ fn a_reopened_conversation_remembers() {
 fn the_agent_asks_about_the_other_sessions() {
     let brief = Brief {
         session: Uuid::now_v7(),
-        resumed: false,
+        start: Start::New,
         folder: temp_dir(),
         reach: Vec::new(),
         guarded: false,
@@ -172,7 +172,7 @@ fn the_agent_asks_about_the_other_sessions() {
 fn the_agent_writes_a_context() {
     let brief = Brief {
         session: Uuid::now_v7(),
-        resumed: false,
+        start: Start::New,
         folder: temp_dir(),
         reach: Vec::new(),
         guarded: false,
@@ -205,4 +205,51 @@ fn the_agent_writes_a_context() {
     )
     .unwrap();
     next(&events, |event| *event == Event::Done);
+}
+
+#[test]
+#[ignore = "talks to the installed Claude Code"]
+fn a_branch_remembers_and_leaves_the_original_alone() {
+    let main = Brief {
+        session: Uuid::now_v7(),
+        start: Start::New,
+        folder: temp_dir(),
+        reach: Vec::new(),
+        guarded: false,
+        tuning: Tuning {
+            model: "haiku".into(),
+            effort: None,
+            mode: Mode::Ask,
+        },
+        manner: String::new(),
+        inherit: false,
+    };
+    let open = |brief: &Brief| {
+        let (sender, events) = channel();
+        let sink = Box::new(move |event| {
+            sender.send(event).ok();
+        });
+        (Claude.open(brief, sink).unwrap(), events)
+    };
+    let (mut talk, events) = open(&main);
+    talk.send("A palavra combinada é abacate. Diga ok.")
+        .unwrap();
+    next(&events, |event| *event == Event::Done);
+    talk.send("Escreva 300 palavras sobre café.").unwrap();
+    next(&events, |event| matches!(event, Event::Text(_)));
+    let (mut branch, heard) = open(&Brief {
+        session: Uuid::now_v7(),
+        start: Start::Fork(main.session),
+        ..main.clone()
+    });
+    branch
+        .send("A nova palavra é limão. Qual era a antiga?")
+        .unwrap();
+    let (_, text) = next(&heard, |event| *event == Event::Done);
+    assert!(text.to_lowercase().contains("abacate"), "{text}");
+    next(&events, |event| *event == Event::Done);
+    talk.send("Qual é a palavra combinada? Responda só ela.")
+        .unwrap();
+    let (_, text) = next(&events, |event| *event == Event::Done);
+    assert!(text.to_lowercase().contains("abacate"), "{text}");
 }

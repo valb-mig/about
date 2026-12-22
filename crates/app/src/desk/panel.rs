@@ -18,6 +18,7 @@ use crate::theme;
 use crate::ui::{self, Glyph, Judge, Verdict};
 
 pub const PANEL: Pixels = px(440.);
+pub const LEAST: Pixels = px(320.);
 
 pub struct Panel {
     context: Uuid,

@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use about_core::agent::{
-    Agent, Ask, Brief, Call, End, Event, Fault, Mode, News, Offer, Sink, Step, Talk, Tool,
+    Agent, Ask, Brief, Call, End, Event, Fault, Mode, News, Offer, Sink, Start, Step, Talk, Tool,
 };
 use about_core::context::Context as Note;
 use about_core::store::{Place, Store as _};
@@ -454,7 +454,7 @@ fn a_new_mode_counts_from_the_next_message(cx: &mut TestAppContext) {
     let briefs = desk.fake.0.borrow().briefs.clone();
     assert_eq!(briefs.len(), 2);
     assert_eq!(briefs[1].tuning.mode, Mode::Plan);
-    assert!(briefs[1].resumed);
+    assert_eq!(briefs[1].start, Start::Resume);
     assert_eq!(briefs[1].session, briefs[0].session);
 }
 
@@ -991,4 +991,102 @@ fn a_background_agent_stops_alone(cx: &mut TestAppContext) {
     assert_eq!(desk.fake.0.borrow().ended, ["t1"]);
     desk.say(errand(News::Ended(End::Stopped)));
     assert!(!desk.shows(("errand-end", 0usize)));
+}
+
+fn branched<'a>(room: &Room, cx: &'a mut TestAppContext) -> (Bench<'a>, Spot) {
+    let mut desk = open(room, cx);
+    desk.write("quero Pix");
+    desk.say(Event::Text("O banco avisa.".into()));
+    desk.say(Event::Done);
+    let parent = desk.at();
+    desk.click("branch");
+    (desk, parent)
+}
+
+#[gpui_kit::test]
+fn a_branch_copies_the_conversation_and_brings_its_conclusion(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let (mut desk, parent) = branched(&room, cx);
+    assert_ne!(desk.at(), parent);
+    desk.write("e se não avisar?");
+    let briefs = desk.fake.0.borrow().briefs.clone();
+    assert_eq!(briefs[1].start, Start::Fork(briefs[0].session));
+    let sent = desk.sent()[1].clone();
+    assert!(sent.contains("subsessão temporária"), "{sent}");
+    desk.say(Event::Text("Confere a cada minuto.".into()));
+    desk.say(Event::Done);
+    desk.write("certo?");
+    assert_eq!(desk.sent()[2], "certo?");
+    desk.say(Event::Text("Certo.".into()));
+    desk.say(Event::Done);
+    desk.click("bring");
+    assert_eq!(desk.at(), parent);
+    assert_eq!(desk.turns(), ["quero Pix", "O banco avisa."]);
+    desk.cx.simulate_keystrokes("ctrl-enter");
+    let brought = desk.turns()[2].clone();
+    assert_eq!(brought, "Conclusão de \"e se não avisar?\":\n\nCerto.");
+}
+
+#[gpui_kit::test]
+fn an_unused_branch_leaves_nothing_and_a_session_takes_its_branches(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let (mut desk, parent) = branched(&room, cx);
+    let heads = |desk: &mut Bench| {
+        desk.desk.read_with(desk.cx, |desk, _| {
+            let shelf = &desk.library.shelves[0];
+            (shelf.heads.len(), shelf.mains().count())
+        })
+    };
+    assert_eq!(heads(&mut desk), (2, 1));
+    desk.click("close");
+    assert_eq!((desk.at(), heads(&mut desk)), (parent, (1, 1)));
+    desk.click("branch");
+    desk.write("fica");
+    let branch = desk.at();
+    desk.click("discard-branch");
+    assert_eq!((desk.at(), heads(&mut desk)), (parent, (1, 1)));
+    assert_ne!(branch, parent);
+    desk.click("branch");
+    desk.write("vai junto");
+    let whole = desk.desk.clone();
+    desk.cx.update(|window, cx| {
+        whole.update(cx, |desk, cx| desk.discard(parent, window, cx));
+    });
+    assert_eq!(heads(&mut desk), (0, 0));
+    assert_eq!(desk.at(), Spot::Thread(parent.thread()));
+}
+
+#[gpui_kit::test]
+fn a_branch_of_a_forgotten_conversation_is_told_the_past(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let (mut desk, _) = branched(&room, cx);
+    desk.write("e se não avisar?");
+    desk.say(Event::Lost);
+    let last = desk.fake.0.borrow().briefs.last().unwrap().clone();
+    assert_eq!(last.start, Start::New);
+    let sent = desk.sent().last().unwrap().clone();
+    assert!(sent.contains("quero Pix"), "{sent}");
+    assert!(sent.ends_with("e se não avisar?"), "{sent}");
+}
+
+#[gpui_kit::test]
+fn a_selected_passage_opens_a_branch_about_it(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("palavra");
+    desk.say(Event::Text("ok".into()));
+    desk.say(Event::Done);
+    desk.cx.update(|window, cx| {
+        window.render_frame(cx);
+        let area = window.find(("entry", 0usize)).bounds();
+        let from = point(area.left() + px(1.), area.bottom() - px(12.));
+        window.drag(from, from + point(px(300.), px(0.)), cx);
+        window.right_click(("entry", 0usize), cx);
+    });
+    desk.cx.run_until_parked();
+    desk.cx.simulate_keystrokes("up enter");
+    desk.cx.run_until_parked();
+    desk.write("o que é?");
+    let sent = desk.sent()[1].clone();
+    assert!(sent.contains("> palavra"), "{sent}");
 }

@@ -1,4 +1,5 @@
 mod board;
+mod branch;
 mod context;
 mod form;
 mod menu;
@@ -35,6 +36,7 @@ const SIDEBAR: Pixels = px(296.);
 const NARROW: Pixels = px(860.);
 const UNTITLED: &str = "Sem título";
 const NEW: &str = "Sessão nova";
+const BRANCH: &str = "Subsessão nova";
 
 actions!(desk, [NewSession, NewThread, ToggleSidebar]);
 
@@ -180,17 +182,22 @@ impl Desk {
                 cx,
             )
         });
-        let heard = cx.subscribe(&sheet, move |desk, sheet, event, cx| {
+        let heard = cx.subscribe_in(&sheet, window, move |desk, sheet, event, window, cx| {
             match event {
-                Noted::Call(call) => return desk.call(&sheet, call, cx),
+                Noted::Call(call) => return desk.call(sheet, call, cx),
                 Noted::Judged(context, verdict) => {
                     let place = sheet.read(cx).place();
                     desk.judge(place, *context, verdict, cx);
                 }
+                Noted::Branch(topic, passage) => {
+                    return desk.open_branch(sheet, *topic, passage, window, cx);
+                }
                 _ => {}
             }
             desk.library.note(thread, sheet.read(cx).head());
-            if matches!(event, Noted::Ended) && desk.at != Spot::Session(thread, session) {
+            let spot = Spot::Session(thread, session);
+            let seen = desk.at == spot || desk.parent(desk.at) == Some(spot);
+            if matches!(event, Noted::Ended) && !seen {
                 desk.unseen.insert(session);
             }
             cx.notify();
@@ -242,8 +249,15 @@ impl Desk {
                     .map(|folder| folder.name.clone())
             }),
             Spot::Session(thread, id) => {
-                let title = self.library.head(thread, id).map(|head| head.title.clone());
-                title.filter(|title| !title.is_empty()).or(Some(NEW.into()))
+                let head = self.library.head(thread, id);
+                let blank = match head.is_some_and(|head| head.origin.is_some()) {
+                    true => BRANCH,
+                    false => NEW,
+                };
+                let title = head.map(|head| head.title.clone());
+                title
+                    .filter(|title| !title.is_empty())
+                    .or(Some(blank.into()))
             }
         };
         name.unwrap_or_default()
@@ -331,6 +345,7 @@ impl Desk {
 
     fn discard(&mut self, spot: Spot, window: &mut Window, cx: &mut Context<Self>) {
         let thread = spot.thread();
+        let parent = self.parent(self.at);
         match spot {
             Spot::Thread(_) => {
                 let heads = self.library.shelf(thread).map(|shelf| &shelf.heads);
@@ -345,13 +360,24 @@ impl Desk {
                 });
             }
             Spot::Session(_, id) => {
-                self.sheets.remove(&id);
-                self.library.drop_session(thread, id);
+                let shelf = self.library.shelf(thread);
+                let branches = shelf.into_iter().flat_map(|shelf| shelf.branches(id));
+                let gone = branches.map(|head| head.id).chain([id]);
+                for id in gone.collect::<Vec<_>>() {
+                    self.sheets.remove(&id);
+                    self.library.drop_session(thread, id);
+                }
             }
         }
-        if self.at == spot || (matches!(spot, Spot::Thread(_)) && self.at.thread() == thread) {
+        if self.at == spot
+            || parent == Some(spot)
+            || (matches!(spot, Spot::Thread(_)) && self.at.thread() == thread)
+        {
             match (spot, self.library.recent()) {
-                (Spot::Session(..), _) => self.go(Spot::Thread(thread), window, cx),
+                (Spot::Session(..), _) => {
+                    let back = parent.filter(|parent| *parent != spot);
+                    self.go(back.unwrap_or(Spot::Thread(thread)), window, cx)
+                }
                 (_, Some(thread)) => self.go(Spot::Thread(thread), window, cx),
                 (_, None) => {
                     let thread = self.library.add_thread(UNTITLED);
@@ -400,7 +426,7 @@ impl Desk {
         let heads = self.library.store.sessions(place).unwrap_or_default();
         let lines = heads
             .iter()
-            .filter(|head| head.id != session)
+            .filter(|head| head.id != session && head.origin.is_none())
             .map(|head| {
                 let state = match self.sign(head.id, cx) {
                     Sign::Quiet => "parada",
@@ -461,7 +487,7 @@ impl Desk {
 
     fn trail(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let thread = Spot::Thread(self.at.thread());
-        let folder = match self.at {
+        let folder = match self.parent(self.at).unwrap_or(self.at) {
             Spot::Session(thread, id) => self
                 .library
                 .head(thread, id)
@@ -504,10 +530,25 @@ impl Desk {
                 .when_some(folder, |this, name| {
                     this.child(split()).child(part(Glyph::Folder, name))
                 })
-                .when(matches!(self.at, Spot::Session(..)), |this| {
+                .when_some(self.parent(self.at), |this, parent| {
                     this.child(split()).child(
-                        part(Glyph::Session, self.label(self.at)).text_color(rgb(theme::GRAPHITE)),
+                        part(Glyph::Session, self.label(parent))
+                            .id("trail-parent")
+                            .cursor_pointer()
+                            .hover(|style| style.text_color(rgb(theme::PENCIL)))
+                            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                            .on_click(
+                                cx.listener(move |desk, _, window, cx| desk.go(parent, window, cx)),
+                            ),
                     )
+                })
+                .when(matches!(self.at, Spot::Session(..)), |this| {
+                    let glyph = match self.parent(self.at) {
+                        Some(_) => Glyph::Branch,
+                        None => Glyph::Session,
+                    };
+                    this.child(split())
+                        .child(part(glyph, self.label(self.at)).text_color(rgb(theme::GRAPHITE)))
                 })
             })
     }
@@ -527,6 +568,13 @@ impl Render for Desk {
         let form = self.form.as_ref().map(|(form, _)| form.clone());
         let content = match self.at {
             _ if form.is_some() => form.map(IntoElement::into_any_element),
+            spot if self.parent(spot).is_some() => {
+                let parent = self.parent(spot);
+                parent.and_then(|parent| {
+                    let both = self.beside(parent, window, cx)?;
+                    Some(both.into_any_element())
+                })
+            }
             Spot::Session(thread, session) => {
                 let room = self.room;
                 self.sheet(thread, session, window, cx).map(|sheet| {

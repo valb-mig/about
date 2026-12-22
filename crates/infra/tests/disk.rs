@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use about_core::agent::{Effort, Mode, Tuning};
 use about_core::context::{Context, Known, Proposal};
 use about_core::profile::Profile;
-use about_core::session::{Head, Turn, Voice};
+use about_core::session::{Head, Origin, Turn, Voice};
 use about_core::store::{Place, Store};
 use about_core::thread::Thread;
 use about_infra::disk::Disk;
@@ -86,6 +86,12 @@ fn everything_comes_back_as_it_was() {
     head.tuning.clone_from(&profile.tuning);
     head.attached.push("/etc/hostname".into());
     head.contexts.push(folder);
+    head.origin = Some(Origin {
+        session: folder,
+        topic: folder,
+        passage: "uma conferência\npor minuto".into(),
+        agent: Some(folder),
+    });
     head.known.push(Known {
         id: folder,
         mark: u64::MAX,

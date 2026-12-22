@@ -2,7 +2,7 @@ use std::env;
 use std::path::PathBuf;
 use std::process::Command;
 
-use about_core::agent::{Brief, Effort, Mode};
+use about_core::agent::{Brief, Effort, Mode, Start};
 use serde_json::json;
 
 use super::wire;
@@ -23,14 +23,7 @@ pub fn build(brief: &Brief) -> Command {
         .args(["--allowedTools", &[wire::PEERS, wire::PROPOSE].join(",")])
         .args(["--model", &brief.tuning.model])
         .args(["--permission-mode", mode(brief.tuning.mode)])
-        .args([
-            if brief.resumed {
-                "--resume"
-            } else {
-                "--session-id"
-            },
-            &brief.session.to_string(),
-        ]);
+        .args(start(brief));
     if !brief.inherit {
         command.env("CLAUDE_CODE_DISABLE_AUTO_MEMORY", "1");
         command.args(["--setting-sources", "", "--strict-mcp-config"]);
@@ -49,6 +42,21 @@ pub fn build(brief: &Brief) -> Command {
         command.args(["--settings", &rules.to_string()]);
     }
     command
+}
+
+fn start(brief: &Brief) -> Vec<String> {
+    let own = brief.session.to_string();
+    match brief.start {
+        Start::New => vec!["--session-id".into(), own],
+        Start::Resume => vec!["--resume".into(), own],
+        Start::Fork(from) => vec![
+            "--resume".into(),
+            from.to_string(),
+            "--fork-session".into(),
+            "--session-id".into(),
+            own,
+        ],
+    }
 }
 
 fn program() -> PathBuf {

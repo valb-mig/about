@@ -11,7 +11,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use uuid::Uuid;
 
-use super::sheet::{CONTEXT, Sheet, Stop};
+use super::sheet::{CONTEXT, Noted, Sheet, Stop};
 use super::topic::blank;
 use super::{turn, work};
 use crate::theme;
@@ -22,6 +22,7 @@ const MARGIN: Pixels = px(240.);
 const GAP: Pixels = px(48.);
 const EDGE: Pixels = px(32.);
 const TOP: Pixels = px(32.);
+const TIGHT: Pixels = px(600.);
 
 impl Sheet {
     fn item(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
@@ -59,6 +60,10 @@ impl Sheet {
         COLUMN.min(self.room.width - EDGE * 2.)
     }
 
+    fn tight(&self) -> bool {
+        self.column() < TIGHT
+    }
+
     fn left(&self) -> Pixels {
         let content = if self.wide() {
             COLUMN + GAP + MARGIN
@@ -89,13 +94,18 @@ impl Sheet {
 
     fn aside(&self, cx: &mut Context<Self>) -> Div {
         let act = |id: &'static str, glyph: Glyph, label: &'static str| {
-            Button::new(id).ghost().icon(Icon::from(glyph)).label(label)
+            let button = Button::new(id).ghost().icon(Icon::from(glyph));
+            if self.tight() {
+                button.tooltip(label)
+            } else {
+                button.label(label)
+            }
         };
         let stop = act("stop", Glyph::Stop, "Parar")
             .on_click(cx.listener(|sheet, _, _, cx| sheet.stop(cx)));
         let side = div().flex().items_center();
         match self.session.state() {
-            State::Idle => side.child(note("Ctrl Enter")),
+            State::Idle => side.when(!self.tight(), |this| this.child(note("Ctrl Enter"))),
             State::Working(_) => side
                 .child(
                     act("pause", Glyph::Pause, "Pausar")
@@ -176,10 +186,30 @@ impl Sheet {
                         Button::new("attach")
                             .ghost()
                             .icon(Icon::from(Glyph::Attach))
-                            .label("Anexar")
+                            .map(|this| {
+                                if self.tight() {
+                                    this.tooltip("Anexar")
+                                } else {
+                                    this.label("Anexar")
+                                }
+                            })
                             .on_click(cx.listener(|sheet, _, window, cx| sheet.attach(window, cx))),
                     )
-                    .when(!self.wide(), |this| this.child(self.summary(cx)))
+                    .when(self.branches(), |this| {
+                        this.child(
+                            Button::new("branch")
+                                .ghost()
+                                .icon(Icon::from(Glyph::Branch))
+                                .tooltip("Abrir subsessão")
+                                .on_click(cx.listener(|sheet, _, _, cx| {
+                                    let topic = sheet.topic_now();
+                                    cx.emit(Noted::Branch(topic, String::new()))
+                                })),
+                        )
+                    })
+                    .when(!self.wide() && self.head().origin.is_none(), |this| {
+                        this.child(self.summary(cx))
+                    })
                     .child(div().flex_1())
                     .child(self.aside(cx))
                     .child(
@@ -188,6 +218,7 @@ impl Sheet {
                             .disabled(blank)
                             .label(match self.session.state() {
                                 State::Idle => "Enviar",
+                                _ if self.tight() => "Enviar",
                                 State::Paused => "Enviar e retomar",
                                 _ => "Enviar em seguida",
                             })
@@ -212,12 +243,14 @@ impl Sheet {
                                 .text_color(rgb(theme::CLAUDE)),
                         )
                         .child(ui::summary(&self.tuning))
-                        .child(
-                            div()
-                                .font_normal()
-                                .text_color(rgb(theme::FADED))
-                                .child(ui::mode(self.tuning.mode)),
-                        ),
+                        .when(!self.tight(), |this| {
+                            this.child(
+                                div()
+                                    .font_normal()
+                                    .text_color(rgb(theme::FADED))
+                                    .child(ui::mode(self.tuning.mode)),
+                            )
+                        }),
                 ),
             )
             .content(move |_, _, cx| {

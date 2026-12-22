@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use about_core::agent::{Effort, Mode, Tuning};
 use about_core::context::{Context, Known, Proposal};
 use about_core::profile::Profile;
-use about_core::session::{Head, Turn, Voice};
+use about_core::session::{Head, Origin, Turn, Voice};
 use about_core::thread::{Folder, Thread};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -51,8 +51,20 @@ pub struct HeadRecord {
     tuning: Option<TuningRecord>,
     #[serde(skip_serializing_if = "Option::is_none")]
     excerpt: Option<ExcerptRecord>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    origin: Option<OriginRecord>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     known: Vec<KnownRecord>,
+}
+
+#[derive(Deserialize, Serialize)]
+struct OriginRecord {
+    session: Uuid,
+    topic: Uuid,
+    #[serde(default)]
+    passage: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    agent: Option<Uuid>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -149,6 +161,12 @@ impl HeadRecord {
                 .collect(),
             attached: self.attached,
             folder: self.folder,
+            origin: self.origin.map(|origin| Origin {
+                session: origin.session,
+                topic: origin.topic,
+                passage: origin.passage,
+                agent: origin.agent,
+            }),
             agent: self.agent,
             tuning: self.tuning.map(Into::into),
             updated: self.updated,
@@ -170,6 +188,12 @@ impl From<&Head> for HeadRecord {
             tuning: head.tuning.as_ref().map(Into::into),
             updated: head.updated,
             folder: head.folder,
+            origin: head.origin.as_ref().map(|origin| OriginRecord {
+                session: origin.session,
+                topic: origin.topic,
+                passage: origin.passage.clone(),
+                agent: origin.agent,
+            }),
             excerpt: head.excerpt.as_ref().map(|(voice, text)| ExcerptRecord {
                 voice: (*voice).into(),
                 text: text.clone(),

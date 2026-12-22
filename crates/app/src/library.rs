@@ -25,8 +25,16 @@ impl Shelf {
             .unwrap_or(0)
     }
 
+    pub fn mains(&self) -> impl Iterator<Item = &Head> {
+        self.heads.iter().filter(|head| head.origin.is_none())
+    }
+
+    pub fn branches(&self, session: Uuid) -> impl Iterator<Item = &Head> {
+        self.heads.iter().filter(move |head| head.within(session))
+    }
+
     pub fn within(&self, folder: Option<Uuid>) -> impl Iterator<Item = &Head> {
-        self.heads.iter().filter(move |head| {
+        self.mains().filter(move |head| {
             let real = head.folder.filter(|id| self.thread.holds(*id));
             real == folder
         })
@@ -150,10 +158,12 @@ impl Library {
     }
 
     pub fn add_session(&mut self, thread: Uuid, folder: Option<Uuid>) -> Option<Uuid> {
-        let shelf = self.shelf_mut(thread)?;
-        let head = Head::new(folder);
+        self.add_head(thread, Head::new(folder))
+    }
+
+    pub fn add_head(&mut self, thread: Uuid, head: Head) -> Option<Uuid> {
         let id = head.id;
-        shelf.heads.push(head);
+        self.shelf_mut(thread)?.heads.push(head);
         Some(id)
     }
 

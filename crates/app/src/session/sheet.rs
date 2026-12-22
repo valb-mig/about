@@ -4,11 +4,13 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
 
-use about_core::agent::{Agent, Ask, Brief, Call, Event, Fault, Mode, News, Step, Talk, Tuning};
+use about_core::agent::{
+    Agent, Ask, Brief, Call, Event, Fault, Mode, News, Start, Step, Talk, Tuning,
+};
 use about_core::attached::{Attached, add};
 use about_core::context::{Context as Note, brief};
 use about_core::profile::Profile;
-use about_core::session::{Errand, Head, Session, State, Topic, Voice, topics};
+use about_core::session::{Errand, Head, Origin, Session, State, Topic, Voice, recall, topics};
 use about_core::store::{Place, Store};
 use about_core::thread::Thread;
 use gpui_kit::base::async_util::unbounded;
@@ -29,6 +31,7 @@ const ROWS: usize = 3;
 pub const NEWEST: usize = 1;
 const OVERDRAW: Pixels = px(600.);
 const BLANK: &str = "Escreva o que você quer pensar ou construir";
+const APART: &str = "Pergunte à parte";
 const MORE: &str = "Abrir um tópico novo";
 pub const ROW: Pixels = px(30.);
 
@@ -44,6 +47,7 @@ pub fn bind(cx: &mut App) {
 pub enum Noted {
     Call(Call),
     Judged(Uuid, Verdict),
+    Branch(Uuid, String),
     Changed,
     Ended,
 }
@@ -116,7 +120,11 @@ impl Sheet {
             Ok(turns) => (turns, None),
             Err(loss) => (Vec::new(), Some(loss.to_string())),
         };
-        let hint = if turns.is_empty() { BLANK } else { MORE };
+        let hint = match (turns.is_empty(), &head.origin) {
+            (true, None) => BLANK,
+            (true, Some(_)) => APART,
+            (false, _) => MORE,
+        };
         let compose = Field {
             label: "Escrever na sessão",
             hint,
@@ -357,6 +365,9 @@ impl Sheet {
         let Some(text) = text else { return };
         let (notes, known) = brief(&self.contexts, &self.head.contexts, &self.head.known);
         let mut parts = std::mem::take(&mut self.news);
+        if self.session.turns().len() == 1 {
+            parts.extend(self.head.origin.as_ref().map(Origin::intro));
+        }
         parts.extend(notes);
         parts.push(self.attached.notice(&self.told, &text));
         let text = parts.join("\n\n");
@@ -375,9 +386,14 @@ impl Sheet {
 
     fn reach(&mut self, cx: &mut Context<Self>) -> Result<&mut Box<dyn Talk>, Fault> {
         let known = self.head.agent;
+        let origin = self.head.origin.as_ref().and_then(|origin| origin.agent);
         let brief = Brief {
             session: known.unwrap_or_else(Uuid::now_v7),
-            resumed: known.is_some(),
+            start: match (known, origin) {
+                (Some(_), _) => Start::Resume,
+                (None, Some(from)) => Start::Fork(from),
+                (None, None) => Start::New,
+            },
             folder: self.folder.clone(),
             reach: self.attached.reach(),
             guarded: self.folder == self.home,
@@ -431,6 +447,7 @@ impl Sheet {
                     (self.talk, self.head.agent) = (None, None);
                     self.told = Attached::default();
                     self.head.known.clear();
+                    self.remember();
                 }
                 Event::Text(_) | Event::Done if self.fresh.is_some() => {
                     self.head.agent = self.fresh.take();
@@ -456,6 +473,27 @@ impl Sheet {
             cx.emit(Noted::Ended);
         }
         cx.notify();
+    }
+
+    fn remember(&mut self) {
+        let Some(origin) = &mut self.head.origin else {
+            return;
+        };
+        origin.agent = None;
+        let past = self.store.turns(self.place, origin.session);
+        let past = past.unwrap_or_default();
+        if !past.is_empty() {
+            self.news.push(recall(&past, ""));
+        }
+    }
+
+    pub fn conclusion(&self) -> Option<&str> {
+        let last = self.session.turns().last()?;
+        (self.session.idle() && last.voice == Voice::Agent).then_some(&last.text)
+    }
+
+    pub(super) fn branches(&self) -> bool {
+        self.head.agent.is_some() && self.head.origin.is_none()
     }
 
     pub(super) fn draft(&self, topic: Option<Uuid>) -> String {

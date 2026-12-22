@@ -12,8 +12,8 @@ use gpui_kit::*;
 use uuid::Uuid;
 
 use super::field::Field;
-use super::sheet::{NEWEST, Sheet};
-use super::turn;
+use super::sheet::{NEWEST, Noted, Sheet};
+use super::turn::{self, Asker};
 use super::view::note;
 use crate::theme;
 use crate::ui::{self, Glyph, Judge, ago};
@@ -44,13 +44,14 @@ impl Sheet {
         }
         let answer = self.answer_field(&topic, window, cx);
         let first = topic.turns[0];
+        let asker = self.asker(topic.id, cx);
         let entries = topic.turns.iter().map(|index| {
             let turn = &self.session.turns()[*index];
             let body = match &self.replies[*index] {
                 Some(reply) => turn::agent(reply).pt_8(),
                 None => turn::user(*index, &turn.text).when(*index != first, |this| this.pt_10()),
             };
-            turn::menu(*index, body, &turn.text)
+            turn::menu(*index, body, &turn.text, asker.clone())
         });
         let activity = newest.then(|| self.activity(cx)).flatten();
         let id = topic.id;
@@ -75,6 +76,32 @@ impl Sheet {
                 .child(answer)
                 .into_any_element(),
         )
+    }
+
+    fn asker(&self, topic: Uuid, cx: &mut Context<Self>) -> Option<Asker> {
+        let sheet = cx.entity();
+        self.branches().then(|| {
+            let asker: Asker = Rc::new(move |passage, cx| {
+                sheet.update(cx, |_, cx| cx.emit(Noted::Branch(topic, passage)));
+            });
+            asker
+        })
+    }
+
+    pub fn bring(&mut self, topic: Uuid, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(index) = self.topics.iter().position(|item| item.id == topic) else {
+            return self.insert(text, window, cx);
+        };
+        if index > 0 {
+            self.unfolded.insert(topic);
+        }
+        let input = self.editor(topic, window, cx).input.clone();
+        input.update(cx, |input, cx| {
+            input.focus(window, cx);
+            input.insert(text.to_owned(), window, cx);
+        });
+        self.scroll.scroll_to_reveal_item(index + NEWEST);
+        cx.notify();
     }
 
     fn proposals(&self, topic: Uuid, cx: &mut Context<Self>) -> Vec<Div> {
@@ -139,7 +166,7 @@ impl Sheet {
             .text_color(rgb(theme::GRAPHITE))
             .hover(|style| style.text_color(rgb(theme::PENCIL)))
             .on_click(cx.listener(move |sheet, _, _, cx| sheet.flip(id, cx)))
-            .child(turn::menu(first, row, text))
+            .child(turn::menu(first, row, text, self.asker(id, cx)))
     }
 
     fn answer_field(

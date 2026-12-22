@@ -35,6 +35,7 @@ impl Desk {
                     desk.begin(spot.thread(), Some(spot.id()), window, cx)
                 }))
                 .separator(),
+            Spot::Session(..) if desk.read(cx).parent(spot).is_some() => menu,
             Spot::Session(..) => {
                 let folders = Self::folders(desk, spot, cx);
                 let desk = desk.clone();

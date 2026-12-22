@@ -6,10 +6,17 @@ use super::{Event, Offer, Tuning};
 
 pub type Sink = Box<dyn Fn(Event) + Send>;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Start {
+    New,
+    Resume,
+    Fork(Uuid),
+}
+
 #[derive(Clone, Debug)]
 pub struct Brief {
     pub session: Uuid,
-    pub resumed: bool,
+    pub start: Start,
     pub folder: PathBuf,
     pub reach: Vec<PathBuf>,
     pub guarded: bool,

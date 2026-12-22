@@ -9,7 +9,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use uuid::Uuid;
 
-use super::panel::PANEL;
+use super::panel::{LEAST, PANEL};
 use super::sidebar::mark;
 use super::spot::Spot;
 use super::{Desk, Sign};
@@ -23,7 +23,6 @@ const CARD: Pixels = px(216.);
 const MARGIN: Pixels = px(272.);
 const SPLIT: Pixels = px(48.);
 const WIDEST: Pixels = px(1200.);
-const LEAST: Pixels = px(320.);
 
 impl Desk {
     pub fn board(&self, thread: Uuid, corner: Pixels, cx: &mut Context<Self>) -> Div {
@@ -55,7 +54,7 @@ impl Desk {
             return div();
         };
         let loose = shelf.within(None).collect::<Vec<_>>();
-        let count = shelf.heads.len();
+        let count = shelf.mains().count();
         let folders = shelf.thread.folders.iter().map(|folder| {
             let inside = shelf.within(Some(folder.id)).collect::<Vec<_>>();
             div()
@@ -186,6 +185,12 @@ impl Desk {
             Sign::Paused => "pausada".to_owned(),
             _ if head.updated == 0 || head.drafted() => "rascunho".to_owned(),
             _ => ago(head.updated),
+        };
+        let shelf = self.library.shelf(thread);
+        let foot = match shelf.map_or(0, |shelf| shelf.branches(head.id).count()) {
+            0 => foot,
+            1 => format!("{foot}, 1 subsessão"),
+            count => format!("{foot}, {count} subsessões"),
         };
         div()
             .id(ElementId::NamedInteger(

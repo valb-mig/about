@@ -129,7 +129,20 @@ impl Desk {
             .iter()
             .map(|id| {
                 let sign = self.sign(*id, cx);
-                self.branch(Spot::Session(thread, *id), Glyph::Session, None, sign, cx)
+                let row = self.branch(Spot::Session(thread, *id), Glyph::Session, None, sign, cx);
+                let shelf = self.library.shelf(thread);
+                let inside = shelf.into_iter().flat_map(|shelf| shelf.branches(*id));
+                let inside = inside.map(|head| {
+                    let (spot, sign) = (Spot::Session(thread, head.id), self.sign(head.id, cx));
+                    self.branch(spot, Glyph::Branch, None, sign, cx)
+                });
+                let inside = inside.collect::<Vec<_>>();
+                div()
+                    .child(row)
+                    .when(!inside.is_empty(), |this| {
+                        this.child(limb().ml(px(24.)).children(inside))
+                    })
+                    .into_any_element()
             })
             .collect()
     }
