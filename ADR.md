@@ -89,3 +89,11 @@ A lista de sessões do próprio Claude Code (`ListAgents`) também fica escondid
 **Decision.** A subsessão do usuário usa `--fork-session`, que copia a conversa até ali, mesmo com a principal trabalhando. Nada volta para a principal: quem quiser levar algo copia o texto. O agente de fundo não vira sessão, porque vive no processo da principal e não recebe mensagens do usuário; o about só mostra o que ele faz, a partir das mensagens `task_*` do Claude Code.
 
 **Consequences.** Abrir uma subsessão custa a releitura da conversa copiada. Fechar o app ou trocar o ajuste do agente encerra os agentes de fundo, e a linha deles não fica gravada; a resposta que o Claude dá sobre eles fica.
+
+## ADR-012: Seletor de arquivos próprio
+
+**Context.** O portal de arquivos do Linux abre para arquivos ou para pastas, nunca para os dois, e o GPUI Kit não tem seletor. Dois itens no botão "Anexar" incomodavam.
+
+**Decision.** Um seletor do about, montado com a janela, o campo e a caixa de marcar do kit: arquivos e pastas na mesma lista, vários de uma vez, com filtro e miniatura das imagens.
+
+**Consequences.** Um botão só, igual em qualquer sistema. Favoritos e discos montados do gerenciador de arquivos não aparecem, e dentro de um sandbox como o Flatpak ele só veria o que o sandbox deixa.
