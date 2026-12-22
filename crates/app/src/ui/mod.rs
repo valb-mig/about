@@ -3,6 +3,8 @@ mod files;
 mod glyph;
 mod path;
 mod pick;
+mod proposal;
+mod prose;
 mod time;
 mod tuner;
 
@@ -11,5 +13,7 @@ pub use files::{Detach, file, files};
 pub use glyph::Glyph;
 pub use path::short;
 pub use pick::pick;
+pub use proposal::{Judge, Verdict, proposal};
+pub use prose::prose;
 pub use time::ago;
 pub use tuner::{Change, mode, summary, tuner};

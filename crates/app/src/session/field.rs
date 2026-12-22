@@ -13,6 +13,15 @@ pub struct Field {
 }
 
 impl Field {
+    pub fn note(text: String) -> Self {
+        Self {
+            label: "Texto do contexto",
+            hint: "",
+            text,
+            rows: (4, 16),
+        }
+    }
+
     pub fn open(self, window: &mut Window, cx: &mut App) -> Entity<TextareaState> {
         let (least, most) = self.rows;
         let input = cx.new(|cx| {

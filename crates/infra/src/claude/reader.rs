@@ -93,10 +93,15 @@ impl Reader {
             Some("tools/list") => wire::tools(),
             Some("tools/call") => {
                 self.calls.insert(id.clone(), rpc.clone());
-                return Some(Event::Call(Call {
-                    id,
-                    tool: Tool::Peers,
-                }));
+                let params = &message["params"];
+                let tool = match params["name"].as_str() {
+                    Some("propose_context") => Tool::Propose {
+                        name: field(&params["arguments"], "name"),
+                        text: field(&params["arguments"], "text"),
+                    },
+                    _ => Tool::Peers,
+                };
+                return Some(Event::Call(Call { id, tool }));
             }
             _ => Value::Object(Default::default()),
         };
@@ -127,6 +132,7 @@ fn step(tool: &str, input: &Value) -> Step {
         "Bash" => Step::Run(field(input, "description")),
         "ExitPlanMode" => Step::Plan,
         wire::PEERS => Step::Peers,
+        wire::PROPOSE => Step::Propose(field(input, "name")),
         "Grep" | "Glob" => Step::Search,
         "WebSearch" | "WebFetch" => Step::Web,
         "Agent" | "Task" => Step::Delegate(field(input, "description")),

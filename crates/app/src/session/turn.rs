@@ -14,15 +14,7 @@ pub fn user(index: usize, text: &str) -> Div {
 }
 
 pub fn agent(reply: &Entity<TextViewState>) -> Div {
-    entry(ui::claude()).child(
-        div()
-            .max_w(px(620.))
-            .font(theme::font(theme::AGENT, FontWeight::NORMAL))
-            .text_size(px(17.))
-            .line_height(relative(1.6))
-            .text_color(rgb(theme::GRAPHITE))
-            .child(prose(TextView::new(reply))),
-    )
+    entry(ui::claude()).child(ui::prose(TextView::new(reply), px(17.)).max_w(px(620.)))
 }
 
 pub fn menu(index: usize, body: Div, text: &str) -> impl IntoElement + use<> {
@@ -41,14 +33,6 @@ pub fn menu(index: usize, body: Div, text: &str) -> impl IntoElement + use<> {
                 .separator()
                 .menu("Colar", Box::new(Paste))
         })
-}
-
-pub fn prose(text: TextView) -> TextView {
-    text.selectable(true).inline_code_style(
-        StyleRefinement::default()
-            .bg(transparent_black())
-            .text_color(rgb(theme::INK)),
-    )
 }
 
 pub fn entry(author: impl IntoElement) -> Div {

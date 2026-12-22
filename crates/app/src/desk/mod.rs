@@ -1,6 +1,8 @@
 mod board;
+mod context;
 mod form;
 mod menu;
+mod panel;
 mod persona;
 mod sidebar;
 mod spot;
@@ -25,6 +27,7 @@ use crate::theme;
 use crate::ui::{self, Glyph, ago};
 
 use form::Form;
+use panel::Panel;
 use spot::Spot;
 
 const CONTEXT: &str = "Desk";
@@ -65,6 +68,7 @@ pub struct Desk {
     folded: HashSet<Uuid>,
     naming: Option<Naming>,
     form: Option<(Entity<Form>, Subscription)>,
+    panel: Option<Panel>,
     stood: HashMap<Uuid, Spot>,
     at: Spot,
     sidebar: bool,
@@ -99,6 +103,7 @@ impl Desk {
             folded,
             naming: None,
             form: None,
+            panel: None,
             stood: HashMap::new(),
             at: Spot::Thread(thread),
             sidebar: true,
@@ -119,6 +124,7 @@ impl Desk {
 
     fn go(&mut self, spot: Spot, window: &mut Window, cx: &mut Context<Self>) {
         self.form = None;
+        self.panel = None;
         self.leave(Some(spot), cx);
         self.at = spot;
         self.folded.remove(&spot.thread());
@@ -175,14 +181,13 @@ impl Desk {
             )
         });
         let heard = cx.subscribe(&sheet, move |desk, sheet, event, cx| {
-            if let Noted::Call(call) = event {
-                let place = Place {
-                    profile: sheet.read(cx).profile(),
-                    thread,
-                };
-                let peers = desk.peers(place, session, cx);
-                sheet.update(cx, |sheet, _| sheet.tell(call, &peers));
-                return;
+            match event {
+                Noted::Call(call) => return desk.call(&sheet, call, cx),
+                Noted::Judged(context, verdict) => {
+                    let place = sheet.read(cx).place();
+                    desk.judge(place, *context, verdict, cx);
+                }
+                _ => {}
             }
             desk.library.note(thread, sheet.read(cx).head());
             if matches!(event, Noted::Ended) && desk.at != Spot::Session(thread, session) {
@@ -512,6 +517,7 @@ impl Render for Desk {
             width - if sidebar { SIDEBAR } else { px(0.) },
             view.height - frame.top - frame.bottom - TITLE_BAR_HEIGHT,
         );
+        let corners = window_corner_radii(window, cx);
         let form = self.form.as_ref().map(|(form, _)| form.clone());
         let content = match self.at {
             _ if form.is_some() => form.map(IntoElement::into_any_element),
@@ -522,10 +528,12 @@ impl Render for Desk {
                     sheet.into_any_element()
                 })
             }
-            spot => Some(self.board(spot.thread(), cx).into_any_element()),
+            spot => Some(
+                self.board(spot.thread(), corners.bottom_right, cx)
+                    .into_any_element(),
+            ),
         };
         let loss = self.library.loss.clone();
-        let corners = window_corner_radii(window, cx);
         div()
             .key_context(CONTEXT)
             .track_focus(&self.focus)

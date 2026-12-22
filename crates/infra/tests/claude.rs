@@ -2,18 +2,21 @@ use std::env::temp_dir;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
 
-use about_core::agent::{Agent, Brief, Effort, Event, Mode, Tuning};
+use about_core::agent::{Agent, Brief, Effort, Event, Mode, Tool, Tuning};
 use about_infra::claude::Claude;
 use uuid::Uuid;
 
 fn next(events: &Receiver<Event>, wanted: fn(&Event) -> bool) -> (Event, String) {
     let mut text = String::new();
+    let mut seen = Vec::new();
     loop {
         let event = events
             .recv_timeout(Duration::from_secs(40))
-            .expect("the agent went quiet");
+            .unwrap_or_else(|_| panic!("the agent went quiet after {seen:?}: {text}"));
         if let Event::Text(part) = &event {
             text.push_str(part);
+        } else {
+            seen.push(event.clone());
         }
         if wanted(&event) {
             return (event, text);
@@ -162,4 +165,44 @@ fn the_agent_asks_about_the_other_sessions() {
     assert!(text.contains("Reembolso"), "{text}");
     let titles = text.matches("- ").count() + text.matches("• ").count();
     assert!(titles <= 1, "{text}");
+}
+
+#[test]
+#[ignore = "talks to the installed Claude Code"]
+fn the_agent_writes_a_context() {
+    let brief = Brief {
+        session: Uuid::now_v7(),
+        resumed: false,
+        folder: temp_dir(),
+        reach: Vec::new(),
+        guarded: false,
+        tuning: Tuning {
+            model: "haiku".into(),
+            effort: None,
+            mode: Mode::Ask,
+        },
+        manner: String::new(),
+        inherit: false,
+    };
+    let (sender, events) = channel();
+    let sink = Box::new(move |event| {
+        sender.send(event).ok();
+    });
+    let mut talk = Claude.open(&brief, sink).unwrap();
+    talk.send("Salve no contexto Pagamento: a loja aceita Pix e cartão em 3 vezes.")
+        .unwrap();
+    let (Event::Call(call), _) = next(&events, |event| matches!(event, Event::Call(_))) else {
+        unreachable!()
+    };
+    let Tool::Propose { name, text } = call.tool else {
+        panic!("{call:?}");
+    };
+    assert_eq!(name, "Pagamento");
+    assert!(text.contains("Pix"), "{text}");
+    talk.tell(
+        &call.id,
+        "Proposta registrada. Espera a aprovação do usuário.",
+    )
+    .unwrap();
+    next(&events, |event| *event == Event::Done);
 }

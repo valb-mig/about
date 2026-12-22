@@ -20,7 +20,7 @@ pub fn build(brief: &Brief) -> Command {
         .args(["--output-format", "stream-json"])
         .args(["--permission-prompt-tool", "stdio"])
         .args(["--disallowedTools", HIDDEN])
-        .args(["--allowedTools", wire::PEERS])
+        .args(["--allowedTools", &[wire::PEERS, wire::PROPOSE].join(",")])
         .args(["--model", &brief.tuning.model])
         .args(["--permission-mode", mode(brief.tuning.mode)])
         .args([
@@ -32,6 +32,7 @@ pub fn build(brief: &Brief) -> Command {
             &brief.session.to_string(),
         ]);
     if !brief.inherit {
+        command.env("CLAUDE_CODE_DISABLE_AUTO_MEMORY", "1");
         command.args(["--setting-sources", "", "--strict-mcp-config"]);
     }
     if !brief.manner.trim().is_empty() {

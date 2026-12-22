@@ -16,7 +16,7 @@ use super::sheet::{NEWEST, Sheet};
 use super::turn;
 use super::view::note;
 use crate::theme;
-use crate::ui::{self, Glyph, ago};
+use crate::ui::{self, Glyph, Judge, ago};
 
 pub const GUTTER: Pixels = px(24.);
 const ROWS: (usize, usize) = (1, 10);
@@ -69,10 +69,29 @@ impl Sheet {
                 })
                 .children(entries)
                 .children(activity)
+                .children(self.proposals(id, cx))
                 .children(self.waiting(Some(id), cx).map(|queue| queue.pt_10()))
                 .child(answer)
                 .into_any_element(),
         )
+    }
+
+    fn proposals(&self, topic: Uuid, cx: &mut Context<Self>) -> Vec<Div> {
+        let session = self.head().id;
+        let mine = self.contexts.iter().filter(|context| {
+            let proposal = context.proposal.as_ref();
+            proposal.is_some_and(|item| item.session == session && item.topic == topic)
+        });
+        mine.filter_map(|context| {
+            let (sheet, id) = (cx.entity(), context.id);
+            let judge: Judge = Rc::new(move |verdict, window, cx| {
+                sheet.update(cx, |sheet, cx| sheet.judge(id, verdict, window, cx));
+            });
+            let draft = self.editing.as_ref().filter(|(editing, _)| *editing == id);
+            let card = ui::proposal(context, draft.map(|(_, input)| input), &judge)?;
+            Some(div().pt_6().child(card))
+        })
+        .collect()
     }
 
     fn folded(&self, topic: &Topic, cx: &mut Context<Self>) -> impl IntoElement + use<> {

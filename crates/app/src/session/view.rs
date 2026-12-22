@@ -3,6 +3,7 @@ use std::rc::Rc;
 use about_core::session::{State, Voice};
 use gpui_kit::base::input::{Paste, Textarea};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::popover::Popover;
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{Disableable as _, Icon, StyledExt as _};
@@ -192,6 +193,7 @@ impl Sheet {
                             .label("Anexar")
                             .on_click(cx.listener(|sheet, _, window, cx| sheet.attach(window, cx))),
                     )
+                    .when(!self.wide(), |this| this.child(self.summary(cx)))
                     .child(div().flex_1())
                     .child(self.aside(cx))
                     .child(
@@ -249,7 +251,7 @@ impl Sheet {
             })
     }
 
-    fn margin(&self, left: Pixels, cx: &mut Context<Self>) -> Div {
+    fn details(&self, cx: &mut Context<Self>) -> Div {
         let sheet = cx.entity();
         let detach: Detach = Rc::new(move |path, cx| {
             sheet.update(cx, |sheet, cx| sheet.detach(path, cx));
@@ -261,21 +263,58 @@ impl Sheet {
                 .gap_1()
                 .child(div().text_size(px(17.)).font_semibold().child(name))
         };
+        let settled = self.contexts.iter().filter(|context| context.settled());
+        let contexts = settled.map(|context| {
+            let id = context.id;
+            div().min_h(px(28.)).flex().items_center().child(
+                Checkbox::new(ElementId::Uuid(id))
+                    .label(context.name.clone())
+                    .checked(self.uses(id))
+                    .on_change(
+                        cx.listener(move |sheet, on: &bool, _, cx| sheet.toggle(id, *on, cx)),
+                    ),
+            )
+        });
+        let contexts = contexts.collect::<Vec<_>>();
+        let leftover = self.head().known.iter().any(|known| !self.uses(known.id));
         div()
-            .absolute()
-            .top(TOP)
-            .left(left)
             .flex()
             .flex_col()
             .gap_6()
             .w(MARGIN)
-            .pt_1()
-            .child(part(format!("{} roda em", self.agent.name())).child(ui::file(&self.folder)))
+            .child(
+                part("Contextos".to_owned())
+                    .when(contexts.is_empty(), |this| {
+                        this.child(note("Peça ao agente para escrever o primeiro."))
+                    })
+                    .children(contexts)
+                    .when(leftover, |this| {
+                        this.child(note("Desligar não apaga o que o agente já leu."))
+                    }),
+            )
             .when(!self.own().is_empty(), |this| {
                 this.child(
                     part("Só desta sessão".to_owned()).children(ui::files(self.own(), &detach)),
                 )
             })
+            .child(part(format!("{} roda em", self.agent.name())).child(ui::file(&self.folder)))
+    }
+
+    fn summary(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let sheet = cx.entity();
+        let on = self
+            .contexts
+            .iter()
+            .filter(|item| self.uses(item.id))
+            .count();
+        let label = match on {
+            0 => "Contextos".to_owned(),
+            _ => format!("Contextos {on}"),
+        };
+        Popover::new("details")
+            .anchor(Anchor::TopLeft)
+            .trigger(Button::new("details-button").ghost().label(label))
+            .content(move |_, _, cx| sheet.update(cx, |sheet, cx| sheet.details(cx)))
     }
 
     fn typed(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -334,7 +373,13 @@ impl Render for Sheet {
                     .vertical_scrollbar(&self.scroll),
             )
             .when(self.wide(), |this| {
-                this.child(self.margin(left + COLUMN + GAP, cx))
+                this.child(
+                    self.details(cx)
+                        .absolute()
+                        .top(TOP)
+                        .left(left + COLUMN + GAP)
+                        .pt_1(),
+                )
             })
     }
 }

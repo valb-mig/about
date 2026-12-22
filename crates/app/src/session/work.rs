@@ -4,8 +4,7 @@ use gpui_kit::component::{ActiveTheme as _, StyledExt as _};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
-use super::turn;
-use crate::theme;
+use crate::{theme, ui};
 
 pub fn trace(step: Option<&Step>) -> Option<Div> {
     (step != Some(&Step::Write)).then(|| line(doing(step)))
@@ -39,14 +38,10 @@ pub fn ask(ask: &Ask, cx: &App) -> Div {
                 .id("plan")
                 .max_h(px(420.))
                 .overflow_y_scroll()
-                .font(theme::font(theme::AGENT, FontWeight::NORMAL))
-                .text_size(px(16.))
-                .line_height(relative(1.55))
-                .text_color(rgb(theme::GRAPHITE))
-                .child(turn::prose(TextView::markdown(
-                    "plan-text",
-                    ask.detail.clone(),
-                )))
+                .child(ui::prose(
+                    TextView::markdown("plan-text", ask.detail.clone()),
+                    px(16.),
+                ))
                 .into_any_element(),
             _ => div()
                 .font_family(cx.theme().mono_font_family.clone())
@@ -74,6 +69,7 @@ fn doing(step: Option<&Step>) -> String {
         Some(Step::Run(what) | Step::Delegate(what)) => what.clone(),
         Some(Step::Search) => "Procurando nos arquivos".to_owned(),
         Some(Step::Peers) => "Olhando as outras sessões".to_owned(),
+        Some(Step::Propose(name)) => format!("Escrevendo o contexto {name}"),
         Some(Step::Plan) => "Fechando o plano".to_owned(),
         Some(Step::Web) => "Pesquisando na web".to_owned(),
         Some(Step::Other(_)) => "Trabalhando".to_owned(),
@@ -89,6 +85,7 @@ fn question(step: &Step) -> String {
         Step::Run(what) => format!("Posso rodar um comando? {what}"),
         Step::Search => "Posso procurar nos arquivos?".to_owned(),
         Step::Peers => "Posso olhar as outras sessões?".to_owned(),
+        Step::Propose(name) => format!("Posso escrever o contexto {name}?"),
         Step::Plan => "Posso seguir com este plano?".to_owned(),
         Step::Web => "Posso acessar a web?".to_owned(),
         Step::Delegate(what) => format!("Posso abrir uma subsessão? {what}"),

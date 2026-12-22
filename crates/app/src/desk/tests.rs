@@ -7,6 +7,8 @@ use std::rc::Rc;
 use about_core::agent::{
     Agent, Ask, Brief, Call, Event, Fault, Mode, Offer, Sink, Step, Talk, Tool,
 };
+use about_core::context::Context as Note;
+use about_core::store::{Place, Store as _};
 use about_infra::disk::Disk;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt as _;
@@ -777,4 +779,158 @@ fn an_answer_written_during_work_waits_in_its_topic(cx: &mut TestAppContext) {
     desk.say(Event::Done);
     assert_eq!(desk.sent(), ["som", "e agora?"]);
     assert_eq!(desk.turns(), ["som", "certo", "e agora?"]);
+}
+
+impl Bench<'_> {
+    fn propose(&mut self, name: &str, text: &str) -> String {
+        self.say(Event::Call(Call {
+            id: "c1".into(),
+            tool: Tool::Propose {
+                name: name.into(),
+                text: text.into(),
+            },
+        }));
+        self.fake.0.borrow().told.last().unwrap().clone()
+    }
+
+    fn contexts(&mut self) -> Vec<Note> {
+        let thread = self.at().thread();
+        self.desk.read_with(self.cx, |desk, _| {
+            desk.library.shelf(thread).unwrap().contexts.clone()
+        })
+    }
+
+    fn visit(&mut self, spot: Spot) {
+        let desk = self.desk.clone();
+        self.cx
+            .update(|window, cx| desk.update(cx, |desk, cx| desk.go(spot, window, cx)));
+        self.cx.run_until_parked();
+    }
+}
+
+#[gpui_kit::test]
+fn an_approved_context_is_turned_on_and_told(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("salva isso");
+    let told = desk.propose("Frete", "Grátis acima de 100.");
+    assert!(told.contains("esperando a aprovação"), "{told}");
+    assert!(!desk.contexts()[0].settled());
+    desk.say(Event::Done);
+    desk.click("accept");
+    assert_eq!(desk.contexts()[0].text, "Grátis acima de 100.");
+    assert!(!desk.shows("accept"));
+    desk.write("segue");
+    let sent = desk.sent()[1].clone();
+    assert!(sent.contains("aprovou"), "{sent}");
+    assert!(sent.contains("Contexto \"Frete\":\nGrátis"), "{sent}");
+    desk.say(Event::Done);
+    desk.write("mais");
+    assert_eq!(desk.sent()[2], "mais");
+}
+
+#[gpui_kit::test]
+fn a_refused_new_context_leaves_nothing(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("salva isso");
+    desk.propose("Frete", "Grátis.");
+    desk.say(Event::Done);
+    desk.click("refuse");
+    assert!(desk.contexts().is_empty());
+    desk.write("segue");
+    let sent = desk.sent()[1].clone();
+    assert!(sent.contains("recusou"), "{sent}");
+    assert!(!sent.contains("Grátis"), "{sent}");
+}
+
+#[gpui_kit::test]
+fn a_context_is_approved_from_the_board(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("salva isso");
+    desk.propose("Frete", "Grátis.");
+    desk.say(Event::Done);
+    let session = desk.at();
+    let id = desk.contexts()[0].id;
+    desk.visit(Spot::Thread(session.thread()));
+    desk.click(ElementId::Uuid(id));
+    desk.click("edit");
+    desk.cx.simulate_keystrokes("ctrl-end");
+    desk.cx.simulate_input(" Só no Sul.");
+    desk.click("accept");
+    assert_eq!(desk.contexts()[0].text, "Grátis. Só no Sul.");
+    desk.visit(session);
+    desk.sheet(|sheet, _| assert!(sheet.uses(id)));
+    desk.write("segue");
+    assert!(desk.sent()[1].contains("Só no Sul."));
+}
+
+#[gpui_kit::test]
+fn a_context_that_is_off_is_not_told_nor_changed(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("salva isso");
+    desk.propose("Frete", "Grátis.");
+    desk.say(Event::Done);
+    desk.click("accept");
+    let id = desk.contexts()[0].id;
+    desk.cx.simulate_keystrokes("ctrl-n");
+    desk.write("outra");
+    assert_eq!(desk.sent()[1], "outra");
+    let told = desk.propose("frete", "Pago.");
+    assert!(told.contains("desligado"), "{told}");
+    assert_eq!(desk.contexts()[0].proposal, None);
+    desk.sheet(|sheet, cx| sheet.toggle(id, true, cx));
+    desk.say(Event::Done);
+    desk.write("agora sim");
+    assert!(desk.sent()[2].contains("Grátis."));
+}
+
+#[gpui_kit::test]
+fn a_context_is_edited_asked_for_and_thrown_away(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("salva isso");
+    desk.propose("Frete", "Grátis.");
+    desk.say(Event::Done);
+    desk.click("accept");
+    let id = desk.contexts()[0].id;
+    let board = Spot::Thread(desk.at().thread());
+    desk.visit(board);
+    desk.click(ElementId::Uuid(id));
+    desk.click("write");
+    desk.cx.simulate_keystrokes("ctrl-end");
+    desk.cx.simulate_input(" Sempre.");
+    desk.click("save");
+    assert_eq!(desk.contexts()[0].text, "Grátis. Sempre.");
+    desk.click("request");
+    assert_eq!(desk.draft(), "Muda o contexto Frete: ");
+    desk.sheet(|sheet, _| assert!(sheet.uses(id)));
+    desk.visit(board);
+    desk.click(ElementId::Uuid(id));
+    desk.click("discard");
+    assert!(desk.contexts().is_empty());
+}
+
+#[gpui_kit::test]
+fn a_context_proposed_from_another_profile_stays_there(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("salva isso");
+    let (first, session) = (desk.profile(), desk.at());
+    desk.click("persona");
+    desk.click("new-profile");
+    desk.cx.simulate_input("Design");
+    desk.cx.simulate_keystrokes("enter");
+    desk.propose("Frete", "Grátis.");
+    assert!(desk.contexts().is_empty());
+    let place = Place {
+        profile: first,
+        thread: session.thread(),
+    };
+    assert_eq!(Disk::new(&room.0).contexts(place).unwrap().len(), 1);
+    desk.click("persona");
+    desk.click(ElementId::Uuid(first));
+    assert_eq!(desk.contexts()[0].name, "Frete");
 }

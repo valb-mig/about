@@ -9,9 +9,11 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use uuid::Uuid;
 
+use super::panel::PANEL;
 use super::sidebar::mark;
 use super::spot::Spot;
 use super::{Desk, Sign};
+use crate::library::Shelf;
 use crate::theme;
 use crate::ui::{self, Detach, Glyph, ago};
 
@@ -21,13 +23,32 @@ const CARD: Pixels = px(216.);
 const MARGIN: Pixels = px(272.);
 const SPLIT: Pixels = px(48.);
 const WIDEST: Pixels = px(1200.);
+const LEAST: Pixels = px(320.);
 
 impl Desk {
-    pub fn board(&self, thread: Uuid, cx: &mut Context<Self>) -> Div {
-        let full = (self.room.width - EDGE * 2.).min(WIDEST);
+    pub fn board(&self, thread: Uuid, corner: Pixels, cx: &mut Context<Self>) -> Div {
+        let all = self.room.width;
+        let beside = all >= PANEL + LEAST;
+        let panel = self.panel(thread, if beside { PANEL } else { all }, corner, cx);
+        let room = match &panel {
+            Some(_) if beside => all - PANEL,
+            Some(_) => px(0.),
+            None => all,
+        };
+        div()
+            .flex()
+            .size_full()
+            .when(room > px(0.), |this| {
+                this.child(self.cover(thread, room, cx).flex_none().w(room))
+            })
+            .children(panel)
+    }
+
+    fn cover(&self, thread: Uuid, room: Pixels, cx: &mut Context<Self>) -> Div {
+        let full = (room - EDGE * 2.).min(WIDEST);
         let wide = full >= CARD * 2. + GAP + SPLIT + MARGIN;
         let width = if wide { full - SPLIT - MARGIN } else { full };
-        let left = (self.room.width - full) / 2.;
+        let left = (room - full) / 2.;
         let columns = ((width + GAP) / (CARD + GAP)).floor().max(1.);
         let card = (width - GAP * (columns - 1.)) / columns;
         let Some(shelf) = self.library.shelf(thread) else {
@@ -55,10 +76,10 @@ impl Desk {
                 .child(self.cards(thread, &inside, card, cx))
         });
         let folders = folders.collect::<Vec<_>>();
-        let files = self.files(thread, cx);
+        let extras = self.extras(shelf, cx);
         div()
             .relative()
-            .size_full()
+            .h_full()
             .child(
                 div().id("board").size_full().overflow_y_scrollbar().child(
                     div()
@@ -118,12 +139,12 @@ impl Desk {
                             this.child(self.cards(thread, &loose, card, cx))
                         })
                         .children(folders)
-                        .when(!wide, |this| this.child(self.files(thread, cx))),
+                        .when(!wide, |this| this.child(self.extras(shelf, cx))),
                 ),
             )
             .when(wide, |this| {
                 this.child(
-                    files
+                    extras
                         .absolute()
                         .top(EDGE)
                         .left(left + width + SPLIT)
@@ -224,6 +245,65 @@ impl Desk {
             .into_any_element()
     }
 
+    fn extras(&self, shelf: &Shelf, cx: &mut Context<Self>) -> Div {
+        div()
+            .flex()
+            .flex_col()
+            .gap_8()
+            .child(self.notes(shelf, cx))
+            .child(self.files(shelf.thread.id, cx))
+    }
+
+    fn notes(&self, shelf: &Shelf, cx: &mut Context<Self>) -> Div {
+        let thread = shelf.thread.id;
+        let rows = shelf.contexts.iter().map(|context| {
+            let id = context.id;
+            div()
+                .id(ElementId::Uuid(id))
+                .test_support()
+                .flex()
+                .items_center()
+                .gap_3()
+                .w_full()
+                .min_h(px(32.))
+                .px_2()
+                .mx(px(-8.))
+                .rounded(px(6.))
+                .cursor_pointer()
+                .hover(|style| style.bg(rgb(theme::HOVER_SOFT)))
+                .text_size(px(15.))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .child(context.name.clone()),
+                )
+                .when(context.proposal.is_some(), |this| {
+                    this.child(
+                        div()
+                            .text_size(px(13.))
+                            .font_medium()
+                            .text_color(rgb(theme::PENCIL))
+                            .child("para aprovar"),
+                    )
+                })
+                .on_click(cx.listener(move |desk, _, _, cx| desk.view(id, cx)))
+        });
+        let rows = rows.collect::<Vec<_>>();
+        section("Contextos", "Notas que você liga em cada sessão.")
+            .children(rows)
+            .child(
+                Button::new("request-context")
+                    .ghost()
+                    .icon(Icon::from(Glyph::Plus))
+                    .label("Pedir um contexto")
+                    .on_click(cx.listener(move |desk, _, window, cx| {
+                        desk.request(thread, None, window, cx)
+                    })),
+            )
+    }
+
     fn files(&self, thread: Uuid, cx: &mut Context<Self>) -> Div {
         let attached = self
             .library
@@ -236,18 +316,7 @@ impl Desk {
         let rows = attached
             .map(|paths| ui::files(paths, &detach))
             .unwrap_or_default();
-        div()
-            .flex()
-            .flex_col()
-            .items_start()
-            .gap_1()
-            .child(div().text_size(px(17.)).font_semibold().child("Arquivos"))
-            .child(
-                div()
-                    .text_size(px(13.))
-                    .text_color(rgb(theme::FADED))
-                    .child("Todas as sessões enxergam."),
-            )
+        section("Arquivos", "Todas as sessões enxergam.")
             .children(rows)
             .child(
                 Button::new("attach")
@@ -259,4 +328,19 @@ impl Desk {
                     ),
             )
     }
+}
+
+fn section(name: &'static str, about: &'static str) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .items_start()
+        .gap_1()
+        .child(div().text_size(px(17.)).font_semibold().child(name))
+        .child(
+            div()
+                .text_size(px(13.))
+                .text_color(rgb(theme::FADED))
+                .child(about),
+        )
 }

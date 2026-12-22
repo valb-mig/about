@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use about_core::agent::{Agent, Ask, Brief, Call, Event, Fault, Mode, Step, Talk, Tuning};
 use about_core::attached::{Attached, add};
+use about_core::context::{Context as Note, brief};
 use about_core::profile::Profile;
 use about_core::session::{Head, Session, State, Topic, Voice, topics};
 use about_core::store::{Place, Store};
@@ -19,7 +20,7 @@ use uuid::Uuid;
 
 use super::field::Field;
 use super::topic::{Answer, blank};
-use crate::ui;
+use crate::ui::{self, Verdict};
 
 pub const CONTEXT: &str = "Sheet";
 const PAUSE: Duration = Duration::from_millis(500);
@@ -42,6 +43,7 @@ pub fn bind(cx: &mut App) {
 
 pub enum Noted {
     Call(Call),
+    Judged(Uuid, Verdict),
     Changed,
     Ended,
 }
@@ -76,6 +78,9 @@ pub struct Sheet {
     shared: Vec<PathBuf>,
     attached: Attached,
     told: Attached,
+    pub(super) contexts: Vec<Note>,
+    pub(super) editing: Option<(Uuid, Entity<TextareaState>)>,
+    news: Vec<String>,
     talk: Option<Box<dyn Talk>>,
     listen: Option<Task<()>>,
     fresh: Option<Uuid>,
@@ -153,6 +158,9 @@ impl Sheet {
             shared: Vec::new(),
             attached: Attached::default(),
             told: Attached::default(),
+            contexts: desktop.store.contexts(place).unwrap_or_default(),
+            editing: None,
+            news: Vec::new(),
             talk: None,
             listen: None,
             fresh: None,
@@ -254,6 +262,58 @@ impl Sheet {
         self.folder = self.attached.root().unwrap_or(&self.home).to_owned();
     }
 
+    pub fn place(&self) -> Place {
+        self.place
+    }
+
+    pub fn topic_now(&self) -> Uuid {
+        let last = self.session.turns().last();
+        last.map_or(self.head.id, |turn| turn.topic)
+    }
+
+    pub fn share(&mut self, contexts: &[Note], cx: &mut Context<Self>) {
+        contexts.clone_into(&mut self.contexts);
+        cx.notify();
+    }
+
+    pub fn uses(&self, context: Uuid) -> bool {
+        self.head.contexts.contains(&context)
+    }
+
+    pub fn toggle(&mut self, context: Uuid, on: bool, cx: &mut Context<Self>) {
+        self.head.contexts.retain(|id| *id != context);
+        if on {
+            self.head.contexts.push(context);
+        }
+        self.kept(cx);
+    }
+
+    pub fn learn(&mut self, news: String, cx: &mut Context<Self>) {
+        self.news.push(news);
+        self.editing = None;
+        cx.notify();
+    }
+
+    pub(super) fn judge(
+        &mut self,
+        context: Uuid,
+        verdict: Verdict,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if verdict != Verdict::Edit {
+            cx.emit(Noted::Judged(context, verdict));
+            return;
+        }
+        let found = self.contexts.iter().find(|item| item.id == context);
+        if let Some(proposal) = found.and_then(|item| item.proposal.clone()) {
+            let input = Field::note(proposal.text).open(window, cx);
+            input.update(cx, |input, cx| input.focus(window, cx));
+            self.editing = Some((context, input));
+            cx.notify();
+        }
+    }
+
     pub fn tell(&mut self, call: &Call, text: &str) {
         if let Some(Err(fault)) = self.talk.as_mut().map(|talk| talk.tell(&call.id, text)) {
             self.session.fail(fault.to_string());
@@ -289,7 +349,15 @@ impl Sheet {
 
     fn deliver(&mut self, text: Option<String>, cx: &mut Context<Self>) {
         let Some(text) = text else { return };
-        let text = self.attached.notice(&self.told, &text);
+        let (notes, known) = brief(&self.contexts, &self.head.contexts, &self.head.known);
+        let mut parts = std::mem::take(&mut self.news);
+        parts.extend(notes);
+        parts.push(self.attached.notice(&self.told, &text));
+        let text = parts.join("\n\n");
+        if known != self.head.known {
+            self.head.known = known;
+            self.kept(cx);
+        }
         self.told.clone_from(&self.attached);
         let sent = self.reach(cx).and_then(|talk| talk.send(&text));
         if let Err(fault) = sent {
@@ -355,6 +423,7 @@ impl Sheet {
                 Event::Lost => {
                     (self.talk, self.head.agent) = (None, None);
                     self.told = Attached::default();
+                    self.head.known.clear();
                 }
                 Event::Text(_) | Event::Done if self.fresh.is_some() => {
                     self.head.agent = self.fresh.take();
@@ -471,7 +540,7 @@ impl Sheet {
         }
     }
 
-    pub(super) fn insert(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn insert(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.compose.update(cx, |compose, cx| {
             compose.focus(window, cx);
             compose.insert(text.to_owned(), window, cx);

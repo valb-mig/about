@@ -9,6 +9,7 @@ dependencies = [
  "about-core",
  "about-infra",
  "gpui-kit",
+ "similar",
  "uuid",
 ]
 

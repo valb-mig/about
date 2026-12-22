@@ -19,9 +19,10 @@ pub struct Call {
     pub tool: Tool,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Tool {
     Peers,
+    Propose { name: String, text: String },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -2,6 +2,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use about_core::attached::add;
+use about_core::context::{Context, Denied, Proposal, propose};
 use about_core::profile::Profile;
 use about_core::session::Head;
 use about_core::store::{Kept, Place, Store};
@@ -11,6 +12,7 @@ use uuid::Uuid;
 pub struct Shelf {
     pub thread: Thread,
     pub heads: Vec<Head>,
+    pub contexts: Vec<Context>,
     kept: bool,
 }
 
@@ -124,6 +126,7 @@ impl Library {
         self.shelves.push(Shelf {
             thread,
             heads: Vec::new(),
+            contexts: Vec::new(),
             kept: false,
         });
         id
@@ -199,6 +202,61 @@ impl Library {
         self.keep(self.store.discard_session(self.place(thread), session));
     }
 
+    pub fn contexts(&mut self, place: Place) -> Vec<Context> {
+        self.store.contexts(place).unwrap_or_else(|loss| {
+            self.loss = Some(loss.to_string());
+            Vec::new()
+        })
+    }
+
+    pub fn propose(
+        &mut self,
+        place: Place,
+        on: &[Uuid],
+        name: &str,
+        proposal: Proposal,
+    ) -> Result<(), Denied> {
+        let context = propose(&self.contexts(place), on, name, proposal)?;
+        self.save_context(place, &context);
+        Ok(())
+    }
+
+    pub fn write(
+        &mut self,
+        place: Place,
+        context: Uuid,
+        change: impl FnOnce(&mut Context),
+    ) -> Option<Context> {
+        let known = self.contexts(place);
+        let mut context = known.into_iter().find(|item| item.id == context)?;
+        change(&mut context);
+        if context.settled() || context.proposal.is_some() {
+            self.save_context(place, &context);
+        } else {
+            self.drop_context(place, context.id);
+        }
+        Some(context)
+    }
+
+    pub fn drop_context(&mut self, place: Place, context: Uuid) {
+        self.keep(self.store.discard_context(place, context));
+        self.recall(place);
+    }
+
+    fn save_context(&mut self, place: Place, context: &Context) {
+        self.keep(self.store.save_context(place, context));
+        self.recall(place);
+    }
+
+    fn recall(&mut self, place: Place) {
+        let contexts = self.contexts(place);
+        if place.profile == self.profile.id
+            && let Some(shelf) = self.shelf_mut(place.thread)
+        {
+            shelf.contexts = contexts;
+        }
+    }
+
     fn load(&mut self) {
         let threads = match self.store.threads(self.profile.id) {
             Ok(threads) => threads,
@@ -213,9 +271,11 @@ impl Library {
                 self.loss = Some(loss.to_string());
                 Vec::new()
             });
+            let contexts = self.contexts(self.place(thread.id));
             self.shelves.push(Shelf {
                 thread,
                 heads,
+                contexts,
                 kept: true,
             });
         }

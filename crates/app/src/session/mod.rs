@@ -5,4 +5,5 @@ mod turn;
 mod view;
 mod work;
 
+pub use field::Field;
 pub use sheet::{Desktop, Noted, Sheet, bind};
