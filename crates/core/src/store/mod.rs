@@ -1,0 +1,42 @@
+use uuid::Uuid;
+
+use crate::profile::Profile;
+use crate::session::{Head, Turn};
+use crate::thread::Thread;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Place {
+    pub profile: Uuid,
+    pub thread: Uuid,
+}
+
+#[derive(Debug, thiserror::Error)]
+#[error("não deu para usar {path}: {why}")]
+pub struct Loss {
+    pub path: String,
+    pub why: String,
+}
+
+pub type Kept<T> = Result<T, Loss>;
+
+pub trait Store {
+    fn profiles(&self) -> Kept<Vec<Profile>>;
+    fn current(&self) -> Option<Uuid>;
+    fn threads(&self, profile: Uuid) -> Kept<Vec<Thread>>;
+    fn sessions(&self, place: Place) -> Kept<Vec<Head>>;
+    fn turns(&self, place: Place, session: Uuid) -> Kept<Vec<Turn>>;
+
+    fn draft(&self, place: Place, session: Uuid) -> String;
+
+    fn save_profile(&self, profile: &Profile) -> Kept<()>;
+    fn save_current(&self, profile: Uuid) -> Kept<()>;
+    fn save_thread(&self, profile: Uuid, thread: &Thread) -> Kept<()>;
+    fn save_session(&self, place: Place, head: &Head) -> Kept<()>;
+    fn append(&self, place: Place, session: Uuid, turns: &[Turn]) -> Kept<()>;
+
+    fn save_draft(&self, place: Place, session: Uuid, text: &str) -> Kept<()>;
+
+    fn discard_profile(&self, profile: Uuid) -> Kept<()>;
+    fn discard_thread(&self, place: Place) -> Kept<()>;
+    fn discard_session(&self, place: Place, session: Uuid) -> Kept<()>;
+}

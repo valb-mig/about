@@ -1,0 +1,61 @@
+use uuid::Uuid;
+
+use super::{Turn, Voice};
+use crate::agent::Tuning;
+
+const TITLE: usize = 48;
+const EXCERPT: usize = 240;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Head {
+    pub id: Uuid,
+    pub title: String,
+    pub folder: Option<Uuid>,
+    pub agent: Option<Uuid>,
+    pub tuning: Option<Tuning>,
+    pub updated: u64,
+    pub excerpt: Option<(Voice, String)>,
+}
+
+impl Head {
+    pub fn new(folder: Option<Uuid>) -> Self {
+        Self {
+            id: Uuid::now_v7(),
+            title: String::new(),
+            folder,
+            agent: None,
+            tuning: None,
+            updated: 0,
+            excerpt: None,
+        }
+    }
+
+    pub fn sketch(&mut self, draft: &str) {
+        self.excerpt = (!draft.is_empty()).then(|| (Voice::User, cut(draft, EXCERPT)));
+    }
+
+    pub fn drafted(&self) -> bool {
+        self.title.is_empty()
+    }
+
+    pub fn note(&mut self, turn: &Turn) {
+        if self.title.is_empty() && turn.voice == Voice::User {
+            self.title = cut(turn.text.lines().next().unwrap_or_default(), TITLE);
+        }
+        self.updated = turn.at;
+        self.excerpt = Some((turn.voice, cut(&turn.text, EXCERPT)));
+    }
+}
+
+fn cut(text: &str, limit: usize) -> String {
+    let text = text.trim();
+    if text.chars().count() <= limit {
+        return text.to_owned();
+    }
+    let short = text.chars().take(limit).collect::<String>();
+    let whole = short.rsplit_once(char::is_whitespace);
+    format!(
+        "{}…",
+        whole.map_or(short.as_str(), |(start, _)| start.trim_end())
+    )
+}

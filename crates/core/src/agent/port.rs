@@ -1,0 +1,48 @@
+use std::path::PathBuf;
+
+use uuid::Uuid;
+
+use super::{Event, Offer, Tuning};
+
+pub type Sink = Box<dyn Fn(Event) + Send>;
+
+#[derive(Clone, Debug)]
+pub struct Brief {
+    pub session: Uuid,
+    pub resumed: bool,
+    pub folder: PathBuf,
+    pub reach: Vec<PathBuf>,
+    pub guarded: bool,
+    pub tuning: Tuning,
+    pub manner: String,
+    pub inherit: bool,
+}
+
+impl Brief {
+    pub fn suits(&self, other: &Self) -> bool {
+        self.folder == other.folder
+            && self.reach == other.reach
+            && self.guarded == other.guarded
+            && self.tuning == other.tuning
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum Fault {
+    #[error("{0} não está instalado")]
+    Missing(&'static str),
+    #[error("a conversa com o agente caiu: {0}")]
+    Broken(String),
+}
+
+pub trait Agent {
+    fn name(&self) -> &'static str;
+    fn offer(&self) -> Offer;
+    fn open(&self, brief: &Brief, sink: Sink) -> Result<Box<dyn Talk>, Fault>;
+}
+
+pub trait Talk {
+    fn send(&mut self, text: &str) -> Result<(), Fault>;
+    fn stop(&mut self) -> Result<(), Fault>;
+    fn answer(&mut self, ask: &str, allow: bool) -> Result<(), Fault>;
+}
