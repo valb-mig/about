@@ -242,6 +242,7 @@ impl Desk {
                 let desk = cx.entity();
                 div()
                     .id(("file", index))
+                    .w_full()
                     .flex()
                     .items_center()
                     .gap_2()
