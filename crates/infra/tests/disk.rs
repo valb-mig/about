@@ -4,6 +4,7 @@ use std::io::Write as _;
 use std::path::PathBuf;
 
 use about_core::agent::{Effort, Mode, Tuning};
+use about_core::context::{Context, Known, Proposal};
 use about_core::profile::Profile;
 use about_core::session::{Head, Turn, Voice};
 use about_core::store::{Place, Store};
@@ -84,6 +85,11 @@ fn everything_comes_back_as_it_was() {
     let mut head = Head::new(Some(folder));
     head.tuning.clone_from(&profile.tuning);
     head.attached.push("/etc/hostname".into());
+    head.contexts.push(folder);
+    head.known.push(Known {
+        id: folder,
+        mark: u64::MAX,
+    });
     let turns = [
         turn(Voice::User, "Pix:\n\"já\" ❤️"),
         turn(Voice::Agent, "ok"),
@@ -208,4 +214,24 @@ fn a_log_from_before_topics_opens_one_per_question() {
     assert_ne!(turns[1].topic, turns[2].topic);
     assert_eq!(turns[2].topic, turns[3].topic);
     assert_eq!(room.disk().turns(place, session).unwrap(), turns);
+}
+
+#[test]
+fn a_context_keeps_its_text_and_what_was_proposed() {
+    let room = Room::new();
+    let place = place();
+    let disk = room.disk();
+    let mut context = Context::new("Formato em disco");
+    context.proposal = Some(Proposal {
+        text: "Uma linha.\n\n- item".into(),
+        session: Uuid::now_v7(),
+        topic: Uuid::now_v7(),
+    });
+    disk.save_context(place, &context).unwrap();
+    assert_eq!(disk.contexts(place).unwrap(), [context.clone()]);
+    context.accept(None);
+    disk.save_context(place, &context).unwrap();
+    assert_eq!(disk.contexts(place).unwrap(), [context.clone()]);
+    disk.discard_context(place, context.id).unwrap();
+    assert!(disk.contexts(place).unwrap().is_empty());
 }

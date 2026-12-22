@@ -4,15 +4,18 @@ mod record;
 use std::env;
 use std::path::{Path, PathBuf};
 
+use about_core::context::Context;
 use about_core::profile::Profile;
 use about_core::session::{Head, Turn};
 use about_core::store::{Kept, Place, Store};
 use about_core::thread::Thread;
 use uuid::Uuid;
 
-use record::{HeadRecord, ProfileRecord, ThreadRecord, TurnRecord};
+use record::{HeadRecord, ProfileRecord, ProposalRecord, ThreadRecord, TurnRecord};
 
 const CURRENT: &str = "current";
+const TEXT: &str = "context.md";
+const PROPOSAL: &str = "proposal.toml";
 const DRAFT: &str = "draft.md";
 
 pub struct Disk {
@@ -45,6 +48,10 @@ impl Disk {
 
     fn session(&self, place: Place, id: Uuid) -> PathBuf {
         self.thread(place).join("sessions").join(id.to_string())
+    }
+
+    fn context(&self, place: Place, id: Uuid) -> PathBuf {
+        self.thread(place).join("contexts").join(id.to_string())
     }
 
     fn draft_at(&self, place: Place, session: Uuid, topic: Option<Uuid>) -> PathBuf {
@@ -99,6 +106,17 @@ impl Store for Disk {
             .collect())
     }
 
+    fn contexts(&self, place: Place) -> Kept<Vec<Context>> {
+        let found = file::list(&self.thread(place).join("contexts"))?;
+        Ok(found
+            .into_iter()
+            .filter_map(|(id, path)| {
+                let text = file::text(&path.join(TEXT));
+                record::context(id, &text, file::load(&path.join(PROPOSAL)))
+            })
+            .collect())
+    }
+
     fn turns(&self, place: Place, session: Uuid) -> Kept<Vec<Turn>> {
         let lines = file::lines(&self.session(place, session).join("log.jsonl"))?;
         Ok(lines
@@ -146,6 +164,18 @@ impl Store for Disk {
         )
     }
 
+    fn save_context(&self, place: Place, context: &Context) -> Kept<()> {
+        let path = self.context(place, context.id);
+        if context.settled() {
+            let text = format!("# {}\n\n{}\n", context.name, context.text);
+            file::save(&path.join(TEXT), &text)?;
+        }
+        match ProposalRecord::of(context) {
+            Some(record) => file::store(&path.join(PROPOSAL), &record),
+            None => file::remove(&path.join(PROPOSAL)),
+        }
+    }
+
     fn append(&self, place: Place, session: Uuid, turns: &[Turn]) -> Kept<()> {
         let lines = turns
             .iter()
@@ -169,6 +199,10 @@ impl Store for Disk {
 
     fn discard_thread(&self, place: Place) -> Kept<()> {
         self.discard(&self.thread(place), place.thread)
+    }
+
+    fn discard_context(&self, place: Place, context: Uuid) -> Kept<()> {
+        self.discard(&self.context(place, context), context)
     }
 
     fn discard_session(&self, place: Place, session: Uuid) -> Kept<()> {

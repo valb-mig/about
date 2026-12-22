@@ -4,6 +4,7 @@ use uuid::Uuid;
 
 use super::{Turn, Voice};
 use crate::agent::Tuning;
+use crate::context::Known;
 
 const TITLE: usize = 48;
 const EXCERPT: usize = 240;
@@ -16,6 +17,8 @@ pub struct Head {
     pub agent: Option<Uuid>,
     pub tuning: Option<Tuning>,
     pub attached: Vec<PathBuf>,
+    pub contexts: Vec<Uuid>,
+    pub known: Vec<Known>,
     pub updated: u64,
     pub excerpt: Option<(Voice, String)>,
 }
@@ -29,6 +32,8 @@ impl Head {
             agent: None,
             tuning: None,
             attached: Vec::new(),
+            contexts: Vec::new(),
+            known: Vec::new(),
             updated: 0,
             excerpt: None,
         }

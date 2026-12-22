@@ -1,5 +1,6 @@
 use uuid::Uuid;
 
+use crate::context::Context;
 use crate::profile::Profile;
 use crate::session::{Head, Turn};
 use crate::thread::Thread;
@@ -24,6 +25,7 @@ pub trait Store {
     fn current(&self) -> Option<Uuid>;
     fn threads(&self, profile: Uuid) -> Kept<Vec<Thread>>;
     fn sessions(&self, place: Place) -> Kept<Vec<Head>>;
+    fn contexts(&self, place: Place) -> Kept<Vec<Context>>;
     fn turns(&self, place: Place, session: Uuid) -> Kept<Vec<Turn>>;
 
     fn draft(&self, place: Place, session: Uuid, topic: Option<Uuid>) -> String;
@@ -32,11 +34,13 @@ pub trait Store {
     fn save_current(&self, profile: Uuid) -> Kept<()>;
     fn save_thread(&self, profile: Uuid, thread: &Thread) -> Kept<()>;
     fn save_session(&self, place: Place, head: &Head) -> Kept<()>;
+    fn save_context(&self, place: Place, context: &Context) -> Kept<()>;
     fn append(&self, place: Place, session: Uuid, turns: &[Turn]) -> Kept<()>;
 
     fn save_draft(&self, place: Place, session: Uuid, topic: Option<Uuid>, text: &str) -> Kept<()>;
 
     fn discard_profile(&self, profile: Uuid) -> Kept<()>;
     fn discard_thread(&self, place: Place) -> Kept<()>;
+    fn discard_context(&self, place: Place, context: Uuid) -> Kept<()>;
     fn discard_session(&self, place: Place, session: Uuid) -> Kept<()>;
 }

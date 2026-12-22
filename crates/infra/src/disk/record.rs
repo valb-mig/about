@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 use about_core::agent::{Effort, Mode, Tuning};
+use about_core::context::{Context, Known, Proposal};
 use about_core::profile::Profile;
 use about_core::session::{Head, Turn, Voice};
 use about_core::thread::{Folder, Thread};
@@ -40,6 +41,8 @@ pub struct HeadRecord {
     updated: u64,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     attached: Vec<PathBuf>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    contexts: Vec<Uuid>,
     #[serde(skip_serializing_if = "Option::is_none")]
     agent: Option<Uuid>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -48,6 +51,8 @@ pub struct HeadRecord {
     tuning: Option<TuningRecord>,
     #[serde(skip_serializing_if = "Option::is_none")]
     excerpt: Option<ExcerptRecord>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    known: Vec<KnownRecord>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -136,6 +141,12 @@ impl HeadRecord {
         Head {
             id,
             title: self.title,
+            contexts: self.contexts,
+            known: self
+                .known
+                .into_iter()
+                .filter_map(KnownRecord::restore)
+                .collect(),
             attached: self.attached,
             folder: self.folder,
             agent: self.agent,
@@ -152,6 +163,8 @@ impl From<&Head> for HeadRecord {
     fn from(head: &Head) -> Self {
         Self {
             title: head.title.clone(),
+            contexts: head.contexts.clone(),
+            known: head.known.iter().map(KnownRecord::from).collect(),
             attached: head.attached.clone(),
             agent: head.agent,
             tuning: head.tuning.as_ref().map(Into::into),
@@ -300,4 +313,62 @@ impl From<Mode> for ModeRecord {
             Mode::Auto => Self::Auto,
         }
     }
+}
+
+#[derive(Deserialize, Serialize)]
+struct KnownRecord {
+    id: Uuid,
+    mark: String,
+}
+
+impl KnownRecord {
+    fn restore(self) -> Option<Known> {
+        let mark = u64::from_str_radix(&self.mark, 16).ok()?;
+        Some(Known { id: self.id, mark })
+    }
+}
+
+impl From<&Known> for KnownRecord {
+    fn from(known: &Known) -> Self {
+        Self {
+            id: known.id,
+            mark: format!("{:016x}", known.mark),
+        }
+    }
+}
+
+#[derive(Deserialize, Serialize)]
+pub struct ProposalRecord {
+    name: String,
+    session: Uuid,
+    topic: Uuid,
+    text: String,
+}
+
+impl ProposalRecord {
+    pub fn of(context: &Context) -> Option<Self> {
+        let proposal = context.proposal.as_ref()?;
+        Some(Self {
+            name: context.name.clone(),
+            session: proposal.session,
+            topic: proposal.topic,
+            text: proposal.text.clone(),
+        })
+    }
+}
+
+pub fn context(id: Uuid, text: &str, record: Option<ProposalRecord>) -> Option<Context> {
+    let (head, body) = text.split_once('\n').unwrap_or((text, ""));
+    let written = head.strip_prefix("# ").map(|name| name.trim().to_owned());
+    let proposed = record.as_ref().map(|record| record.name.clone());
+    Some(Context {
+        id,
+        name: written.or(proposed)?,
+        text: body.trim().to_owned(),
+        proposal: record.map(|record| Proposal {
+            text: record.text,
+            session: record.session,
+            topic: record.topic,
+        }),
+    })
 }
