@@ -629,8 +629,8 @@ fn a_reply_being_read_does_not_fold(cx: &mut TestAppContext) {
     desk.say(Event::Text("linha\n\n".repeat(40)));
     desk.cx.update(|window, cx| {
         window.render_frame(cx);
-        let delta = ScrollDelta::Pixels(point(px(0.), px(-400.)));
-        window.scroll(("entry", 0usize), delta, cx);
+        let delta = ScrollDelta::Pixels(point(px(0.), px(400.)));
+        window.scroll(("entry", 1usize), delta, cx);
     });
     let before = desk.top(("entry", 1usize));
     desk.say(Event::Done);
@@ -1555,4 +1555,45 @@ fn the_session_margin_removes_what_was_cited_and_what_is_shared(cx: &mut TestApp
         desk.library.shelf(thread).unwrap().thread.attached.len()
     });
     assert_eq!(left, 0);
+}
+
+#[gpui_kit::test]
+fn the_page_follows_the_reply_until_you_scroll_up(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("um");
+    let pour = |desk: &mut Bench| {
+        for _ in 0..12 {
+            desk.say(Event::Text("linha\n\n".repeat(3)));
+            desk.frames(2);
+        }
+    };
+    pour(&mut desk);
+    let stop = desk.top("stop");
+    assert!(
+        stop > px(500.) && stop < desk.top("agent-button"),
+        "{stop:?}"
+    );
+    let scroll = |desk: &mut Bench, by: f32| {
+        desk.cx.simulate_event(ScrollEvent {
+            position: point(px(700.), px(400.)),
+            delta: ScrollDelta::Pixels(point(px(0.), px(by))),
+            ..Default::default()
+        });
+        desk.frames(2);
+    };
+    scroll(&mut desk, 300.);
+    let before = desk.top(("entry", 1usize));
+    pour(&mut desk);
+    assert_eq!(desk.top(("entry", 1usize)), before);
+    scroll(&mut desk, -9000.);
+    pour(&mut desk);
+    let stop = desk.top("stop");
+    assert!(
+        stop > px(500.) && stop < desk.top("agent-button"),
+        "{stop:?}"
+    );
+    desk.say(Event::Done);
+    desk.frames(2);
+    assert!(desk.top(("answer", 0usize)) < desk.top("agent-button"));
 }

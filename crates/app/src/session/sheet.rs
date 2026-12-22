@@ -23,6 +23,7 @@ use uuid::Uuid;
 
 use super::field::Field;
 use super::topic::{Answer, blank};
+use super::trail::Trail;
 use crate::ui::{self, Verdict};
 
 pub const CONTEXT: &str = "Sheet";
@@ -76,6 +77,7 @@ pub struct Sheet {
     pub(super) scroll: ListState,
     pub(super) topics: Vec<Topic>,
     pub(super) chosen: Option<Uuid>,
+    pub(super) trail: Trail,
     pub(super) peeking: bool,
     pub(super) answers: HashMap<Uuid, Answer>,
     pub(super) revealing: bool,
@@ -173,6 +175,7 @@ impl Sheet {
             scroll: ListState::new(1, ListAlignment::Top, OVERDRAW),
             topics: Vec::new(),
             chosen: None,
+            trail: Trail::default(),
             peeking: false,
             answers: HashMap::new(),
             moving: false,
@@ -247,6 +250,7 @@ impl Sheet {
         if changed && self.scroll.item_count() > NEWEST {
             self.scroll.splice(NEWEST..NEWEST + 1, 1);
             self.rise();
+            self.trail.leave();
         }
         changed
     }
@@ -450,6 +454,7 @@ impl Sheet {
         self.moving = true;
         self.deliver(ready, cx);
         self.moving = false;
+        self.trail.start();
     }
 
     fn deliver(&mut self, text: Option<String>, cx: &mut Context<Self>) {
@@ -562,6 +567,10 @@ impl Sheet {
         }
         self.mirror(cx);
         if busy && self.session.idle() {
+            let answer = self.shown().and_then(|topic| self.answers.get(&topic));
+            if let Some(answer) = answer.filter(|_| self.trail.on) {
+                answer.grown.set(true);
+            }
             cx.emit(Noted::Ended);
         }
         cx.notify();
@@ -899,12 +908,13 @@ impl Sheet {
         cx.notify();
     }
 
-    pub(super) fn follow(&mut self, bottom: Pixels, cx: &mut Context<Self>) {
+    pub(super) fn follow(&mut self, bottom: Pixels, cx: &mut Context<Self>) -> bool {
         let hidden = bottom + BREATH - self.scroll.viewport_bounds().bottom();
-        if hidden > px(0.) {
+        if hidden > px(1.) {
             self.scroll.scroll_by(hidden);
             cx.notify();
         }
+        hidden > px(1.)
     }
 
     fn rise(&self) {

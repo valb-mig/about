@@ -25,7 +25,7 @@ pub struct Answer {
     pub input: Entity<TextareaState>,
     pub fresh: bool,
     top: Rc<Cell<Pixels>>,
-    grown: Rc<Cell<bool>>,
+    pub grown: Rc<Cell<bool>>,
     _typing: Subscription,
 }
 
@@ -56,6 +56,15 @@ impl Sheet {
             turn::menu(*index, body, &turn.text, asker.clone())
         });
         let activity = newest.then(|| self.activity(cx)).flatten();
+        let sheet = cx.entity();
+        let activity = activity.map(|activity| {
+            activity.on_prepaint(move |bounds, _, cx| {
+                let sheet = sheet.clone();
+                cx.defer(move |cx| {
+                    sheet.update(cx, |sheet, cx| sheet.chase(bounds.bottom(), cx));
+                });
+            })
+        });
         let id = topic.id;
         Some(
             div()
@@ -131,7 +140,9 @@ impl Sheet {
                 if grown.take() {
                     let sheet = sheet.clone();
                     cx.defer(move |cx| {
-                        sheet.update(cx, |sheet, cx| sheet.follow(bounds.bottom(), cx));
+                        sheet.update(cx, |sheet, cx| {
+                            sheet.follow(bounds.bottom(), cx);
+                        });
                     });
                 }
             })

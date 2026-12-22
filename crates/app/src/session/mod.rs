@@ -6,6 +6,7 @@ mod request;
 mod sheet;
 mod tools;
 mod topic;
+mod trail;
 mod turn;
 mod view;
 mod work;
