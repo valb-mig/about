@@ -439,6 +439,7 @@ impl Render for Sheet {
                             .flex_1()
                             .min_h_0()
                             .child(list(self.scroll.clone(), cx.processor(Self::item)).size_full())
+                            .child(ui::selection())
                             .vertical_scrollbar(&self.scroll),
                     )
                     .when(self.indexed() && self.started(), |this| {

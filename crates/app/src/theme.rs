@@ -46,6 +46,7 @@ pub fn font(family: &'static str, weight: FontWeight) -> Font {
 }
 
 pub fn install(cx: &mut App) {
+    gpui_kit::base::selection_rects::collect();
     if let Err(error) = cx
         .text_system()
         .add_fonts(FONTS.map(Cow::Borrowed).to_vec())

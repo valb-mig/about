@@ -84,7 +84,8 @@ impl Desk {
                             .p_6()
                             .child(self.heading(shelf, context, cx))
                             .children(body)
-                            .children(ui::proposal(context, proposing, &judge)),
+                            .children(ui::proposal(context, proposing, &judge))
+                            .child(ui::selection()),
                     ),
                 ),
         )

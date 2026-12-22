@@ -105,3 +105,11 @@ A lista de sessões do próprio Claude Code (`ListAgents`) também fica escondid
 **Decision.** Um processo, várias janelas. As folhas abertas são compartilhadas e cada sessão tem uma janela dona. As bibliotecas se atualizam pelo disco, que já é a fonte da verdade.
 
 **Consequences.** Um agente nunca roda em dobro, e fechar uma janela não para o trabalho enquanto houver outra. Trazer uma janela para a frente depende do compositor, então a interface sempre mostra o caminho também na janela atual. Rodar o binário duas vezes continua abrindo dois processos.
+
+## ADR-014: Cópia alterada da `gpui-base` para desenhar a seleção
+
+**Context.** A seleção de texto é uma citação em potencial, e o desenho escolhido é um bloco arredondado com aspas nas pontas. O kit pinta retângulos retos dentro da `gpui-base`, sem ponto de extensão.
+
+**Decision.** Guardar a `gpui-base` 1.1.0 em `vendor/`, ligada por `[patch.crates-io]`, com uma mudança só: ela entrega as medidas da seleção, e `ui/selection.rs` desenha o contorno por cima do texto, com transparência. O que mudou está em `vendor/README.md`.
+
+**Consequences.** Atualizar o kit pede refazer quatro chamadas na versão nova. O repositório ganha 7 MB de código de terceiros, com licença Apache-2.0. A seleção dentro dos campos de escrever continua a do kit.
