@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use about_core::agent::Offer;
+use about_core::agent::{Agent, Face, Offer};
 use about_core::profile::Profile;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
@@ -26,6 +26,7 @@ impl EventEmitter<Verdict> for Form {}
 
 pub struct Form {
     profile: Profile,
+    face: Face,
     offer: Offer,
     fresh: bool,
     spare: bool,
@@ -37,7 +38,7 @@ pub struct Form {
 impl Form {
     pub fn new(
         profile: Profile,
-        offer: Offer,
+        agent: &dyn Agent,
         fresh: bool,
         spare: bool,
         window: &mut Window,
@@ -64,7 +65,8 @@ impl Form {
         });
         Self {
             profile,
-            offer,
+            face: agent.face(),
+            offer: agent.offer(),
             fresh,
             spare,
             name,
@@ -190,23 +192,25 @@ impl Render for Form {
                         "Agente",
                         Some("Como as sessões novas começam. Dá para mudar em cada uma."),
                     )
-                    .child(ui::tuner(&self.offer, &tuning, change).max_w(px(372.))),
+                    .child(ui::tuner(&self.face, &self.offer, &tuning, change).max_w(px(372.))),
                 )
-                .child(
-                    field(
-                        "Regras globais",
-                        Some("Carrega o CLAUDE.md, as skills, os hooks e os servidores MCP que você já usa no Claude Code."),
+                .when(self.offer.rules, |this| {
+                    this.child(
+                        field(
+                            "Regras globais",
+                            Some("As instruções, skills, hooks e servidores MCP que o agente já usa fora do about."),
+                        )
+                        .child(
+                            Switch::new("inherit")
+                                .checked(self.profile.inherit)
+                                .label("Usar as minhas regras globais")
+                                .on_change(cx.listener(|form, on: &bool, _, cx| {
+                                    form.profile.inherit = *on;
+                                    cx.notify();
+                                })),
+                        ),
                     )
-                    .child(
-                        Switch::new("inherit")
-                            .checked(self.profile.inherit)
-                            .label("Usar as minhas regras do Claude Code")
-                            .on_change(cx.listener(|form, on: &bool, _, cx| {
-                                form.profile.inherit = *on;
-                                cx.notify();
-                            })),
-                    ),
-                ),
+                }),
         );
         div()
             .flex()

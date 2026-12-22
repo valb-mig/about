@@ -27,6 +27,7 @@ pub struct Offer {
     pub models: Vec<String>,
     pub efforts: Vec<Effort>,
     pub modes: Vec<Mode>,
+    pub rules: bool,
 }
 
 impl Offer {

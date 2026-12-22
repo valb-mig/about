@@ -88,4 +88,4 @@ Pausar interrompe o turno e guarda onde parou; retomar pede para o agente contin
 
 ## Outra IA
 
-Uma nova IA implementa `Agent` e `Talk` em `infra` e declara em `Offer` os modelos, esforços e modos que tem. O core e a folha não mudam.
+Uma nova IA implementa `Agent` e `Talk` em `infra` e declara quem é em `Face` (nome, ícone e cores) e o que tem em `Offer` (modelos, esforços, modos e se carrega regras globais). O core e a folha não mudam.

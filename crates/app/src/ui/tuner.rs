@@ -1,23 +1,25 @@
 use std::rc::Rc;
 
-use about_core::agent::{Effort, Mode, Offer, Tuning};
+use about_core::agent::{Effort, Face, Mode, Offer, Tuning};
 use gpui_kit::component::radio::{Radio, RadioGroup};
 use gpui_kit::component::tab::{Tab, TabBar};
 use gpui_kit::component::{Sizable as _, StyledExt as _};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
+use super::agent;
 use crate::theme;
 
 pub type Change = Rc<dyn Fn(Tuning, &mut Window, &mut App)>;
 
-pub fn tuner(offer: &Offer, tuning: &Tuning, change: Change) -> Div {
+pub fn tuner(face: &Face, offer: &Offer, tuning: &Tuning, change: Change) -> Div {
     let models = offer.models.clone();
     let efforts = offer.efforts.clone();
     div()
         .flex()
         .flex_col()
         .gap_4()
+        .child(agent(face))
         .child(part("Modelo").child(strip(
             "model",
             offer.models.iter().map(|model| title(model)).collect(),

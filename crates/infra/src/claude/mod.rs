@@ -3,15 +3,20 @@ mod reader;
 mod talk;
 mod wire;
 
-use about_core::agent::{Agent, Brief, Effort, Fault, Mode, Offer, Sink, Talk};
+use about_core::agent::{Agent, Brief, Effort, Face, Fault, Mode, Offer, Sink, Talk};
 
 pub use reader::Reader;
 
 pub struct Claude;
 
 impl Agent for Claude {
-    fn name(&self) -> &'static str {
-        "Claude"
+    fn face(&self) -> Face {
+        Face {
+            name: "Claude",
+            icon: include_bytes!("../../../../assets/icons/claude.svg"),
+            tint: 0xC15F3C,
+            wash: 0xFAECE6,
+        }
     }
 
     fn offer(&self) -> Offer {
@@ -27,6 +32,7 @@ impl Agent for Claude {
                 Effort::Max,
             ],
             modes: vec![Mode::Plan, Mode::Ask, Mode::Edit, Mode::Auto],
+            rules: true,
         }
     }
 

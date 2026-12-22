@@ -162,9 +162,9 @@ impl Desk {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let offer = self.desktop.agent.offer();
+        let agent = self.desktop.agent.clone();
         let spare = self.library.profiles.len() > 1;
-        let form = cx.new(|cx| Form::new(profile, offer, fresh, spare, window, cx));
+        let form = cx.new(|cx| Form::new(profile, &*agent, fresh, spare, window, cx));
         let heard = cx.subscribe_in(&form, window, |desk, _, verdict, window, cx| {
             desk.form = None;
             match verdict {

@@ -1,11 +1,13 @@
 mod errand;
 mod event;
+mod face;
 mod port;
 mod step;
 mod tuning;
 
 pub use errand::{End, News};
 pub use event::{Ask, Call, Event, Tool};
+pub use face::Face;
 pub use port::{Agent, Brief, Fault, Sink, Start, Talk};
 pub use step::Step;
 pub use tuning::{Effort, Mode, Offer, Tuning};

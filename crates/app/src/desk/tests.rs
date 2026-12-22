@@ -5,7 +5,8 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use about_core::agent::{
-    Agent, Ask, Brief, Call, End, Event, Fault, Mode, News, Offer, Sink, Start, Step, Talk, Tool,
+    Agent, Ask, Brief, Call, End, Event, Face, Fault, Mode, News, Offer, Sink, Start, Step, Talk,
+    Tool,
 };
 use about_core::context::Context as Note;
 use about_core::store::{Place, Store as _};
@@ -37,8 +38,13 @@ struct Log {
 struct Fake(Rc<RefCell<Log>>);
 
 impl Agent for Fake {
-    fn name(&self) -> &'static str {
-        "Fake"
+    fn face(&self) -> Face {
+        Face {
+            name: "Fake",
+            icon: b"",
+            tint: 0,
+            wash: 0,
+        }
     }
 
     fn offer(&self) -> Offer {
@@ -46,6 +52,7 @@ impl Agent for Fake {
             models: vec!["one".into()],
             efforts: Vec::new(),
             modes: vec![Mode::Plan, Mode::Ask],
+            rules: false,
         }
     }
 

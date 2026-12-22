@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use uuid::Uuid;
 
-use super::{Event, Offer, Tuning};
+use super::{Event, Face, Offer, Tuning};
 
 pub type Sink = Box<dyn Fn(Event) + Send>;
 
@@ -43,7 +43,7 @@ pub enum Fault {
 }
 
 pub trait Agent {
-    fn name(&self) -> &'static str;
+    fn face(&self) -> Face;
     fn offer(&self) -> Offer;
     fn open(&self, brief: &Brief, sink: Sink) -> Result<Box<dyn Talk>, Fault>;
 }

@@ -1,11 +1,11 @@
 use std::env;
 use std::path::PathBuf;
 
+use about_core::agent::Face;
 use gpui_kit::component::{Icon, StyledExt as _};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
-use super::Glyph;
 use crate::theme;
 
 const SIZE: Pixels = px(28.);
@@ -40,13 +40,15 @@ fn name() -> String {
     env::var("USER").unwrap_or_else(|_| "você".to_owned())
 }
 
-pub fn claude() -> Div {
-    author(
-        circle(theme::CLAUDE_SOFT)
-            .text_color(rgb(theme::CLAUDE))
-            .child(Icon::from(Glyph::Claude).size(px(16.))),
-        "Claude",
-    )
+pub fn agent(face: &Face) -> Div {
+    author(circle(face.wash).child(emblem(face)), face.name)
+}
+
+pub fn emblem(face: &Face) -> Icon {
+    Icon::empty()
+        .data(face.icon)
+        .size(px(16.))
+        .text_color(rgb(face.tint))
 }
 
 fn circle(color: u32) -> Div {

@@ -45,10 +45,11 @@ impl Sheet {
         let answer = self.answer_field(&topic, window, cx);
         let first = topic.turns[0];
         let asker = self.asker(topic.id, cx);
+        let face = self.agent.face();
         let entries = topic.turns.iter().map(|index| {
             let turn = &self.session.turns()[*index];
             let body = match &self.replies[*index] {
-                Some(reply) => turn::agent(reply).pt_8(),
+                Some(reply) => turn::agent(&face, reply).pt_8(),
                 None => turn::user(*index, &turn.text).when(*index != first, |this| this.pt_10()),
             };
             turn::menu(*index, body, &turn.text, asker.clone())

@@ -23,8 +23,6 @@ pub const PENCIL_SOFT: u32 = 0xC9D7FA;
 pub const PENCIL_WASH: u32 = 0xE3EAFC;
 pub const WORK: u32 = 0x8A5200;
 pub const WORK_SOFT: u32 = 0xFBF0DA;
-pub const CLAUDE: u32 = 0xC15F3C;
-pub const CLAUDE_SOFT: u32 = 0xFAECE6;
 
 const FONTS: [&[u8]; 8] = [
     include_bytes!("../../../assets/fonts/SchibstedGrotesk-Regular.ttf"),

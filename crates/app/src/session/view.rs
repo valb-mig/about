@@ -112,7 +112,9 @@ impl Sheet {
         Some(if speaking {
             div().pt_4().child(doing)
         } else {
-            turn::entry(ui::claude()).pt_8().child(doing)
+            turn::entry(ui::agent(&self.agent.face()))
+                .pt_8()
+                .child(doing)
         })
     }
 
@@ -227,11 +229,7 @@ impl Sheet {
                         .flex()
                         .items_center()
                         .gap_2()
-                        .child(
-                            Icon::from(Glyph::Claude)
-                                .size(px(16.))
-                                .text_color(rgb(theme::CLAUDE)),
-                        )
+                        .child(ui::emblem(&self.agent.face()))
                         .child(ui::summary(&self.tuning))
                         .when(!self.tight(), |this| {
                             this.child(
@@ -254,8 +252,12 @@ impl Sheet {
                     .flex_col()
                     .gap_4()
                     .w(px(372.))
-                    .child(ui::claude())
-                    .child(ui::tuner(&sheet.agent.offer(), &sheet.tuning, change))
+                    .child(ui::tuner(
+                        &sheet.agent.face(),
+                        &sheet.agent.offer(),
+                        &sheet.tuning,
+                        change,
+                    ))
                     .child(note("Vale a partir da próxima mensagem."))
             })
     }

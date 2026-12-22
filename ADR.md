@@ -24,7 +24,7 @@
 
 A lista de sessões do próprio Claude Code (`ListAgents`) também fica escondida, porque mostraria conversas de fora do perfil, e a memória automática dele fica desligada: ela é por pasta, valeria para todos os perfis e concorreria com os contextos da thread.
 
-**Consequences.** Cada perfil parte do zero. Quem quiser as regras globais liga "Usar as minhas regras do Claude Code" no perfil.
+**Consequences.** Cada perfil parte do zero. Quem quiser as regras globais liga "Usar as minhas regras globais" no perfil.
 
 ## ADR-004: Arquivos são a fonte da verdade
 
