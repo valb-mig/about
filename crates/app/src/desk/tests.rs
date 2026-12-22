@@ -15,7 +15,8 @@ use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
     AppContext as _, ClipboardItem, Context, ElementId, Entity, Image, ImageFormat, Modifiers,
-    MouseButton, Pixels, ScrollDelta, TestAppContext, VisualTestContext, point, px, size,
+    MouseButton, Pixels, Point, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, point,
+    px, size,
 };
 use uuid::Uuid;
 
@@ -1173,8 +1174,65 @@ fn an_attached_image_opens_in_the_viewer(cx: &mut TestAppContext) {
     desk.click(("board", 3usize));
     assert!(desk.shows("viewer-next"));
     desk.cx.simulate_keystrokes("right");
-    desk.click("picture");
-    assert!(desk.shows("picture"));
     desk.cx.simulate_keystrokes("escape");
     assert!(!desk.shows("viewer-next"));
+}
+
+#[gpui_kit::test]
+fn an_image_grows_with_the_wheel_and_moves_with_the_mouse(cx: &mut TestAppContext) {
+    let room = Room::new();
+    fs::create_dir_all(&room.0).unwrap();
+    let path = room.0.join("a.svg");
+    let drawing = r#"<svg xmlns="http://www.w3.org/2000/svg" width="900" height="700"/>"#;
+    fs::write(&path, drawing).unwrap();
+    let mut desk = open(&room, cx);
+    let whole = desk.desk.clone();
+    desk.cx.update(|window, cx| {
+        whole.update(cx, |desk, cx| desk.look(vec![path], 0, window, cx));
+    });
+    for _ in 0..200 {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        if desk.shows("picture") {
+            break;
+        }
+    }
+    desk.frames(2);
+    let view = |desk: &mut Bench| {
+        desk.desk.read_with(desk.cx, |desk, cx| {
+            desk.viewer.as_ref().unwrap().0.read(cx).view()
+        })
+    };
+    let middle = point(px(650.), px(420.));
+    let drag = |desk: &mut Bench| {
+        desk.cx
+            .simulate_mouse_down(middle, MouseButton::Left, Modifiers::default());
+        let to = middle + point(px(60.), px(30.));
+        desk.cx
+            .simulate_mouse_move(to, MouseButton::Left, Modifiers::default());
+        desk.cx
+            .simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
+        desk.frames(1);
+    };
+    let scroll = |desk: &mut Bench, lines: f32, modifiers| {
+        desk.cx.simulate_event(ScrollEvent {
+            position: middle,
+            delta: ScrollDelta::Lines(point(0., lines)),
+            modifiers,
+            ..Default::default()
+        });
+        desk.frames(1);
+    };
+    drag(&mut desk);
+    scroll(&mut desk, 3., Modifiers::default());
+    assert_eq!(view(&mut desk), (1., point(px(0.), px(0.))));
+    scroll(&mut desk, 15., Modifiers::control());
+    let (zoom, before) = view(&mut desk);
+    assert!(zoom > 2., "{zoom}");
+    drag(&mut desk);
+    let moved = view(&mut desk).1 - before;
+    assert_eq!(moved.map(|side| side.round()), point(px(60.), px(30.)));
+    scroll(&mut desk, -20., Modifiers::control());
+    let (zoom, offset) = view(&mut desk);
+    assert_eq!(zoom, 1.);
+    assert_eq!(offset.map(|side| side.round()), Point::default());
 }
