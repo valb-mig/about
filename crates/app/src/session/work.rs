@@ -7,31 +7,14 @@ use gpui_kit::*;
 use super::turn;
 use crate::theme;
 
-pub fn band(step: Option<&Step>) -> Div {
-    div()
-        .flex()
-        .items_center()
-        .gap_2()
-        .min_w_0()
-        .h(px(32.))
-        .pl_3()
-        .rounded(px(6.))
-        .bg(rgb(theme::WORK_SOFT))
-        .child(
-            div()
-                .flex_none()
-                .size(px(8.))
-                .rounded_full()
-                .bg(rgb(theme::WORK)),
-        )
-        .child(
-            div()
-                .min_w_0()
-                .truncate()
-                .text_size(px(13.))
-                .font_medium()
-                .child(doing(step)),
-        )
+pub fn trace(step: Option<&Step>) -> Option<Div> {
+    (step != Some(&Step::Write)).then(|| {
+        div()
+            .truncate()
+            .text_size(px(14.))
+            .text_color(rgb(theme::FADED))
+            .child(doing(step))
+    })
 }
 
 pub fn ask(ask: &Ask, cx: &App) -> Div {

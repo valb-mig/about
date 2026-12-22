@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use about_core::session::State;
+use about_core::session::{State, Voice};
 use gpui_kit::base::input::{Paste, Textarea};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::popover::Popover;
@@ -31,7 +31,8 @@ impl Sheet {
             };
             turn::menu(index, body, &turn.text)
         });
-        Some(div().pb_16().children(entries))
+        let trace = (index == 0).then(|| self.trace()).flatten();
+        Some(div().pb_16().children(entries).children(trace))
     }
 
     fn item(&mut self, index: usize, _: &mut Window, cx: &mut Context<Self>) -> AnyElement {
@@ -78,19 +79,28 @@ impl Sheet {
         (self.room.width - content) / 2.
     }
 
-    fn working(&self, cx: &mut Context<Self>) -> Option<Div> {
+    fn trace(&self) -> Option<Div> {
         let State::Working(step) = self.session.state() else {
             return None;
         };
-        Some(
-            work::band(step.as_ref()).child(
-                Button::new("stop")
-                    .ghost()
-                    .icon(Icon::from(Glyph::Stop))
-                    .label("Parar")
-                    .on_click(cx.listener(|sheet, _, _, cx| sheet.stop(cx))),
-            ),
-        )
+        let line = work::trace(step.as_ref())?;
+        let speaking =
+            matches!(self.session.turns().last(), Some(turn) if turn.voice == Voice::Agent);
+        Some(if speaking {
+            line.pt_3()
+        } else {
+            turn::entry(ui::claude()).pt_8().child(line)
+        })
+    }
+
+    fn stopper(&self, cx: &mut Context<Self>) -> Option<Button> {
+        matches!(self.session.state(), State::Working(_)).then(|| {
+            Button::new("stop")
+                .ghost()
+                .icon(Icon::from(Glyph::Stop))
+                .label("Parar")
+                .on_click(cx.listener(|sheet, _, _, cx| sheet.stop(cx)))
+        })
     }
 
     fn asking(&self, cx: &mut Context<Self>) -> Option<Div> {
@@ -156,12 +166,11 @@ impl Sheet {
                     .gap_3()
                     .py_3()
                     .child(self.picker(cx))
-                    .child(div().flex().flex_1().min_w_0().justify_end().child(
-                        match self.working(cx) {
-                            Some(work) => work,
-                            None => note("Ctrl Enter"),
-                        },
-                    ))
+                    .child(div().flex_1())
+                    .child(match self.stopper(cx) {
+                        Some(stop) => stop.into_any_element(),
+                        None => note("Ctrl Enter").into_any_element(),
+                    })
                     .child(
                         Button::new("send")
                             .primary()
