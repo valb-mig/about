@@ -177,3 +177,11 @@ A lista de sessões do próprio Claude Code (`ListAgents`) também fica escondid
 **Decision.** A janela abre com fundo transparente e pede ao sistema para borrar o que está atrás. Só a lateral deixa passar: o resto pinta a própria folha, opaca. Item ativo, passagem do mouse e divisória da lateral são translúcidos, para acompanhar o fundo. Os textos pequenos dela usam `graphite`, não `faded`. O quanto ela deixa passar é uma escolha do app, de 0 a 50%, gravada em `glass`; sem escolha, 7%.
 
 **Consequences.** O borrão é do compositor: funciona no Hyprland com `blur` ligado e onde houver `ext-background-effect` ou o do KDE. Onde não houver, a lateral fica só translúcida, e por isso o padrão é bem fechado e dá para zerar. O app não controla a força do borrão. Uma tela nova precisa pintar o próprio fundo ou viver dentro da coluna do conteúdo. `shell.rs` monta o `Root` direto, porque `gpui_kit::open_window` pinta a janela inteira.
+
+## ADR-023: Windows com a mesma base e dois executáveis
+
+**Context.** O app só existia no Linux. O kit já roda no Windows, mas a comunicação entre processos, as pastas e o lançamento usavam o que é do Linux. No Windows, um executável também é de janela ou de terminal, nunca os dois: o de janela não escreve no terminal, e o de terminal abre um console atrás do app.
+
+**Decision.** `infra/src/os` junta tudo o que muda entre os sistemas, com um arquivo para cada um e os mesmos nomes nos dois. Os sockets continuam, pela `uds_windows`, que já vinha com o kit. O pacote leva o mesmo binário duas vezes: `about.exe`, marcado como janela por `deploy/pack.ps1`, e `bin/about.exe`, de terminal, que chama o outro para abrir o app. A barra é a do about, com os botões no tamanho do Windows (`ui/controls.rs`). O instalador é em Inno Setup, desenhado no script, com as imagens da v5 do mocha. `about --quit` pede para o app fechar e recusa se houver agente trabalhando; o instalador e o desinstalador usam isso.
+
+**Consequences.** Chamada direta ao sistema fora de `os` não compila no outro. O instalador e o zip carregam o binário duas vezes, e a compressão quase apaga a diferença. As imagens do instalador têm o fundo pintado, porque o Inno troca transparência por preto: mudar a cor do fundo pede gerar de novo. O lançamento só sai com Linux e Windows passando.
