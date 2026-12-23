@@ -144,6 +144,7 @@ impl Sheet {
             ready(())
         })
         .detach();
+        let scroll = ListState::new(1, ListAlignment::Top, OVERDRAW);
         let mut sheet = Self {
             saved: turns.len(),
             session: Session::restore(turns),
@@ -174,10 +175,10 @@ impl Sheet {
             compose,
             rows: (0, 0),
             room: Size::default(),
-            scroll: ListState::new(1, ListAlignment::Top, OVERDRAW),
+            trail: Trail::over(&scroll),
+            scroll,
             topics: Vec::new(),
             chosen: None,
-            trail: Trail::default(),
             fresh_from: usize::MAX,
             peeking: false,
             answers: HashMap::new(),

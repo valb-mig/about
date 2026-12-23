@@ -1638,6 +1638,36 @@ fn the_page_follows_the_reply_until_you_scroll_up(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn the_page_keeps_following_when_the_content_shrinks(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("um");
+    desk.say(Event::Text("linha\n\n".repeat(40)));
+    desk.say(Event::Done);
+    desk.frames(3);
+    desk.click(("answer", 0usize));
+    desk.cx.simulate_input("dois");
+    desk.cx.simulate_keystrokes("enter enter enter ctrl-enter");
+    desk.frames(3);
+    desk.cx.simulate_input("três\n\n\n\n");
+    desk.frames(3);
+    for _ in 0..8 {
+        desk.cx.simulate_keystrokes("backspace");
+        desk.frames(1);
+    }
+    for _ in 0..12 {
+        desk.say(Event::Step(Step::Read("nota.txt".into())));
+        desk.say(Event::Text("linha\n\n".repeat(3)));
+        desk.frames(2);
+    }
+    let stop = desk.top("stop");
+    assert!(
+        stop > px(500.) && stop < desk.top("agent-button"),
+        "{stop:?}"
+    );
+}
+
+#[gpui_kit::test]
 fn a_link_is_copied_from_its_menu(cx: &mut TestAppContext) {
     let room = Room::new();
     let mut desk = open(&room, cx);
