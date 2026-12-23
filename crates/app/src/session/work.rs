@@ -12,12 +12,12 @@ use crate::{theme, ui};
 const PLAN: Pixels = px(420.);
 const DETAIL: Rems = theme::size(200.);
 
-pub fn line(text: impl Into<SharedString>) -> Div {
+pub fn line(text: impl IntoElement) -> Div {
     div()
         .truncate()
         .text_size(theme::size(14.))
         .text_color(rgb(theme::FADED))
-        .child(text.into())
+        .child(text)
 }
 
 pub fn asking(

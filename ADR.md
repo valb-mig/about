@@ -118,6 +118,6 @@ A lista de sessões do próprio Claude Code (`ListAgents`) também fica escondid
 
 **Context.** As trocas de tela eram secas, mas o about fica aberto o dia todo e não pode gastar com enfeite.
 
-**Decision.** O que entra aparece em 200 ms, com um deslocamento de até 24 px: `ui/motion.rs` tem as três animações usadas. O texto da resposta surge palavra por palavra, com o recurso do kit, e a rolagem que acompanha a escrita desliza. Só opacidade e posição mudam, e o que sai some na hora. A única animação contínua é o ponto de "trabalhando", a 10 quadros por segundo.
+**Decision.** O que entra aparece em 200 ms, com um deslocamento de até 24 px: `ui/motion.rs` tem as animações usadas. O texto da resposta surge palavra por palavra, com o recurso do kit, e a rolagem que acompanha a escrita desliza. Só opacidade e posição mudam, e o que sai some na hora. Só o que está trabalhando se mexe sem parar: o ponto da lista, a 10 quadros por segundo, e uma onda de luz nas letras da linha de status, com o `ShimmerText` do kit, que não deixa limitar os quadros.
 
-**Consequences.** Parado, o app não redesenha nada. Os testes rodam com o movimento reduzido do GPUI, que mostra o estado final direto.
+**Consequences.** Parado, o app não redesenha nada. Com um agente trabalhando à vista, a onda custa cerca de 9% de um núcleo, numa compilação de desenvolvimento. Os testes rodam com o movimento reduzido do GPUI, que mostra o estado final direto.

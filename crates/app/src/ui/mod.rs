@@ -25,7 +25,7 @@ pub use glyph::Glyph;
 pub use keys::{Key, hint, hinted, keyed, keys};
 pub use margin::margin;
 pub use menu::{copy, field, silence};
-pub use motion::{breathe, enter, rise};
+pub use motion::{breathe, enter, ripple, rise};
 pub use path::short;
 pub use proposal::{Judge, Verdict, proposal};
 pub use prose::{pointed, prose};

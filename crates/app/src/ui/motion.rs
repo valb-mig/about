@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use gpui_kit::component::shimmer::ShimmerText;
 use gpui_kit::*;
 
 const ENTER: Duration = Duration::from_millis(200);
@@ -25,6 +26,10 @@ where
 
 pub fn rise(id: impl Into<ElementId>, element: impl IntoElement) -> AnyElement {
     enter(id, point(px(0.), px(8.)), div().w_full().child(element))
+}
+
+pub fn ripple(text: impl Into<SharedString>) -> Div {
+    div().flex().child(ShimmerText::new(text))
 }
 
 pub fn breathe<E>(id: impl Into<ElementId>, element: E) -> AnyElement

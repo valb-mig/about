@@ -24,11 +24,11 @@ impl Sheet {
 
     fn errand(&self, index: usize, errand: &Errand, cx: &mut Context<Self>) -> Div {
         let state = match &errand.end {
-            None if !errand.asks.is_empty() => "sua vez".to_owned(),
-            None => work::doing(errand.step.as_ref()),
-            Some(End::Done(_)) => "terminou".to_owned(),
-            Some(End::Stopped) => "parou".to_owned(),
-            Some(End::Failed(_)) => "falhou".to_owned(),
+            None if !errand.asks.is_empty() => note("sua vez"),
+            None => note(ui::ripple(work::doing(errand.step.as_ref()))),
+            Some(End::Done(_)) => note("terminou"),
+            Some(End::Stopped) => note("parou"),
+            Some(End::Failed(_)) => note("falhou"),
         };
         let report = match &errand.end {
             Some(End::Done(text) | End::Failed(text)) if !text.is_empty() => Some(text.clone()),
@@ -60,7 +60,7 @@ impl Sheet {
                     .text_color(rgb(theme::FADED)),
             )
             .child(div().font_medium().child(errand.title.clone()))
-            .child(note(state).flex_1().min_w_0().truncate())
+            .child(state.flex_1().min_w_0().truncate())
             .when(errand.running(), |this| {
                 let id = errand.id.clone();
                 this.child(

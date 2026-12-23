@@ -108,9 +108,9 @@ impl Sheet {
         let act = |id: &'static str, glyph: Glyph| {
             Button::new(id).ghost().small().icon(Icon::from(glyph))
         };
-        let line = |text: String| {
+        let line = |id: String, text: AnyElement| {
             div().flex().items_center().gap_2().child(ui::enter(
-                SharedString::from(format!("doing-{text}")),
+                SharedString::from(id),
                 point(px(0.), px(4.)),
                 work::line(text).flex_1().min_w_0(),
             ))
@@ -118,17 +118,18 @@ impl Sheet {
         let stop = act("stop", Glyph::Stop).on_click(cx.listener(|sheet, _, _, cx| sheet.stop(cx)));
         let stop = ui::hinted("stop-hint", stop, "Parar", &STOP);
         match self.session.state() {
-            State::Working(step) => Some(
-                line(work::doing(step.as_ref()))
+            State::Working(step) => Some({
+                let text = work::doing(step.as_ref());
+                line(format!("doing-{text}"), ui::ripple(text).into_any_element())
                     .child(
                         act("pause", Glyph::Pause)
                             .tooltip("Pausar")
                             .on_click(cx.listener(|sheet, _, _, cx| sheet.pause(cx))),
                     )
-                    .child(stop),
-            ),
+                    .child(stop)
+            }),
             State::Paused => Some(
-                line("Pausado".to_owned())
+                line("paused".to_owned(), "Pausado".into_any_element())
                     .child(
                         act("proceed", Glyph::Play)
                             .tooltip("Retomar")
@@ -533,9 +534,9 @@ impl Render for Sheet {
     }
 }
 
-pub fn note(text: impl Into<SharedString>) -> Div {
+pub fn note(text: impl IntoElement) -> Div {
     div()
         .text_size(theme::size(13.))
         .text_color(rgb(theme::FADED))
-        .child(text.into())
+        .child(text)
 }
