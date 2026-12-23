@@ -19,6 +19,9 @@ const MOST: u16 = 160;
 
 const SHADE: u32 = 0x00000099;
 
+const HAZE: u8 = 7;
+pub const CLEAREST: u8 = 50;
+
 const EMOJI: &str = "Noto Color Emoji";
 
 pub const KEY: u32 = 0xFFFFFF26;
@@ -29,6 +32,8 @@ pub struct Palette {
     pub tints: [u32; 6],
     pub paper: u32,
     pub desk: u32,
+    pub rim: u32,
+    pub brush: u32,
     pub hover: u32,
     pub hover_soft: u32,
     pub raised: u32,
@@ -56,9 +61,11 @@ pub const LIGHT: Palette = Palette {
     tints: [0x87929D, 0x1F5E57, 0x96355F, 0x8A5200, 0x5B4BB0, 0x3B6E22],
     paper: 0xFFFFFF,
     desk: 0xEFF1F3,
+    rim: 0x14202B1F,
+    brush: 0x14202B12,
     hover: 0xE1E5E9,
     hover_soft: 0xF8F9FA,
-    raised: 0xFFFFFF,
+    raised: 0xFFFFFFCC,
     chosen: 0xEFF1F3,
     line: 0xD9DEE3,
     ink: 0x14202B,
@@ -83,9 +90,11 @@ const DARK: Palette = Palette {
     tints: [0x8F8F8A, 0x5FA89E, 0xD07FA3, 0xD9A54A, 0x9A8CE0, 0x86B86A],
     paper: 0x181818,
     desk: 0x0E0E0E,
+    rim: 0xFFFFFF1A,
+    brush: 0xFFFFFF12,
     hover: 0x262626,
     hover_soft: 0x1F1F1F,
-    raised: 0x262626,
+    raised: 0xFFFFFF1F,
     chosen: 0x262626,
     line: 0x303030,
     ink: 0xEDEDEB,
@@ -130,6 +139,10 @@ struct Chosen(Tone);
 
 impl Global for Chosen {}
 
+struct Glass(u8);
+
+impl Global for Glass {}
+
 pub fn palette() -> &'static Palette {
     WORN.get()
 }
@@ -145,6 +158,19 @@ pub fn tone(cx: &App) -> Tone {
     cx.try_global::<Chosen>()
         .map(|chosen| chosen.0)
         .unwrap_or_default()
+}
+
+pub fn glass(cx: &App) -> u8 {
+    cx.try_global::<Glass>().map_or(HAZE, |glass| glass.0)
+}
+
+pub fn glaze(glass: u8, cx: &mut App) {
+    cx.set_global(Glass(glass.min(CLEAREST)));
+    cx.refresh_windows();
+}
+
+pub fn pane(cx: &App) -> Rgba {
+    rgb(palette().desk).alpha(1. - f32::from(glass(cx)) / 100.)
 }
 
 pub fn dress(tone: Tone, cx: &mut App) {
@@ -237,6 +263,8 @@ fn paint(theme: &mut Theme, palette: &Palette) {
     theme.button_primary_hover = rgb(palette.pressed).into();
     theme.button_primary_active = rgb(palette.pressed).into();
     theme.button_primary_foreground = rgb(LIGHT.paper).into();
+    theme.slider_bar = rgb(palette.fill).into();
+    theme.slider_thumb = rgb(LIGHT.paper).into();
     if theme.is_dark() {
         deepen(theme, palette);
     }

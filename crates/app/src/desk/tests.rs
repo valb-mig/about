@@ -2096,15 +2096,21 @@ fn the_tone_changes_at_once_and_stays_so_next_time(cx: &mut TestAppContext) {
         .desk
         .read_with(desk.cx, |desk, _| desk.form.as_ref().unwrap().0.clone());
     form.update(desk.cx, |_, cx| cx.emit(Verdict::Tone(Tone::Dark)));
+    form.update(desk.cx, |_, cx| cx.emit(Verdict::Glass(30)));
     desk.cx.run_until_parked();
     assert_ne!(theme::palette().paper, light);
     assert!(desk.shows("save"));
     assert_eq!(desk.cx.update(|_, cx| theme::zoom(cx)), 110);
     assert_eq!(Disk::new(&room.0).tone(), Tone::Dark);
+    assert_eq!(Disk::new(&room.0).glass(), Some(30));
 
-    cx.update(|cx| theme::dress(Tone::Light, cx));
+    cx.update(|cx| {
+        theme::dress(Tone::Light, cx);
+        theme::glaze(0, cx);
+    });
     open(&room, cx);
     assert_ne!(theme::palette().paper, light);
+    assert_eq!(cx.update(|cx| theme::glass(cx)), 30);
 }
 
 #[gpui_kit::test]

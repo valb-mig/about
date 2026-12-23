@@ -169,3 +169,11 @@ A lista de sessões do próprio Claude Code (`ListAgents`) também fica escondid
 **Decision.** `theme.rs` tem duas paletas com os mesmos papéis, e `theme::palette()` devolve a que está em uso, guardada por thread, porque só a thread da interface desenha. A escolha (`Tone`) fica no arquivo `tone`, vale para o app todo e muda na hora, em Configurar perfil. Sem escolha, o app abre no claro. Cada agente declara as cores dele para os dois temas (`Skin`). O escuro usa cinzas neutros e mantém o azul do app: mais claro em texto, seleção e linha, e cheio no botão principal, com letra branca nos dois temas.
 
 **Consequences.** Cor nova entra nas duas paletas, senão não compila. Uma cor lida fora do desenho e guardada não acompanha a troca. No escuro, `deepen` ajusta o que o kit traz pronto (menus, tabelas, faixas), e um componente novo do kit pode pedir mais um ajuste ali. O visualizador de imagens é escuro nos dois temas e usa sempre a paleta clara para o texto.
+
+## ADR-022: Lateral de vidro
+
+**Context.** O app era todo chapado, e a lateral é a única área que não é leitura longa. Ela não tem nada do app por baixo, então vidro ali só faz sentido mostrando o que está atrás da janela.
+
+**Decision.** A janela abre com fundo transparente e pede ao sistema para borrar o que está atrás. Só a lateral deixa passar: o resto pinta a própria folha, opaca. Item ativo, passagem do mouse e divisória da lateral são translúcidos, para acompanhar o fundo. Os textos pequenos dela usam `graphite`, não `faded`. O quanto ela deixa passar é uma escolha do app, de 0 a 50%, gravada em `glass`; sem escolha, 7%.
+
+**Consequences.** O borrão é do compositor: funciona no Hyprland com `blur` ligado e onde houver `ext-background-effect` ou o do KDE. Onde não houver, a lateral fica só translúcida, e por isso o padrão é bem fechado e dá para zerar. O app não controla a força do borrão. Uma tela nova precisa pintar o próprio fundo ou viver dentro da coluna do conteúdo. `shell.rs` monta o `Root` direto, porque `gpui_kit::open_window` pinta a janela inteira.

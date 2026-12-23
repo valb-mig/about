@@ -40,7 +40,7 @@ impl Desk {
                                         .truncate()
                                         .text_size(theme::size(13.))
                                         .font_normal()
-                                        .text_color(rgb(theme::palette().faded))
+                                        .text_color(rgb(theme::palette().graphite))
                                         .child(self.library.profile.name.clone()),
                                 )
                                 .child(Icon::from(Glyph::Switch).size(theme::size(14.))),
@@ -171,7 +171,7 @@ impl Desk {
         let spare = self.library.profiles.len() > 1;
         let form = cx.new(|cx| Form::new(profile, crew, fresh, spare, window, cx));
         let heard = cx.subscribe_in(&form, window, |desk, _, verdict, window, cx| {
-            if !matches!(verdict, Verdict::Tone(_)) {
+            if !matches!(verdict, Verdict::Tone(_) | Verdict::Glass(_)) {
                 desk.form = None;
             }
             match verdict {
@@ -179,6 +179,7 @@ impl Desk {
                     theme::dress(*tone, cx);
                     desk.library.save_tone(*tone);
                 }
+                Verdict::Glass(glass) => desk.library.save_glass(*glass),
                 Verdict::Cancel => desk.return_focus(window, cx),
                 Verdict::Save(profile) => {
                     desk.library.save_profile(profile);

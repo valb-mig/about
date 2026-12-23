@@ -137,6 +137,7 @@ fn everything_comes_back_as_it_was() {
     disk.save_current(profile.id).unwrap();
     disk.save_zoom(120).unwrap();
     disk.save_tone(Tone::Dark).unwrap();
+    disk.save_glass(30).unwrap();
     disk.save_thread(profile.id, &thread).unwrap();
     disk.save_session(place, &head).unwrap();
     disk.append(place, head.id, &turns[..1]).unwrap();
@@ -147,6 +148,7 @@ fn everything_comes_back_as_it_was() {
     assert_eq!(disk.current(), Some(profile.id));
     assert_eq!(disk.zoom(), Some(120));
     assert_eq!(disk.tone(), Tone::Dark);
+    assert_eq!(disk.glass(), Some(30));
     assert_eq!(disk.threads(profile.id).unwrap(), [thread]);
     assert_eq!(disk.sessions(place).unwrap(), [head.clone()]);
     assert_eq!(disk.turns(place, head.id).unwrap(), turns);

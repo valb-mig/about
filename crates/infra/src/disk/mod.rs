@@ -25,6 +25,7 @@ const CODES: &str = "codes";
 const CURRENT: &str = "current";
 const ZOOM: &str = "zoom";
 const TONE: &str = "tone";
+const GLASS: &str = "glass";
 const TEXT: &str = "context.md";
 const PROPOSAL: &str = "proposal.toml";
 const DRAFT: &str = "draft.md";
@@ -135,6 +136,10 @@ impl Store for Disk {
         record::tone(file::text(&self.root.join(TONE)).trim())
     }
 
+    fn glass(&self) -> Option<u8> {
+        file::text(&self.root.join(GLASS)).trim().parse().ok()
+    }
+
     fn threads(&self, profile: Uuid) -> Kept<Vec<Thread>> {
         let found = file::list(&self.profile(profile).join("threads"))?;
         Ok(found
@@ -211,6 +216,10 @@ impl Store for Disk {
 
     fn save_tone(&self, tone: Tone) -> Kept<()> {
         file::save(&self.root.join(TONE), format!("{}\n", record::word(tone)))
+    }
+
+    fn save_glass(&self, glass: u8) -> Kept<()> {
+        file::save(&self.root.join(GLASS), format!("{glass}\n"))
     }
 
     fn save_thread(&self, profile: Uuid, thread: &Thread) -> Kept<()> {

@@ -114,6 +114,9 @@ impl Desk {
         cx: &mut Context<Self>,
     ) -> Self {
         theme::dress(desktop.store.tone(), cx);
+        if let Some(glass) = desktop.store.glass() {
+            theme::glaze(glass, cx);
+        }
         if let Some(zoom) = desktop.store.zoom() {
             theme::resize(zoom, cx);
         }
@@ -856,6 +859,9 @@ impl Render for Desk {
                     .flex_1()
                     .min_w_0()
                     .h_full()
+                    .bg(rgb(theme::palette().paper))
+                    .rounded_r(corners.top_right)
+                    .when(!sidebar, |this| this.rounded_l(corners.top_left))
                     .child(
                         TitleBar::new().h(bar).on_close_window(closer).child(
                             div()

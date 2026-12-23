@@ -6,6 +6,7 @@ use about_core::tone::Tone;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
 use gpui_kit::component::scroll::ScrollableElement as _;
+use gpui_kit::component::slider::{Slider, SliderEvent, SliderState};
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::{Disableable as _, StyledExt as _};
 use gpui_kit::prelude::*;
@@ -19,6 +20,7 @@ const EDGE: Pixels = px(32.);
 
 pub enum Verdict {
     Tone(Tone),
+    Glass(u8),
     Save(Profile),
     Cancel,
     Discard,
@@ -33,7 +35,8 @@ pub struct Form {
     spare: bool,
     name: Entity<InputState>,
     manner: Entity<TextareaState>,
-    _typing: Subscription,
+    glass: Entity<SliderState>,
+    _heard: [Subscription; 2],
 }
 
 impl Form {
@@ -64,6 +67,17 @@ impl Form {
             InputEvent::Change => cx.notify(),
             _ => {}
         });
+        let clear = theme::glass(cx);
+        let glass = cx.new(|_| {
+            SliderState::new()
+                .max(theme::CLEAREST.into())
+                .step(1.)
+                .default_value(f32::from(clear))
+        });
+        let sliding = cx.subscribe(&glass, |_, _, event, cx| match event {
+            SliderEvent::Change(value) => theme::glaze(value.end() as u8, cx),
+            SliderEvent::Release(value) => cx.emit(Verdict::Glass(value.end() as u8)),
+        });
         Self {
             profile,
             crew,
@@ -71,7 +85,8 @@ impl Form {
             spare,
             name,
             manner,
-            _typing: typing,
+            glass,
+            _heard: [typing, sliding],
         }
     }
 
@@ -133,6 +148,26 @@ impl Form {
                 form.update(cx, |_, cx| cx.emit(Verdict::Tone(Tone::ALL[index])));
             },
         )
+    }
+
+    fn haze(&self, cx: &App) -> Div {
+        div()
+            .flex()
+            .items_center()
+            .gap_4()
+            .max_w(theme::size(372.))
+            .child(
+                Slider::new(&self.glass)
+                    .accessibility_label("Transparência da lateral")
+                    .flex_1(),
+            )
+            .child(
+                div()
+                    .w(theme::size(36.))
+                    .text_size(theme::size(13.))
+                    .text_color(rgb(theme::palette().graphite))
+                    .child(format!("{}%", theme::glass(cx))),
+            )
     }
 }
 
@@ -207,6 +242,10 @@ impl Render for Form {
                 .child(
                     field("Tema", Some("Muda na hora e vale para o app todo, em qualquer perfil."))
                         .child(div().max_w(theme::size(372.)).child(self.tones(cx))),
+                )
+                .child(
+                    field("Transparência da lateral", Some("Quanto o fundo aparece por ela. No zero, fica lisa."))
+                        .child(self.haze(cx)),
                 )
                 .child(
                     field(

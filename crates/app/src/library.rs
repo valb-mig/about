@@ -101,6 +101,10 @@ impl Library {
         self.keep(self.store.save_tone(tone));
     }
 
+    pub fn save_glass(&mut self, glass: u8) {
+        self.keep(self.store.save_glass(glass));
+    }
+
     pub fn save_profile(&mut self, profile: &Profile) {
         self.renamed = true;
         self.keep(self.store.save_profile(profile));
