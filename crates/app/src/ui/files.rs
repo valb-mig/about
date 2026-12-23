@@ -10,6 +10,7 @@ use gpui_kit::component::{Icon, Sizable as _, StyledExt as _};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
+use super::path::clipped;
 use super::shelf::Shelf;
 use super::{Glyph, confirm, short};
 use crate::theme;
@@ -20,6 +21,7 @@ const THUMB: Pixels = px(56.);
 const HEAVY: u64 = 12_000_000;
 const TALL: Pixels = px(200.);
 const PREVIEW: Pixels = px(110.);
+const TIP: Rems = theme::size(420.);
 
 pub type Detach = Rc<dyn Fn(&Path, &mut App)>;
 pub type Farewell = Rc<dyn Fn(&Path) -> &'static str>;
@@ -151,11 +153,15 @@ impl Files {
 
     fn menu(&self, path: &Path, body: Div, picture: bool) -> AnyElement {
         let id = SharedString::from(format!("{}:{}", self.scope, path.display()));
-        let whole = short(path);
-        let body = body
-            .id(ElementId::Name(id.clone()))
-            .test_support()
-            .tooltip(move |window, cx| Tooltip::new(whole.clone()).build(window, cx));
+        let place = SharedString::from(clipped(path));
+        let body =
+            body.id(ElementId::Name(id.clone()))
+                .test_support()
+                .tooltip(move |window, cx| {
+                    let place = place.clone();
+                    Tooltip::element(move |_, _| div().max_w(TIP).truncate().child(place.clone()))
+                        .build(window, cx)
+                });
         let loose = self.loose.iter().any(|item| item == path);
         let Some(detach) = self.detach.clone().filter(|_| loose) else {
             return body.into_any_element();
