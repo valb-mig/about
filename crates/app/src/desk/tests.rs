@@ -3,14 +3,17 @@ use std::env::temp_dir;
 use std::fs;
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::mpsc::{Receiver, channel};
 
 use about_core::agent::{
     Agent, Ask, Brief, Call, Crew, End, Event, Face, Fault, Kind, Mode, News, Offer, Sink, Start,
-    Step, Talk, Tool,
+    Step, Talk, Tool, Tuning,
 };
 use about_core::context::Context as Note;
+use about_core::post::{Echo, Post, Target};
+use about_core::profile::Profile;
 use about_core::store::{Place, Store as _};
-use about_infra::disk::Disk;
+use about_infra::disk::{Disk, Visit};
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
@@ -2214,4 +2217,243 @@ fn a_second_about_reopens_the_whole_window(cx: &mut TestAppContext) {
     });
     assert_eq!(named.as_deref(), Some("mesa"));
     drop(other);
+}
+
+impl Bench<'_> {
+    fn post(&mut self, to: Target, text: &str, fresh: bool) -> Receiver<Echo> {
+        self.post_with(to, text, fresh, None)
+    }
+
+    fn post_with(
+        &mut self,
+        to: Target,
+        text: &str,
+        fresh: bool,
+        model: Option<&str>,
+    ) -> Receiver<Echo> {
+        let fleet = self.desk.read_with(self.cx, |desk, _| desk.fleet.clone());
+        let (sender, echoes) = channel();
+        let post = Post {
+            to,
+            text: text.to_owned(),
+            agent: None,
+            model: model.map(str::to_owned),
+            fresh,
+            wait: true,
+        };
+        let reply = Box::new(move |echo| {
+            sender.send(echo).ok();
+        });
+        self.cx.update(|_, cx| {
+            cx.defer(move |cx| Desk::accept(&fleet, Visit::Post(post, reply), cx));
+        });
+        self.cx.run_until_parked();
+        echoes
+    }
+
+    fn place(&mut self) -> Place {
+        let thread = self.at().thread();
+        self.desk
+            .read_with(self.cx, |desk, _| desk.library.place(thread))
+    }
+}
+
+#[gpui_kit::test]
+fn a_message_from_outside_goes_on_with_the_last_topic(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("um");
+    desk.say(Event::Done);
+    desk.cx.simulate_input("rascunho");
+    let (at, place, draft) = (desk.at(), desk.place(), desk.draft());
+    let to = Target::Session(place, at.id());
+    let echoes = desk.post(to.clone(), "dois", false);
+    assert_eq!(echoes.try_recv(), Ok(Echo::Sent(place, at.id())));
+    assert_eq!(desk.sent(), ["um", "dois"]);
+    assert_eq!(desk.list().len(), 1);
+    desk.say(ask());
+    assert_eq!(echoes.try_recv(), Ok(Echo::Asking));
+    desk.say(Event::Text("pronto".into()));
+    assert!(echoes.try_recv().is_err());
+    desk.click("allow");
+    desk.say(Event::Done);
+    assert_eq!(echoes.try_recv(), Ok(Echo::Answer("pronto".into())));
+
+    let echoes = desk.post(to, "três", true);
+    assert_eq!(desk.list().len(), 2);
+    desk.say(Event::Failed("sem crédito".into()));
+    let last = echoes.try_iter().last();
+    assert_eq!(last, Some(Echo::Lost("sem crédito".into())));
+    assert_eq!((desk.at(), desk.draft()), (at, draft));
+}
+
+#[gpui_kit::test]
+fn a_message_to_a_thread_opens_a_session_without_taking_the_window(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("um");
+    let (at, place) = (desk.at(), desk.place());
+    let echoes = desk.post(Target::Thread(place), "dois", false);
+    let Ok(Echo::Sent(_, fresh)) = echoes.try_recv() else {
+        panic!("the message was not sent");
+    };
+    assert_ne!(fresh, at.id());
+    assert_eq!(desk.at(), at);
+    assert_eq!(Disk::new(&room.0).sessions(place).unwrap().len(), 2);
+
+    let gone = Target::Session(place, Uuid::now_v7());
+    let echoes = desk.post(gone, "três", false);
+    assert!(matches!(echoes.try_recv(), Ok(Echo::Lost(_))));
+}
+
+#[gpui_kit::test]
+fn a_text_from_a_terminal_reuses_its_thread_even_renamed(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("um");
+    let before = desk.at();
+    let caller = Target::Caller("kitty".into());
+    desk.post(caller.clone(), "Olá mundo", false);
+    let first = desk.at();
+    assert_ne!(first.thread(), before.thread());
+    assert_eq!(desk.turns(), ["Olá mundo"]);
+    assert_eq!(desk.fake.0.borrow().briefs[1].folder, PathBuf::from("/"));
+    desk.desk.update(desk.cx, |desk, _| {
+        let thread = first.thread();
+        desk.library
+            .edit(thread, |thread| thread.name = "Rápidas".into());
+    });
+    desk.post(caller, "de novo", false);
+    assert_eq!(desk.at().thread(), first.thread());
+    assert_ne!(desk.at(), first);
+    assert!(desk.names().contains(&"Rápidas".to_owned()));
+}
+
+#[gpui_kit::test]
+fn a_message_reaches_a_thread_of_another_profile(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("um");
+    desk.say(Event::Done);
+    let (spot, place) = (desk.at(), desk.place());
+    let other = Profile::new("Outro", 1);
+    desk.desk.update(desk.cx, |desk, _| {
+        desk.library.save_profile(&other);
+    });
+    let whole = desk.desk.clone();
+    desk.cx.update(|window, cx| {
+        whole.update(cx, |desk, cx| desk.become_profile(other.id, window, cx));
+    });
+    let echoes = desk.post(Target::Session(place, spot.id()), "dois", false);
+    assert_eq!(echoes.try_recv(), Ok(Echo::Sent(place, spot.id())));
+    let echoes = desk.post(Target::Thread(place), "três", false);
+    assert!(matches!(echoes.try_recv(), Ok(Echo::Sent(..))));
+    assert_eq!(desk.profile(), other.id);
+    let disk = Disk::new(&room.0);
+    assert_eq!(disk.sessions(place).unwrap().len(), 2);
+    assert_eq!(disk.turns(place, spot.id()).unwrap().len(), 2);
+}
+
+#[gpui_kit::test]
+fn a_message_uses_the_model_asked_or_the_one_of_the_profile(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.desk.update(desk.cx, |desk, _| {
+        let mut profile = desk.library.profile.clone();
+        let tuning = desk.desktop.crew.fit(None);
+        profile.tuning = Some(Tuning {
+            model: "two".into(),
+            ..tuning
+        });
+        desk.library.save_profile(&profile);
+    });
+    let caller = || Target::Caller("kitty".into());
+    let models = |desk: &Bench| {
+        let log = desk.fake.0.borrow();
+        let briefs = log.briefs.iter();
+        briefs
+            .map(|brief| brief.tuning.model.clone())
+            .collect::<Vec<_>>()
+    };
+    desk.post(caller(), "um", false);
+    assert_eq!(models(&desk), ["two"]);
+    desk.post_with(caller(), "dois", false, Some("one"));
+    assert_eq!(models(&desk), ["two", "one"]);
+
+    desk.say(Event::Done);
+    let to = Target::Session(desk.place(), desk.at().id());
+    desk.post(to.clone(), "três", false);
+    assert_eq!(models(&desk), ["two", "one"]);
+    desk.say(Event::Done);
+    desk.post_with(to, "quatro", false, Some("two"));
+    assert_eq!(models(&desk), ["two", "one", "two"]);
+
+    let count = desk.names().len();
+    let echoes = desk.post_with(Target::Caller("outro".into()), "cinco", false, Some("x"));
+    assert!(matches!(echoes.try_recv(), Ok(Echo::Lost(_))));
+    assert_eq!(desk.names().len(), count);
+}
+
+#[gpui_kit::test]
+fn another_agent_takes_over_knowing_what_was_said(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("um");
+    desk.say(Event::Text("resposta".into()));
+    desk.say(Event::Done);
+    let (place, session) = (desk.place(), desk.at().id());
+    let agent = |desk: &Bench| {
+        let briefs = desk.fake.0.borrow().briefs.clone();
+        let last = briefs.last().unwrap();
+        (briefs.len(), last.tuning.agent.clone(), last.start.clone())
+    };
+    assert_eq!(agent(&desk), (1, "fake".into(), Start::New));
+
+    desk.click("agent-button");
+    desk.click("other");
+    desk.click("fake");
+    desk.cx.simulate_keystrokes("escape");
+    desk.post(Target::Session(place, session), "dois", false);
+    assert_eq!(agent(&desk).0, 1);
+    desk.say(Event::Done);
+
+    desk.click("agent-button");
+    desk.click("other");
+    desk.cx.simulate_keystrokes("escape");
+    desk.post(Target::Session(place, session), "três", false);
+    assert_eq!(agent(&desk), (2, "other".into(), Start::New));
+    let sent = desk.sent().pop().unwrap();
+    assert!(
+        sent.contains("resposta") && sent.ends_with("três"),
+        "{sent}"
+    );
+    desk.say(Event::Text("sou outro".into()));
+    desk.say(Event::Done);
+
+    let disk = Disk::new(&room.0);
+    let turns = disk.turns(place, session).unwrap().into_iter();
+    let voices = turns.filter_map(|turn| turn.agent).collect::<Vec<_>>();
+    assert_eq!(voices, ["fake", "other"]);
+    let link = disk.sessions(place).unwrap().remove(0).link.unwrap();
+    assert_eq!(link.agent, "other");
+    desk.post(Target::Session(place, session), "quatro", false);
+    assert_eq!(desk.sent().pop().unwrap(), "quatro");
+}
+
+#[gpui_kit::test]
+fn the_profile_chooses_the_agent_of_new_sessions(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("um");
+    let whole = desk.desk.clone();
+    desk.cx.update(|window, cx| {
+        whole.update(cx, |desk, cx| desk.edit_profile(window, cx));
+    });
+    desk.click("other");
+    desk.click("save");
+    let saved = Disk::new(&room.0).profiles().unwrap().remove(0);
+    assert_eq!(saved.tuning.unwrap().agent, "other");
+    desk.post(Target::Caller("kitty".into()), "dois", false);
+    let briefs = desk.fake.0.borrow().briefs.clone();
+    assert_eq!(briefs.last().unwrap().tuning.agent, "other");
 }

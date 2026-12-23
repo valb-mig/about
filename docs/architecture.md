@@ -17,7 +17,7 @@ flowchart LR
 | --- | --- |
 | `crates/core` | Perfil, thread, contexto, sessão, falas e os ports `Agent` e `Store` |
 | `crates/infra` | `claude`: processo, protocolo e tradução. `disk`: arquivos |
-| `crates/app` | `desk`: janela, lateral e quadro. `session`: a folha. `library`: o que está aberto do disco |
+| `crates/app` | `desk`: janela, lateral e quadro. `session`: a folha. `library`: o que está aberto do disco. `cli`: o comando no terminal |
 
 ## Arquivos
 
@@ -25,12 +25,14 @@ flowchart LR
 ~/.local/share/about/
 ├── current                   último perfil usado
 ├── zoom                      tamanho do texto, em porcentagem
-├── lock, socket              dizem que há um about aberto e recebem a pasta de quem chega depois
+├── lock, socket              dizem que há um about aberto e recebem a pasta ou a mensagem de quem chega depois
+├── codes                     número das threads: a linha 10 tem o id da thread 10
 ├── profiles/<uuid>/
 │   ├── profile.toml          nome, cor, ajuste do agente e regras globais
 │   ├── profile.md            como o agente deve responder
 │   └── threads/<uuid>/
-│       ├── thread.toml       nome, pastas e anexos
+│       ├── thread.toml       nome, pastas, anexos e o terminal de onde veio
+│       ├── codes             número das sessões, do mesmo jeito
 │       ├── contexts/<uuid>/
 │       │   ├── context.md    nome no título e o texto que vale
 │       │   └── proposal.toml mudança que espera aprovação e a sessão que propôs
@@ -110,13 +112,29 @@ O `Fleet` é compartilhado e guarda as folhas abertas, com a janela dona de cada
 
 Cada janela tem a sua `Library`. Quando uma grava, avisa as outras pelo `Fleet`, e elas leem aquela thread de novo do disco.
 
+## Terminal
+
+`cli/args.rs` transforma a linha de comando numa tarefa. Listar e mostrar a conversa leem o disco e funcionam com o app fechado; uma resposta em andamento só aparece depois de gravada.
+
+Enviar passa sempre pelo app, para o agente não rodar em dobro. O comando troca os números por ids e manda um `Post` pelo `socket`; se não há about aberto, abre um antes. O app responde com linhas de `Echo`: enviado, esperando permissão, a resposta ou o motivo de não ter dado certo. Sem `--wait`, o comando sai no primeiro.
+
+| Destino | O que o app faz |
+| --- | --- |
+| `Session` | Escreve no último tópico, ou num novo com `--new` |
+| `Thread` | Abre uma sessão nova na thread |
+| `Caller` | Abre uma sessão na thread daquele terminal e mostra na janela |
+
+Os dois primeiros não trocam o que está na tela e chegam também em threads de outro perfil. `--agent` e `--model` ajustam a sessão como o seletor dela faria: valem dali em diante. A mensagem entra na fila se o agente trabalha. `Session::outcome` diz quando a resposta daquela mensagem terminou.
+
+O app cumprimenta com um byte assim que alguém conecta. Uma versão antiga não faz isso, e o comando avisa em vez de mandar uma mensagem que ela leria como pasta.
+
 ## Instalação
 
 `deploy/install.sh` instala tudo em `~/.local`, sem root: baixa a última release ou, dentro de um clone, compila com `just build`.
 
 | Arquivo | O que é |
 | --- | --- |
-| `bin/about` | O comando (`deploy/app.sh`): confere a pasta e solta o app do terminal |
+| `bin/about` | O comando (`deploy/app.sh`): solta o app do terminal quando é para abrir a janela |
 | `lib/about/about` | O binário |
 | `share/applications/about.desktop` | A entrada no menu do sistema |
 | `share/icons/hicolor/scalable/apps/io.github.valb-mig.about.svg` | O ícone (`assets/logo/icon.svg`), com nome longo porque muitos temas já têm um `about` |
@@ -127,4 +145,4 @@ Um push na branch `release` publica a versão do `Cargo.toml` pelo `.github/work
 
 ## Outra IA
 
-Uma nova IA implementa `Agent` e `Talk` em `infra` e declara quem é em `Face` (id, nome, ícone e cores) e o que tem em `Offer` (modelos, esforços, modos e se carrega regras globais). Depois entra na lista de `infra/src/crew.rs`, o único lugar que diz quais agentes existem: o perfil e a sessão leem dela (`Crew`). O core e a interface não mudam.
+Uma nova IA implementa `Agent` e `Talk` em `infra` e declara quem é em `Face` (id, nome, ícone e cores) e o que tem em `Offer` (modelos, esforços, modos e se carrega regras globais). Depois entra na lista de `infra/src/crew.rs`, o único lugar que diz quais agentes existem: o perfil, a sessão e o `--agent` leem dela (`Crew`). O core, a interface e o comando não mudam.

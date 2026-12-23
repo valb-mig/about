@@ -28,6 +28,8 @@ pub struct ProfileRecord {
 #[derive(Deserialize, Serialize)]
 pub struct ThreadRecord {
     name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    caller: Option<String>,
     #[serde(default)]
     attached: Vec<PathBuf>,
     #[serde(default)]
@@ -146,6 +148,7 @@ impl ThreadRecord {
         Thread {
             id,
             name: self.name,
+            caller: self.caller,
             attached: self.attached,
             folders: self
                 .folders
@@ -160,6 +163,7 @@ impl From<&Thread> for ThreadRecord {
     fn from(thread: &Thread) -> Self {
         Self {
             name: thread.name.clone(),
+            caller: thread.caller.clone(),
             attached: thread.attached.clone(),
             folders: thread
                 .folders

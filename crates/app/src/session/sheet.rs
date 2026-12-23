@@ -25,6 +25,7 @@ use gpui_kit::*;
 use uuid::Uuid;
 
 use super::field::Field;
+use super::post::Wait;
 use super::topic::{Answer, blank};
 use super::trail::Trail;
 use crate::theme;
@@ -105,6 +106,7 @@ pub struct Sheet {
     pub(super) contexts: Vec<Note>,
     pub(super) editing: Option<(Uuid, Entity<TextareaState>)>,
     news: Vec<String>,
+    pub(super) waits: Vec<Wait>,
     talk: Option<Box<dyn Talk>>,
     listen: Option<Task<()>>,
     fresh: Option<String>,
@@ -171,6 +173,7 @@ impl Sheet {
             contexts: desktop.store.contexts(place).unwrap_or_default(),
             editing: None,
             news: Vec::new(),
+            waits: Vec::new(),
             talk: None,
             listen: None,
             fresh: None,
@@ -296,6 +299,10 @@ impl Sheet {
         self.crew.named(agent.unwrap_or_default()).face()
     }
 
+    pub fn tuning(&self) -> &Tuning {
+        &self.tuning
+    }
+
     pub fn head(&self) -> &Head {
         &self.head
     }
@@ -313,7 +320,7 @@ impl Sheet {
         self.head.folder = head.folder;
     }
 
-    pub(super) fn tune(&mut self, tuning: Tuning, cx: &mut Context<Self>) {
+    pub fn tune(&mut self, tuning: Tuning, cx: &mut Context<Self>) {
         self.head.tuning = Some(tuning.clone());
         self.tuning = tuning;
         if !self.session.turns().is_empty() {
@@ -489,7 +496,7 @@ impl Sheet {
         self.trail.start();
     }
 
-    fn deliver(&mut self, text: Option<String>, cx: &mut Context<Self>) {
+    pub(super) fn deliver(&mut self, text: Option<String>, cx: &mut Context<Self>) {
         let Some(text) = text else { return };
         let text = self.hand_over(text);
         let (notes, known) = brief(&self.contexts, &self.head.contexts, &self.head.known);
@@ -709,7 +716,8 @@ impl Sheet {
         }
     }
 
-    fn keep(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn keep(&mut self, cx: &mut Context<Self>) {
+        self.echo();
         let queue = self.session.queue().iter().cloned().collect();
         let queued = std::mem::replace(&mut self.head.queue, queue) != self.head.queue;
         let left = self.session.unfinished();

@@ -130,6 +130,14 @@ A lista de sessões do próprio Claude Code (`ListAgents`) também fica escondid
 
 **Consequences.** Todo campo novo precisa passar por `ui::field`, senão fica sem cursor visível. Cada tecla pede alguns quadros a mais, então o que roda ao desenhar o campo precisa ser barato: a busca de imagens citadas passou a descartar cedo as palavras sem ponto. `prepaint_caret_geometry` não aparece na documentação do kit e pode mudar numa atualização.
 
+## ADR-017: Comandos no terminal, com números próprios
+
+**Context.** Scripts e outras ferramentas precisam ler e escrever nas sessões, e o app só aceitava uma pasta. Os ids são longos demais para digitar.
+
+**Decision.** O mesmo binário atende o terminal, com o `clap` para ler os argumentos. Threads e sessões ganham um número, guardado em arquivos `codes` em que só se acrescenta: a linha é o número. O número da thread vale para todos os perfis. Ler vai direto ao disco; enviar passa pelo app aberto (ADR-013), que é aberto se for preciso. `-m` não espera a resposta, `--wait` espera. Um texto solto abre uma sessão na Home, na thread do terminal de onde veio, reconhecida por `caller` no `thread.toml` mesmo se mudar de nome.
+
+**Consequences.** Um número nunca muda nem é dado de novo, mesmo depois de descartar, então um script pode guardá-lo. O das threads é da máquina e não vai junto numa cópia da pasta. Qualquer programa do usuário pode escrever numa sessão, mas aprovar permissões continua só no app. As mensagens de erro do `clap` são em inglês. Um servidor MCP pode usar as mesmas operações.
+
 ## ADR-018: O agente é uma escolha do perfil e da sessão
 
 **Context.** O core já não conhecia o Claude, mas o app nascia com um agente só, e nem o perfil nem a sessão diziam qual.

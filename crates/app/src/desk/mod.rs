@@ -9,6 +9,7 @@ mod form;
 mod menu;
 mod panel;
 mod persona;
+mod post;
 mod requests;
 mod scope;
 mod sidebar;
@@ -51,8 +52,8 @@ const UNTITLED: &str = "Sem título";
 const SESSION: [Key; 2] = [Key::Ctrl, Key::Letter("N")];
 const THREAD: [Key; 3] = [Key::Ctrl, Key::Shift, Key::Letter("N")];
 const FOLD: [Key; 2] = [Key::Ctrl, Key::Letter("B")];
-const NEW: &str = "Sessão nova";
-const BRANCH: &str = "Subsessão nova";
+pub const NEW: &str = "Sessão nova";
+pub const BRANCH: &str = "Subsessão nova";
 
 actions!(
     desk,

@@ -154,7 +154,7 @@ impl Desk {
         self.open_form(Profile::new("", tint.unwrap_or(0)), true, window, cx);
     }
 
-    fn edit_profile(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn edit_profile(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.open_form(self.library.profile.clone(), false, window, cx);
     }
 

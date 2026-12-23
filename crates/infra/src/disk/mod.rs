@@ -1,20 +1,25 @@
 mod door;
 mod file;
+mod ledger;
+mod letter;
 mod record;
 
 use std::env;
+use std::io;
 use std::path::{Path, PathBuf};
 
 use about_core::context::Context;
+use about_core::post::Post;
 use about_core::profile::Profile;
 use about_core::session::{Head, Turn};
 use about_core::store::{Kept, Place, Store};
 use about_core::thread::Thread;
 use uuid::Uuid;
 
-pub use door::{Door, Entry};
+pub use door::{Door, Entry, Line, Visit};
 use record::{HeadRecord, ProfileRecord, ProposalRecord, ThreadRecord, TurnRecord};
 
+const CODES: &str = "codes";
 const CURRENT: &str = "current";
 const ZOOM: &str = "zoom";
 const TEXT: &str = "context.md";
@@ -43,6 +48,32 @@ impl Disk {
 
     pub fn knock(&self, folder: Option<&Path>) -> Entry {
         door::knock(&self.root, folder)
+    }
+
+    pub fn post(&self, post: &Post, wake: impl FnOnce() -> io::Result<()>) -> io::Result<Line> {
+        door::post(&self.root, post, wake)
+    }
+
+    pub fn roster(&self) -> Kept<Vec<(usize, Profile, Thread)>> {
+        let mut found = Vec::new();
+        for profile in self.profiles()? {
+            let threads = self.threads(profile.id)?.into_iter();
+            found.extend(threads.map(|thread| (profile.clone(), thread)));
+        }
+        found.sort_by_key(|(_, thread)| thread.id);
+        let ids = found.iter().map(|(_, thread)| thread.id);
+        let codes = ledger::enroll(&self.root.join(CODES), &ids.collect::<Vec<_>>())?;
+        let rows = codes.into_iter().zip(found);
+        Ok(rows
+            .map(|(code, (profile, thread))| (code, profile, thread))
+            .collect())
+    }
+
+    pub fn register(&self, place: Place) -> Kept<Vec<(usize, Head)>> {
+        let heads = self.sessions(place)?;
+        let ids = heads.iter().map(|head| head.id).collect::<Vec<_>>();
+        let codes = ledger::enroll(&self.thread(place).join(CODES), &ids)?;
+        Ok(codes.into_iter().zip(heads).collect())
     }
 
     fn profile(&self, id: Uuid) -> PathBuf {

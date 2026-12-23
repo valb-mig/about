@@ -38,6 +38,19 @@ about       # abre onde você parou
 about ./    # abre a thread desta pasta, ou cria uma
 ```
 
+Pelo terminal também dá para ler e escrever nas sessões:
+
+```sh
+about "Olá mundo"               # sessão nova na Home, na thread com o nome do terminal
+about -l                        # threads, com o número de cada uma
+about -t 10                     # sessões da thread 10
+about -t 10 -s 1                # a conversa da sessão 1
+about -t 10 -s 1 -m "Poggers"   # envia no último tópico (--new abre outro)
+about -t 10 -m "Poggers"        # envia numa sessão nova da thread
+```
+
+`--agent` e `--model` escolhem quem responde e com que modelo; sem eles, vale o que a sessão já usa ou o padrão do perfil. `--wait` espera a resposta e mostra, `--json` responde em JSON e `--from nome` diz de onde vem o texto, no lugar do nome do terminal. Permissões continuam sendo aprovadas só no app.
+
 Para remover, apague `~/.local/bin/about`, `~/.local/lib/about`, `~/.local/share/applications/about.desktop` e `~/.local/share/icons/hicolor/scalable/apps/io.github.valb-mig.about.svg`. As suas sessões ficam em `~/.local/share/about`.
 
 ## Desenvolvimento

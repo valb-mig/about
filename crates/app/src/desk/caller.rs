@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use about_infra::disk::Visit;
 use gpui_kit::base::async_util::Receiver;
 use gpui_kit::*;
 
@@ -9,12 +10,12 @@ use super::scope::Scope;
 use super::spot::Spot;
 
 impl Desk {
-    pub fn attend(&self, calls: Receiver<Option<PathBuf>>, cx: &mut App) {
+    pub fn attend(&self, calls: Receiver<Visit>, cx: &mut App) {
         let fleet = self.fleet.downgrade();
         cx.spawn(async move |cx| {
-            while let Ok(folder) = calls.recv().await {
+            while let Ok(visit) = calls.recv().await {
                 let Some(fleet) = fleet.upgrade() else { break };
-                cx.update(|cx| Self::receive(&fleet, folder, cx));
+                cx.update(|cx| Self::accept(&fleet, visit, cx));
             }
         })
         .detach();
@@ -23,7 +24,7 @@ impl Desk {
     pub fn receive(fleet: &Entity<Fleet>, folder: Option<PathBuf>, cx: &mut App) {
         let fleet = fleet.read(cx);
         let whole = fleet.deck(Scope::Whole);
-        let Some(deck) = whole.clone().or(fleet.decks().pop()) else {
+        let Some(deck) = fleet.host() else {
             return;
         };
         let received = deck.window.update(cx, |_, window, cx| {

@@ -12,8 +12,10 @@ workspace = true
 [dependencies]
 about-core.workspace = true
 about-infra.workspace = true
+clap.workspace = true
 gpui-kit.workspace = true
 imagesize.workspace = true
+serde_json.workspace = true
 similar.workspace = true
 uuid.workspace = true
 

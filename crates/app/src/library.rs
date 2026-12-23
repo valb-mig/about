@@ -168,6 +168,17 @@ impl Library {
         id
     }
 
+    pub fn thread_of(&mut self, caller: &str) -> Uuid {
+        let mut shelves = self.shelves.iter();
+        let known = shelves.find(|shelf| shelf.thread.caller.as_deref() == Some(caller));
+        if let Some(shelf) = known {
+            return shelf.thread.id;
+        }
+        let id = self.add_thread(caller);
+        self.edit(id, |thread| thread.caller = Some(caller.to_owned()));
+        id
+    }
+
     pub fn add_session(&mut self, thread: Uuid, folder: Option<Uuid>) -> Option<Uuid> {
         self.add_head(thread, Head::new(folder))
     }

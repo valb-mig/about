@@ -128,7 +128,7 @@ pub fn parent(path: &Path) -> io::Result<()> {
     builder.create(folder)
 }
 
-fn loss(path: &Path, why: impl ToString) -> Loss {
+pub fn loss(path: &Path, why: impl ToString) -> Loss {
     Loss {
         path: path.display().to_string(),
         why: why.to_string(),

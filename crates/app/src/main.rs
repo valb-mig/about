@@ -1,3 +1,4 @@
+mod cli;
 mod desk;
 mod library;
 mod session;
@@ -6,7 +7,7 @@ mod theme;
 mod ui;
 
 use std::env;
-use std::path::PathBuf;
+use std::process::ExitCode;
 use std::rc::Rc;
 
 use gpui_kit::base::async_util::unbounded;
@@ -14,22 +15,22 @@ use gpui_kit::component::set_locale;
 
 use about_infra::crew;
 use about_infra::disk::{Disk, Entry};
+use cli::Next;
 use desk::Desk;
 use session::Desktop;
 
-fn main() {
-    let folder = env::args_os()
-        .nth(1)
-        .map(PathBuf::from)
-        .and_then(|path| path.canonicalize().ok())
-        .filter(|path| path.is_dir());
-
+fn main() -> ExitCode {
     let disk = Disk::user();
+    let crew = crew();
+    let folder = match cli::run(&disk, &crew) {
+        Next::Open(folder) => folder,
+        Next::Exit(code) => return code,
+    };
     let (sender, calls) = unbounded();
     match disk.knock(folder.as_deref()) {
-        Entry::Passed => return,
-        Entry::First(door) => door.answer(move |folder| {
-            sender.try_send(folder).ok();
+        Entry::Passed => return ExitCode::SUCCESS,
+        Entry::First(door) => door.answer(move |visit| {
+            sender.try_send(visit).ok();
         }),
         Entry::Alone => {}
     }
@@ -50,7 +51,7 @@ fn main() {
             .detach();
             shell::open(cx, move |window, cx| {
                 let desktop = Desktop {
-                    crew: crew(),
+                    crew,
                     store: Rc::new(disk),
                     home: env::home_dir().unwrap_or_default(),
                 };
@@ -59,4 +60,5 @@ fn main() {
                 desk
             });
         });
+    ExitCode::SUCCESS
 }

@@ -1,5 +1,5 @@
 use about_core::agent::{Ask, End, Event, Kind, News, Step};
-use about_core::session::{Head, Session, State, Turn, Voice, topics};
+use about_core::session::{Head, Outcome, Session, State, Turn, Voice, topics};
 use uuid::Uuid;
 
 fn ask() -> Ask {
@@ -395,4 +395,44 @@ fn stopping_leaves_nothing_pending() {
     session.write("dois", None);
     session.apply(Event::Closed);
     assert_eq!(session.unfinished(), [session.turns()[1].topic]);
+}
+
+#[test]
+fn a_message_is_answered_when_its_own_turn_ends() {
+    let mut session = Session::default();
+    session.write("um", None);
+    let topic = session.turns()[0].topic;
+    let from = session.turns().len();
+    session.write(" dois ", Some(topic));
+    session.write("três", Some(topic));
+    let outcome = |session: &Session| session.outcome(topic, " dois ", from);
+    session.apply(Event::Text("resposta do um".into()));
+    assert_eq!(outcome(&session), Outcome::Pending);
+    session.apply(Event::Done);
+    session.apply(Event::Text("resposta do dois".into()));
+    assert_eq!(outcome(&session), Outcome::Pending);
+    session.apply(Event::Done);
+    session.apply(Event::Text("resposta do três".into()));
+    let answered = Outcome::Answered("resposta do dois".into());
+    assert_eq!(outcome(&session), answered);
+    session.apply(Event::Done);
+    assert_eq!(outcome(&session), answered);
+}
+
+#[test]
+fn a_message_that_was_cut_or_failed_says_so() {
+    let mut session = Session::default();
+    session.write("um", None);
+    let topic = session.turns()[0].topic;
+    assert!(session.pause());
+    session.apply(Event::Stopped);
+    assert_eq!(session.outcome(topic, "um", 0), Outcome::Pending);
+    session.write("outro assunto", None);
+    let cut = session.outcome(topic, "um", 0);
+    assert!(matches!(cut, Outcome::Failed(_)));
+
+    let last = session.turns()[1].topic;
+    session.apply(Event::Failed("sem crédito".into()));
+    let failed = session.outcome(last, "outro assunto", 0);
+    assert_eq!(failed, Outcome::Failed("sem crédito".into()));
 }

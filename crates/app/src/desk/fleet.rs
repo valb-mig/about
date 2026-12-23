@@ -105,14 +105,16 @@ impl Fleet {
         decks.find(|deck| deck.scope == scope).cloned()
     }
 
+    pub fn host(&self) -> Option<Deck> {
+        let any = || self.decks.values().next().cloned();
+        self.deck(Scope::Whole).or_else(any)
+    }
+
     pub fn retire(&mut self, desk: EntityId) -> (Vec<(Uuid, Entity<Sheet>)>, Option<Deck>) {
         self.decks.remove(&desk);
         let left = self.berths.iter().filter(|(_, berth)| berth.owner == desk);
         let left = left.map(|(id, berth)| (*id, berth.sheet.clone()));
-        let heir = self
-            .deck(Scope::Whole)
-            .or(self.decks.values().next().cloned());
-        (left.collect(), heir)
+        (left.collect(), self.host())
     }
 
     pub fn unseen(&self, session: Uuid) -> bool {

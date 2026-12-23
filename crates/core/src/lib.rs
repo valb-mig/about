@@ -3,6 +3,7 @@ pub mod attached;
 pub mod context;
 pub mod image;
 pub mod place;
+pub mod post;
 pub mod profile;
 pub mod session;
 pub mod store;

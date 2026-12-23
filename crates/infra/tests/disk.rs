@@ -78,6 +78,7 @@ fn everything_comes_back_as_it_was() {
     profile.manner = "Fale de arquitetura.\n".into();
     let mut thread = Thread::new("Loja de café");
     thread.attached.push("/tmp".into());
+    thread.caller = Some("kitty".into());
     let folder = thread.fold("Pagamento");
     let place = Place {
         profile: profile.id,
@@ -270,6 +271,67 @@ fn a_context_keeps_its_text_and_what_was_proposed() {
     assert_eq!(disk.contexts(place).unwrap(), [context.clone()]);
     disk.discard_context(place, context.id).unwrap();
     assert!(disk.contexts(place).unwrap().is_empty());
+}
+
+#[test]
+fn numbers_stay_with_their_owner_and_are_never_given_again() {
+    let room = Room::new();
+    let disk = room.disk();
+    let (home, work) = (Profile::new("Casa", 0), Profile::new("Trabalho", 1));
+    disk.save_profile(&home).unwrap();
+    disk.save_profile(&work).unwrap();
+    let threads = ["um", "dois", "três"].map(Thread::new);
+    disk.save_thread(home.id, &threads[0]).unwrap();
+    disk.save_thread(work.id, &threads[1]).unwrap();
+    let codes = |disk: &Disk| {
+        let rows = disk.roster().unwrap().into_iter();
+        rows.map(|(code, _, thread)| (code, thread.name))
+            .collect::<Vec<_>>()
+    };
+    let own = |code: usize, name: &str| (code, name.to_owned());
+    assert_eq!(codes(&disk), [own(1, "um"), own(2, "dois")]);
+
+    let gone = Place {
+        profile: work.id,
+        thread: threads[1].id,
+    };
+    disk.discard_thread(gone).unwrap();
+    disk.save_thread(home.id, &threads[2]).unwrap();
+    assert_eq!(codes(&room.disk()), [own(1, "um"), own(3, "três")]);
+
+    let place = Place {
+        profile: home.id,
+        thread: threads[0].id,
+    };
+    let heads = [Head::new(None), Head::new(None)];
+    disk.save_session(place, &heads[0]).unwrap();
+    assert_eq!(disk.register(place).unwrap(), [(1, heads[0].clone())]);
+    disk.discard_session(place, heads[0].id).unwrap();
+    disk.save_session(place, &heads[1]).unwrap();
+    assert_eq!(disk.register(place).unwrap(), [(2, heads[1].clone())]);
+}
+
+#[test]
+fn numbers_given_at_the_same_time_do_not_repeat() {
+    let room = Room::new();
+    let profile = Profile::new("Casa", 0);
+    room.disk().save_profile(&profile).unwrap();
+    for index in 0..20 {
+        let thread = Thread::new(&index.to_string());
+        room.disk().save_thread(profile.id, &thread).unwrap();
+    }
+    let seen = std::thread::scope(|scope| {
+        let read = || {
+            let rows = room.disk().roster().unwrap().into_iter();
+            rows.map(|(code, _, thread)| (code, thread.id))
+                .collect::<Vec<_>>()
+        };
+        let readers = (0..8).map(|_| scope.spawn(read)).collect::<Vec<_>>();
+        let seen = readers.into_iter().map(|reader| reader.join().unwrap());
+        seen.collect::<Vec<_>>()
+    });
+    assert!(seen.iter().all(|rows| *rows == seen[0]));
+    assert!(seen[0].iter().map(|(code, _)| *code).eq(1..=20));
 }
 
 #[test]

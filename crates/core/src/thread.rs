@@ -8,6 +8,7 @@ pub struct Thread {
     pub name: String,
     pub folders: Vec<Folder>,
     pub attached: Vec<PathBuf>,
+    pub caller: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -23,6 +24,7 @@ impl Thread {
             name: name.to_owned(),
             folders: Vec::new(),
             attached: Vec::new(),
+            caller: None,
         }
     }
 
