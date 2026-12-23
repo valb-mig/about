@@ -33,6 +33,7 @@ const PAUSE: Duration = Duration::from_millis(500);
 const BLANK_ROWS: usize = 6;
 const ROWS: usize = 3;
 pub const NEWEST: usize = 1;
+pub const REST: usize = NEWEST + 1;
 pub const BREATH: Pixels = px(16.);
 const OVERDRAW: Pixels = px(600.);
 const BLANK: &str = "Escreva o que você quer pensar ou construir";
@@ -85,6 +86,7 @@ pub struct Sheet {
     pub(super) peeking: bool,
     pub(super) answers: HashMap<Uuid, Answer>,
     pub(super) revealing: bool,
+    pub(super) landing: bool,
     composing: bool,
     pub(super) reading: HashSet<String>,
     pub(super) loss: Option<String>,
@@ -189,6 +191,7 @@ impl Sheet {
             answers: HashMap::new(),
             moving: false,
             revealing: false,
+            landing: false,
             composing: false,
             reading: HashSet::new(),
             _typing: typing,
@@ -1009,7 +1012,7 @@ impl Sheet {
             return cx.notify();
         }
         self.scroll.scroll_to(ListOffset {
-            item_ix: NEWEST + 1,
+            item_ix: REST,
             offset_in_item: px(0.),
         });
         self.scroll
@@ -1027,9 +1030,10 @@ impl Sheet {
     }
 
     fn land(&mut self) {
-        self.scroll.scroll_to_end();
+        self.rise();
+        self.landing = true;
         let newest = self.topics.first().map(|topic| topic.id);
-        self.trail.rest(&self.scroll, self.shown() == newest);
+        self.trail.rest(self.shown() == newest);
     }
 
     fn rise(&self) {
@@ -1043,7 +1047,7 @@ impl Sheet {
             return;
         }
         if self.scroll.item_count() == NEWEST {
-            self.scroll.splice(NEWEST..NEWEST, 1);
+            self.scroll.splice(NEWEST..NEWEST, 2);
         }
         if self.moving {
             self.chosen = None;

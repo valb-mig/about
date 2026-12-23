@@ -127,7 +127,11 @@ impl Sheet {
             State::Idle | State::Paused => "Responder",
             _ => "Responder em seguida",
         };
+        let landing = std::mem::take(&mut self.landing);
         let answer = self.editor(id, window, cx);
+        if landing {
+            answer.grown.set(true);
+        }
         let (input, top) = (answer.input.clone(), answer.top.clone());
         let (grown, sheet) = (answer.grown.clone(), cx.entity());
         let ready = !blank(&input, cx);

@@ -11,7 +11,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use uuid::Uuid;
 
-use super::sheet::{CONTEXT, Noted, Sheet, Stop};
+use super::sheet::{CONTEXT, NEWEST, Noted, REST, Sheet, Stop};
 use super::tools::header;
 use super::topic::blank;
 use super::{turn, work};
@@ -38,9 +38,10 @@ pub const SEND: [Key; 2] = [Key::Ctrl, Key::Enter];
 
 impl Sheet {
     fn item(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let content = match index.checked_sub(1) {
-            Some(_) => self.topic(window, cx),
-            None => Some(
+        let content = match index {
+            NEWEST => self.topic(window, cx),
+            REST => return div().h(self.room.height / 2.).into_any_element(),
+            _ => Some(
                 div()
                     .pt_8()
                     .children(self.fault().map(|fault| fault.pb_8()))

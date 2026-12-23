@@ -3,7 +3,7 @@ use std::rc::Rc;
 
 use gpui_kit::*;
 
-use super::sheet::{BREATH, Sheet};
+use super::sheet::{BREATH, REST, Sheet};
 
 const SLACK: Pixels = px(2.);
 const NEAR: Pixels = px(40.);
@@ -31,10 +31,13 @@ impl Trail {
         self.touched.set(false);
     }
 
-    pub fn rest(&mut self, list: &ListState, on: bool) {
+    pub fn rest(&mut self, on: bool) {
         self.start();
         self.on = on;
-        self.seen = list.logical_scroll_top();
+        self.seen = ListOffset {
+            item_ix: REST,
+            offset_in_item: px(0.),
+        };
     }
 
     fn watch(&mut self, list: &ListState, tail: Pixels) {

@@ -743,6 +743,22 @@ fn a_topic_opens_at_its_end(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn the_page_scrolls_past_its_end(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("pergunta");
+    desk.say(Event::Text("linha\n\n".repeat(60)));
+    desk.say(Event::Done);
+    desk.roll(-9000.);
+    let answer = desk.top(("answer", 0usize));
+    assert!(answer > px(200.) && answer < px(450.), "{answer:?}");
+    desk.click(("answer", 0usize));
+    desk.cx.simulate_input("mais");
+    desk.frames(2);
+    assert_eq!(desk.top(("answer", 0usize)), answer);
+}
+
+#[gpui_kit::test]
 fn a_narrow_window_has_a_stop_for_each_topic(cx: &mut TestAppContext) {
     let room = Room::new();
     let mut desk = open(&room, cx);
