@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "about"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "about-core",
  "about-infra",
@@ -18,7 +18,7 @@ dependencies = [
 
 [[package]]
 name = "about-core"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "thiserror 2.0.21",
  "uuid",
@@ -26,7 +26,7 @@ dependencies = [
 
 [[package]]
 name = "about-infra"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "about-core",
  "serde",
