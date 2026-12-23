@@ -16,7 +16,8 @@ pub fn mentions(text: &str) -> Vec<String> {
     let links = text.split("](").skip(1);
     let links = links.filter_map(|rest| rest.split_once(')').map(|(target, _)| target));
     let mut found = Vec::new();
-    for part in code.chain(links).chain(text.split_whitespace()) {
+    let parts = code.chain(links).chain(text.split_whitespace());
+    for part in parts.filter(|part| part.contains('.')) {
         let part = part.trim_matches('`').trim_start_matches(OPENING);
         let part = part.trim_end_matches(CLOSING);
         let part = part.strip_prefix("file://").unwrap_or(part);

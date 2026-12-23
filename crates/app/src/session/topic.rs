@@ -136,7 +136,7 @@ impl Sheet {
         let (grown, sheet) = (answer.grown.clone(), cx.entity());
         let ready = !blank(&input, cx);
         let text = input.read(cx).value();
-        let preview = self.preview("answer-picture", &text, cx);
+        let preview = self.preview("answer-picture", &self.cited(&text), cx);
         let target = input.clone();
         div()
             .id(("answer", first))

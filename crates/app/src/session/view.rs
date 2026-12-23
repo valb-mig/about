@@ -1,3 +1,4 @@
+use std::path::PathBuf;
 use std::rc::Rc;
 
 use about_core::session::{State, Voice};
@@ -203,7 +204,7 @@ impl Sheet {
                 .items_start()
                 .gap_2()
                 .children(texts.into_iter().enumerate().map(|(index, text)| {
-                    let pictures = self.preview("queued", &text, cx);
+                    let pictures = self.preview("queued", &self.cited(&text), cx);
                     div()
                         .id(("waiting", index))
                         .test_support()
@@ -232,19 +233,18 @@ impl Sheet {
     pub(super) fn preview(
         &self,
         scope: &'static str,
-        text: &str,
+        pictures: &[PathBuf],
         cx: &mut Context<Self>,
     ) -> Option<Div> {
-        let pictures = self.cited(text);
-        let files = Files::new(scope, &pictures, self.looker(cx));
+        let files = Files::new(scope, pictures, self.looker(cx));
         (!pictures.is_empty()).then(|| files.preview())
     }
 
     fn writing(&self, width: Pixels, cx: &mut Context<Self>) -> Div {
         let blank = blank(&self.compose, cx);
         let text = self.compose.read(cx).value();
-        let preview = self.preview("draft-picture", &text, cx);
         let cited = self.cited(&text);
+        let preview = self.preview("draft-picture", &cited, cx);
         let own = self.own().iter().filter(|path| !cited.contains(path));
         let own = own.cloned().collect::<Vec<_>>();
         let sheet = cx.entity();
