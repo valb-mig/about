@@ -1,9 +1,8 @@
-use std::rc::Rc;
-
 use gpui_kit::base::input::InputAccessibility;
-use gpui_kit::component::input::{TextareaState, default_context_menu};
-use gpui_kit::component::native_menu::NativeMenu;
+use gpui_kit::component::input::TextareaState;
 use gpui_kit::*;
+
+use crate::ui;
 
 pub struct Field {
     pub label: &'static str,
@@ -35,9 +34,7 @@ impl Field {
                 InputAccessibility::new(Some(Role::MultilineTextInput))
                     .with_label(Some(self.label.into())),
             );
-            input.on_context_menu(Rc::new(|_, abilities, position, window, cx| {
-                default_context_menu(NativeMenu::new(), abilities).show(position, window, cx)
-            }));
+            ui::silence(input);
         });
         input
     }

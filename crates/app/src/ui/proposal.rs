@@ -9,7 +9,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use similar::{ChangeTag, TextDiff};
 
-use super::prose;
+use super::{field, prose};
 use crate::theme;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -53,7 +53,11 @@ pub fn proposal(
                     }
                 });
             (
-                Textarea::new(&input).into_any_element(),
+                field(
+                    &input,
+                    Textarea::new(&input).context_menu(|menu, _, _| menu),
+                )
+                .into_any_element(),
                 buttons.child(save),
             )
         }

@@ -237,7 +237,7 @@ impl Sheet {
             .child(
                 turn::written(div())
                     .w(width)
-                    .child(Textarea::new(&self.compose)),
+                    .child(ui::field(&self.compose, Textarea::new(&self.compose))),
             )
             .children(preview)
             .when(!self.wide() && !own.is_empty(), |this| {

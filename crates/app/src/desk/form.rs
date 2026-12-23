@@ -187,14 +187,14 @@ impl Render for Form {
                         .font_bold()
                         .child(self.title().to_owned()),
                 )
-                .child(field("Nome do perfil", None).child(Input::new(&self.name)))
+                .child(field("Nome do perfil", None).child(ui::field(&self.name, Input::new(&self.name).context_menu(|menu, _, _| menu))))
                 .child(field("Cor", None).child(self.tints(cx)))
                 .child(
                     field(
                         "Como o agente deve responder",
                         Some("Toda sessão deste perfil lê isto. Mudanças valem para sessões novas."),
                     )
-                    .child(Textarea::new(&self.manner)),
+                    .child(ui::field(&self.manner, Textarea::new(&self.manner).context_menu(|menu, _, _| menu))),
                 )
                 .child(
                     field(

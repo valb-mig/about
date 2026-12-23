@@ -11,7 +11,7 @@ use super::spot::Spot;
 use super::{Desk, SIDEBAR, Sign};
 use crate::library::Shelf;
 use crate::theme;
-use crate::ui::{Glyph, breathe};
+use crate::ui::{self, Glyph, breathe};
 
 const STEP: Pixels = px(18.);
 
@@ -222,7 +222,12 @@ impl Desk {
                 Some(naming) => div()
                     .flex_1()
                     .on_action(cx.listener(|desk, _: &Escape, window, cx| desk.unname(window, cx)))
-                    .child(Input::new(&naming.input).xsmall())
+                    .child(ui::field(
+                        &naming.input,
+                        Input::new(&naming.input)
+                            .xsmall()
+                            .context_menu(|menu, _, _| menu),
+                    ))
                     .into_any_element(),
                 None => div()
                     .flex_1()

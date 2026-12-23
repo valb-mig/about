@@ -167,7 +167,7 @@ impl Sheet {
                             .w(width)
                             .text_size(theme::size(18.))
                             .line_height(theme::size(28.))
-                            .child(Textarea::new(&input)),
+                            .child(ui::field(&input, Textarea::new(&input))),
                     )
                     .children(preview)
                     .when(ready, |this| {

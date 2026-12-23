@@ -2,7 +2,6 @@ use std::rc::Rc;
 
 use about_core::agent::{Face, Step};
 use about_core::place::target;
-use gpui_kit::base::input::Copy;
 use gpui_kit::base::{SelectableText, TextSelection};
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
 use gpui_kit::component::text::{TextView, TextViewState};
@@ -43,7 +42,7 @@ pub fn menu(index: usize, body: Div, text: &str, asker: Option<Asker>) -> impl I
                 });
                 menu.item(copy).separator()
             });
-            menu.menu_with_disabled("Copiar", Box::new(Copy), !selected)
+            menu.item(ui::copy(selected))
                 .item(
                     PopupMenuItem::new("Copiar mensagem").on_click(move |_, _, cx| {
                         cx.write_to_clipboard(ClipboardItem::new_string(text.to_string()))

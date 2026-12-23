@@ -199,7 +199,10 @@ impl Desk {
             .flex()
             .flex_col()
             .gap_3()
-            .child(Textarea::new(input))
+            .child(ui::field(
+                input,
+                Textarea::new(input).context_menu(|menu, _, _| menu),
+            ))
             .child(
                 div()
                     .flex()
