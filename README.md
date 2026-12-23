@@ -38,7 +38,7 @@ about       # abre onde você parou
 about ./    # abre a thread desta pasta, ou cria uma
 ```
 
-Para remover, apague `~/.local/bin/about`, `~/.local/lib/about`, `~/.local/share/applications/about.desktop` e `~/.local/share/icons/hicolor/scalable/apps/about.svg`. As suas sessões ficam em `~/.local/share/about`.
+Para remover, apague `~/.local/bin/about`, `~/.local/lib/about`, `~/.local/share/applications/about.desktop` e `~/.local/share/icons/hicolor/scalable/apps/io.github.valb-mig.about.svg`. As suas sessões ficam em `~/.local/share/about`.
 
 ## Desenvolvimento
 

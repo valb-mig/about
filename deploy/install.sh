@@ -7,7 +7,8 @@ prefix=$HOME/.local
 bin=$prefix/bin/about
 app=$prefix/lib/about/about
 entry=$prefix/share/applications/about.desktop
-icon=$prefix/share/icons/hicolor/scalable/apps/about.svg
+theme=$prefix/share/icons/hicolor
+icon=$theme/scalable/apps/io.github.valb-mig.about.svg
 here=$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -36,6 +37,7 @@ install -Dm755 "$work/about" "$app"
 install -Dm755 "$work/app.sh" "$bin"
 sed "s#__BIN__#$bin#" "$work/about.desktop" | install -Dm644 /dev/stdin "$entry"
 install -Dm644 "$work/about.svg" "$icon"
+touch "$theme"
 if command -v update-desktop-database >/dev/null; then
   update-desktop-database "$(dirname "$entry")" || true
 fi

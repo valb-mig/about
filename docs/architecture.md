@@ -117,7 +117,7 @@ Cada janela tem a sua `Library`. Quando uma grava, avisa as outras pelo `Fleet`,
 | `bin/about` | O comando (`deploy/app.sh`): confere a pasta e solta o app do terminal |
 | `lib/about/about` | O binário |
 | `share/applications/about.desktop` | A entrada no menu do sistema |
-| `share/icons/hicolor/scalable/apps/about.svg` | O ícone (`assets/logo/icon.svg`) |
+| `share/icons/hicolor/scalable/apps/io.github.valb-mig.about.svg` | O ícone (`assets/logo/icon.svg`), com nome longo porque muitos temas já têm um `about` |
 
 `about` abre onde você parou. `about ./` abre a thread que tem aquela pasta anexada, ou cria uma com o nome dela. Com o about já aberto, os dois usam a janela que existe (`disk/door.rs` e `desk/caller.rs`).
 
