@@ -580,6 +580,9 @@ impl Sheet {
                 let first = self.topics.first().map(|topic| topic.id);
                 self.revealing = self.shown() == first;
             }
+            if let (Event::Named(id), Some(fresh)) = (&event, &mut self.fresh) {
+                fresh.clone_from(id);
+            }
             match event {
                 Event::Closed => self.talk = None,
                 Event::Lost => {

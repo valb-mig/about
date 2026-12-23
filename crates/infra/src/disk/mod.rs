@@ -17,6 +17,7 @@ use about_core::thread::Thread;
 use uuid::Uuid;
 
 pub use door::{Door, Entry, Line, Visit};
+pub use file::parent;
 use record::{HeadRecord, ProfileRecord, ProposalRecord, ThreadRecord, TurnRecord};
 
 const CODES: &str = "codes";

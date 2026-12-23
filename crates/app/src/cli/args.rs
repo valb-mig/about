@@ -79,6 +79,9 @@ pub struct Args {
     )]
     from: Option<String>,
 
+    #[arg(long, hide = true, exclusive = true)]
+    pub bridge: Option<PathBuf>,
+
     #[arg(long, help = "Responde em JSON")]
     pub json: bool,
 }

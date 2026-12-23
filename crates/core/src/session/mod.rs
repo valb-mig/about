@@ -181,7 +181,7 @@ impl Session {
             Event::Ask(ask) if self.waiting() => self.asks.push_back(ask),
             Event::Ask(ask) => self.state = State::Waiting(ask),
             Event::Done => return self.next(),
-            Event::Call(_) | Event::Errand(..) | Event::Woke => {}
+            Event::Named(_) | Event::Call(_) | Event::Errand(..) | Event::Woke => {}
             Event::Stopped if std::mem::take(&mut self.pausing) => self.state = State::Paused,
             Event::Stopped => self.state = State::Idle,
             Event::Lost => return self.again(),

@@ -6,17 +6,20 @@ O about é um processo só. O core guarda as regras e não conhece interface, di
 flowchart LR
   app[App<br/>GPUI] --> core[Core<br/>Rust]
   app --> claude[Claude<br/>infra]
+  app --> acp[ACP<br/>infra]
   app --> disk[Disco<br/>infra]
   claude -->|implementa Agent| core
+  acp -->|implementa Agent| core
   disk -->|implementa Store| core
   claude <-->|JSON por linha| cli[claude<br/>Claude Code]
+  acp <-->|JSON-RPC| oc[opencode]
   disk -->|TOML, MD, JSONL| files[(~/.local/share/about)]
 ```
 
 | Crate | O que guarda |
 | --- | --- |
 | `crates/core` | Perfil, thread, contexto, sessão, falas e os ports `Agent` e `Store` |
-| `crates/infra` | `claude`: processo, protocolo e tradução. `disk`: arquivos |
+| `crates/infra` | `claude`: comando, protocolo e tradução. `acp`: o mesmo para quem fala Agent Client Protocol. `opencode`: comando e permissões dele, sobre o `acp`. `pipe`: o processo do agente. `tools`: as ferramentas que o about oferece. `disk`: arquivos |
 | `crates/app` | `desk`: janela, lateral e quadro. `session`: a folha. `library`: o que está aberto do disco. `cli`: o comando no terminal |
 
 ## Arquivos
@@ -143,6 +146,20 @@ O app cumprimenta com um byte assim que alguém conecta. Uma versão antiga não
 
 Um push na branch `release` publica a versão do `Cargo.toml` pelo `.github/workflows/release.yml`.
 
+## ACP e opencode
+
+`acp/` fala o [Agent Client Protocol](https://agentclientprotocol.com), JSON-RPC pela entrada e saída do processo. `Reader` é o estado da conversa, sem processo nem disco, e por isso é testado com linhas de exemplo; `pipe.rs` cuida do processo, igual para o Claude e para o ACP.
+
+1. Ao abrir, combina a versão, cria, retoma ou bifurca a conversa e ajusta modelo e modo. O texto espera por isso. O id é do agente, e chega como `Event::Named`.
+2. Só o que chega durante um pedido vira evento: ao bifurcar, o opencode repete a conversa antiga inteira.
+3. O pedido de permissão pode chegar sem dizer do que se trata, antes da ferramenta que o causou. Ele espera por ela até meio segundo.
+4. Parar é decisão do about: o opencode responde `end_turn` mesmo cancelado.
+5. O ACP não tem instruções de sistema. O jeito de responder do perfil vai junto da primeira mensagem de uma conversa nova.
+
+As ferramentas do about chegam ao agente por um servidor MCP: ele roda o próprio about com `--bridge`, que só liga a entrada e a saída a um soquete do app.
+
+O opencode não conta pelo ACP por que falhou: uma chave errada termina calada, e um limite de uso fica tentando sem fim. O motivo sai do log do processo (`opencode/command.rs`), e na terceira falha seguida o about para e mostra. As permissões vão em `OPENCODE_PERMISSION` (`opencode/rules.rs`). Com as regras globais desligadas, ele não lê instruções, skills nem plugins de fora, mas o `opencode.json` do usuário continua valendo, porque é lá que ficam os provedores.
+
 ## Outra IA
 
-Uma nova IA implementa `Agent` e `Talk` em `infra` e declara quem é em `Face` (id, nome, ícone e cores) e o que tem em `Offer` (modelos, esforços, modos e se carrega regras globais). Depois entra na lista de `infra/src/crew.rs`, o único lugar que diz quais agentes existem: o perfil, a sessão e o `--agent` leem dela (`Crew`). O core, a interface e o comando não mudam.
+Uma IA que fala ACP só precisa do comando, das permissões e de quem é, como `opencode/`. Outra implementa `Agent` e `Talk` em `infra` e declara quem é em `Face` (id, nome, ícone e cores) e o que tem em `Offer` (modelos, esforços, modos e se carrega regras globais). Depois entra na lista de `infra/src/crew.rs`, o único lugar que diz quais agentes existem: o perfil, a sessão e o `--agent` leem dela (`Crew`). O core, a interface e o comando não mudam.

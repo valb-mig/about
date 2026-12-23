@@ -145,3 +145,11 @@ A lista de sessões do próprio Claude Code (`ListAgents`) também fica escondid
 **Decision.** O agente faz parte do ajuste (`Tuning`), junto de modelo, esforço e modo. `Crew` é a lista dos que existem, montada em `infra/src/crew.rs`. A conversa guarda de quem é, e trocar no meio da sessão abre uma conversa nova no outro agente com o que já foi dito.
 
 **Consequences.** Um agente novo aparece no perfil, na sessão e no terminal sem mudar o app. Trocar no meio custa reler a conversa, e o novo agente recebe só o texto, limitado aos últimos 60 mil bytes, não o que o anterior leu ou rodou. O que foi gravado antes desta escolha é do Claude, o único que existia.
+
+## ADR-019: ACP para os outros agentes, começando pelo opencode
+
+**Context.** Escolher o agente só vale com mais de um. O Claude tem um protocolo próprio (ADR-002), e escrever um adaptador inteiro para cada agente não se paga.
+
+**Decision.** `infra/acp` fala o Agent Client Protocol, e o opencode é o primeiro agente sobre ele, com só o que é dele: comando, permissões, modelos e o motivo das falhas. O Claude continua no protocolo dele, que dispensa Node e mostra os agentes de fundo. Um agente só aparece na escolha se estiver instalado. "Decide sozinho" não é oferecido no opencode, porque ele não tem quem julgue: seria liberar tudo.
+
+**Consequences.** O próximo agente que falar ACP custa um arquivo de comando e um de permissões. Pelo ACP não há agentes de fundo como linha no tópico. `session/resume`, `session/fork` e `session/set_model` ainda não são estáveis no protocolo: sem os dois primeiros, o about conta de novo o que foi dito. A lista de modelos vem de `opencode models` ao abrir o app e muda com frequência, então um modelo só é conferido ao abrir a conversa.

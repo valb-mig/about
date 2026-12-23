@@ -35,6 +35,7 @@ fn main() -> ExitCode {
         Entry::Alone => {}
     }
 
+    crew.prepare();
     gpui_kit::application()
         .with_assets(gpui_kit::assets::Assets)
         .run(move |cx| {

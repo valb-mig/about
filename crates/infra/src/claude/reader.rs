@@ -1,8 +1,11 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use about_core::agent::{Ask, Call, End, Event, Kind, News, Step, Tool};
+use about_core::agent::{Ask, Call, End, Event, Kind, News, Step};
 use serde_json::Value;
+
+use crate::pipe::Script;
+use crate::tools::{self, Served};
 
 use super::wire::{self, Block, Delta, Line, Message, Request, Stream, System};
 
@@ -24,11 +27,32 @@ pub struct Reader {
     errands: HashMap<String, String>,
     calls: HashMap<String, Value>,
     replies: Vec<Value>,
+    complaints: Vec<String>,
 }
 
 struct Pending {
     input: Value,
     errand: Option<String>,
+}
+
+impl Script for Reader {
+    fn read(&mut self, line: &str) -> Vec<Event> {
+        Self::read(self, line)
+    }
+
+    fn replies(&mut self) -> Vec<Value> {
+        std::mem::take(&mut self.replies)
+    }
+
+    fn complain(&mut self, line: &str) -> Vec<Event> {
+        self.complaints.push(line.to_owned());
+        Vec::new()
+    }
+
+    fn farewell(&mut self) -> Option<String> {
+        let text = std::mem::take(&mut self.complaints).join("\n");
+        Some(text.trim().to_owned()).filter(|text| !text.is_empty())
+    }
 }
 
 impl Reader {
@@ -109,13 +133,13 @@ impl Reader {
         self.asks.remove(ask).map(|ask| ask.input)
     }
 
-    pub fn replies(&mut self) -> Vec<Value> {
-        std::mem::take(&mut self.replies)
+    pub fn start(&mut self) {
+        self.replies.push(wire::start());
     }
 
     pub fn tell(&mut self, call: &str, text: &str) -> Option<Value> {
         let rpc = self.calls.remove(call)?;
-        Some(wire::result(call, &rpc, wire::said(text)))
+        Some(wire::result(call, &rpc, tools::said(text)))
     }
 
     fn system(&mut self, system: System) -> Option<Event> {
@@ -159,25 +183,16 @@ impl Reader {
 
     fn serve(&mut self, id: String, message: &Value) -> Option<Event> {
         let rpc = &message["id"];
-        let result = match message["method"].as_str() {
-            Some("initialize") => wire::greeting(&message["params"]["protocolVersion"]),
-            Some("tools/list") => wire::tools(),
-            Some("tools/call") => {
-                self.calls.insert(id.clone(), rpc.clone());
-                let params = &message["params"];
-                let tool = match params["name"].as_str() {
-                    Some("propose_context") => Tool::Propose {
-                        name: field(&params["arguments"], "name"),
-                        text: field(&params["arguments"], "text"),
-                    },
-                    _ => Tool::Peers,
-                };
-                return Some(Event::Call(Call { id, tool }));
+        match tools::serve(message) {
+            Served::Result(result) => {
+                self.replies.push(wire::result(&id, rpc, result));
+                None
             }
-            _ => Value::Object(Default::default()),
-        };
-        self.replies.push(wire::result(&id, rpc, result));
-        None
+            Served::Call(tool) => {
+                self.calls.insert(id.clone(), rpc.clone());
+                Some(Event::Call(Call { id, tool }))
+            }
+        }
     }
 
     fn stream(&mut self, event: Stream) -> Option<Event> {

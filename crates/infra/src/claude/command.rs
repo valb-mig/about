@@ -1,18 +1,17 @@
-use std::env;
-use std::path::PathBuf;
 use std::process::Command;
 
 use about_core::agent::{Brief, Effort, Mode, Start};
 use serde_json::json;
 
 use super::wire;
+use crate::program;
 
 pub const PROGRAM: &str = "claude";
 
 const HIDDEN: &str = "AskUserQuestion,ListAgents";
 
 pub fn build(brief: &Brief) -> Command {
-    let mut command = Command::new(program());
+    let mut command = Command::new(program::find(PROGRAM, &[".local/bin"]));
     command
         .current_dir(&brief.folder)
         .args(["-p", "--verbose", "--include-partial-messages"])
@@ -56,18 +55,6 @@ fn start(brief: &Brief) -> Vec<String> {
             "--session-id".into(),
             own,
         ],
-    }
-}
-
-fn program() -> PathBuf {
-    let local = env::home_dir()
-        .unwrap_or_default()
-        .join(".local/bin")
-        .join(PROGRAM);
-    if local.exists() {
-        local
-    } else {
-        PROGRAM.into()
     }
 }
 

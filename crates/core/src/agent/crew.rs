@@ -33,19 +33,32 @@ impl Crew {
         self.find(id).unwrap_or(&self.first)
     }
 
+    pub fn prepare(&self) {
+        self.all().for_each(|agent| agent.prepare());
+    }
+
     pub fn fit(&self, tuning: Option<&Tuning>) -> Tuning {
         let agent = self.named(tuning.map_or("", |tuning| &tuning.agent));
+        let id = agent.face().id;
+        let mut offer = agent.offer();
+        offer.open &= tuning.is_some_and(|tuning| tuning.agent == id);
         Tuning {
-            agent: agent.face().id.to_owned(),
-            ..agent.offer().fit(tuning)
+            agent: id.to_owned(),
+            ..offer.fit(tuning)
         }
     }
 
     pub fn swap(&self, tuning: &Tuning, agent: &str) -> Tuning {
-        self.fit(Some(&Tuning {
-            agent: agent.to_owned(),
-            ..tuning.clone()
-        }))
+        if tuning.agent == agent {
+            return self.fit(Some(tuning));
+        }
+        let agent = self.named(agent);
+        let mut offer = agent.offer();
+        offer.open = false;
+        Tuning {
+            agent: agent.face().id.to_owned(),
+            ..offer.fit(Some(tuning))
+        }
     }
 
     pub fn adjust(
@@ -64,9 +77,9 @@ impl Crew {
             return Ok(tuning);
         };
         let agent = self.named(&tuning.agent);
-        let models = agent.offer().models;
-        if !models.iter().any(|item| item == model) {
-            let (name, models) = (agent.face().name, models.join(", "));
+        let offer = agent.offer();
+        if !offer.takes(model) {
+            let (name, models) = (agent.face().name, offer.models.join(", "));
             return Err(Unknown::Model(name, model.to_owned(), models));
         }
         Ok(Tuning {

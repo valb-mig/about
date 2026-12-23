@@ -60,6 +60,7 @@ impl Agent for Fake {
             efforts: Vec::new(),
             modes: vec![Mode::Plan, Mode::Ask],
             rules: false,
+            open: false,
         }
     }
 

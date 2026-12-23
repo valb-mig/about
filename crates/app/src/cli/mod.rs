@@ -11,6 +11,7 @@ use std::process::ExitCode;
 
 use about_core::agent::Crew;
 use about_core::store::Store as _;
+use about_infra::bridge;
 use about_infra::disk::Disk;
 use clap::Parser as _;
 
@@ -23,6 +24,14 @@ pub enum Next {
 
 pub fn run(disk: &Disk, crew: &Crew) -> Next {
     let args = Args::parse();
+    if let Some(path) = &args.bridge {
+        let bridged = bridge(path).is_ok();
+        return Next::Exit(if bridged {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
+        });
+    }
     let json = args.json;
     let said = match args.task() {
         Ok(Task::Open(folder)) => return Next::Open(folder),

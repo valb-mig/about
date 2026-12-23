@@ -43,6 +43,7 @@ pub enum Fault {
 pub trait Agent {
     fn face(&self) -> Face;
     fn offer(&self) -> Offer;
+    fn prepare(&self) {}
     fn open(&self, brief: &Brief, sink: Sink) -> Result<Box<dyn Talk>, Fault>;
 }
 

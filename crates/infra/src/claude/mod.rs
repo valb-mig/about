@@ -7,6 +7,8 @@ use about_core::agent::{Agent, Brief, Effort, Face, Fault, Mode, Offer, Sink, Ta
 
 pub use reader::Reader;
 
+use crate::pipe::Pipe;
+
 pub const ID: &str = "claude";
 
 pub struct Claude;
@@ -36,10 +38,14 @@ impl Agent for Claude {
             ],
             modes: vec![Mode::Plan, Mode::Ask, Mode::Edit, Mode::Auto],
             rules: true,
+            open: false,
         }
     }
 
     fn open(&self, brief: &Brief, sink: Sink) -> Result<Box<dyn Talk>, Fault> {
-        Ok(Box::new(talk::Pipe::open(command::build(brief), sink)?))
+        let mut reader = Reader::default();
+        reader.start();
+        let command = command::build(brief);
+        Ok(Box::new(Pipe::open(command, "Claude Code", reader, sink)?))
     }
 }

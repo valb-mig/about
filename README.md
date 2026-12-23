@@ -25,7 +25,7 @@
 Requisitos:
 
 - Linux x86_64 com glibc 2.39 ou mais nova (Ubuntu 24.04, Fedora 40, Arch) e driver Vulkan.
-- [Claude Code](https://code.claude.com/docs) instalado e logado: é o agente que o about usa por enquanto.
+- Um agente instalado e logado: [Claude Code](https://code.claude.com/docs) ou [opencode](https://opencode.ai/docs). Com os dois, você escolhe no perfil e em cada sessão.
 
 ```sh
 curl -fsSL https://github.com/valb-mig/about/releases/latest/download/install.sh | bash
@@ -68,16 +68,19 @@ just install    # compila e instala deste clone
 
 ## Arquitetura
 
-Um processo só. O core guarda as regras e não conhece interface, disco nem agente. Cada sessão ativa conversa com um processo do Claude Code.
+Um processo só. O core guarda as regras e não conhece interface, disco nem agente. Cada sessão ativa conversa com um processo do agente dela.
 
 ```mermaid
 flowchart LR
   app[App<br/>GPUI] --> core[Core<br/>Rust]
   app --> claude[Claude<br/>infra]
+  app --> acp[ACP<br/>infra]
   app --> disk[Disco<br/>infra]
   claude -->|implementa Agent| core
+  acp -->|implementa Agent| core
   disk -->|implementa Store| core
   claude <-->|JSON por linha| cli[claude<br/>Claude Code]
+  acp <-->|JSON-RPC| oc[opencode]
   disk -->|TOML, MD, JSONL| files[(~/.local/share/about)]
 ```
 

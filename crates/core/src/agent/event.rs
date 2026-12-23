@@ -2,6 +2,7 @@ use super::{News, Step};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {
+    Named(String),
     Text(String),
     Step(Step),
     Ask(Ask),

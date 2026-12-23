@@ -45,7 +45,11 @@ fi
 echo "about instalado em $bin"
 missing=$(ldd "$app" 2>&1 | grep 'not found' || true)
 [ -z "$missing" ] || printf 'about: falta no sistema:\n%s\n' "$missing" >&2
-command -v claude >/dev/null || [ -x "$prefix/bin/claude" ] || echo "about: instale o Claude Code para conversar com o agente" >&2
+agent=
+for path in "$prefix/bin/claude" "$HOME/.opencode/bin/opencode" "$(command -v claude || true)" "$(command -v opencode || true)"; do
+  [ ! -x "$path" ] || agent=$path
+done
+[ -n "$agent" ] || echo "about: instale o Claude Code ou o opencode para conversar com um agente" >&2
 case ":$PATH:" in
   *":$prefix/bin:"*) ;;
   *) echo "about: ponha $prefix/bin no PATH para usar o comando about" >&2 ;;

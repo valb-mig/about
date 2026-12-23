@@ -29,6 +29,7 @@ pub struct Offer {
     pub efforts: Vec<Effort>,
     pub modes: Vec<Mode>,
     pub rules: bool,
+    pub open: bool,
 }
 
 impl Offer {
@@ -39,7 +40,7 @@ impl Offer {
         };
         Tuning {
             agent: tuning.agent.clone(),
-            model: if self.models.contains(&tuning.model) {
+            model: if self.takes(&tuning.model) {
                 tuning.model.clone()
             } else {
                 standard.model
@@ -54,6 +55,11 @@ impl Offer {
                 standard.mode
             },
         }
+    }
+
+    pub fn takes(&self, model: &str) -> bool {
+        let known = self.models.iter().any(|item| item == model);
+        known || (self.open && !model.is_empty())
     }
 
     fn standard(&self) -> Tuning {
