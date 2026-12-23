@@ -863,19 +863,35 @@ impl Render for Desk {
                     .rounded_r(corners.top_right)
                     .when(!sidebar, |this| this.rounded_l(corners.top_left))
                     .child(
-                        TitleBar::new().h(bar).on_close_window(closer).child(
-                            div()
-                                .flex()
-                                .flex_1()
-                                .min_w_0()
-                                .items_center()
-                                .justify_between()
-                                .gap_3()
-                                .pr_2()
-                                .when(width >= NARROW, |this| this.child(self.folder(cx)))
-                                .child(div().flex_1().min_w_0().child(self.trail(cx)))
-                                .children(self.brancher(cx)),
-                        ),
+                        div()
+                            .flex()
+                            .flex_none()
+                            .child(
+                                div().flex_1().min_w_0().child(
+                                    TitleBar::new()
+                                        .h(bar)
+                                        .window_controls(!cfg!(windows))
+                                        .on_close_window(closer)
+                                        .child(
+                                            div()
+                                                .flex()
+                                                .flex_1()
+                                                .min_w_0()
+                                                .items_center()
+                                                .justify_between()
+                                                .gap_3()
+                                                .pr_2()
+                                                .when(width >= NARROW, |this| {
+                                                    this.child(self.folder(cx))
+                                                })
+                                                .child(
+                                                    div().flex_1().min_w_0().child(self.trail(cx)),
+                                                )
+                                                .children(self.brancher(cx)),
+                                        ),
+                                ),
+                            )
+                            .when(cfg!(windows), |this| this.child(ui::controls(bar, window))),
                     )
                     .children(loss.map(|loss| {
                         div()

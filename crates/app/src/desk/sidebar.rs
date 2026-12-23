@@ -32,11 +32,16 @@ impl Desk {
             .border_color(rgba(theme::palette().rim))
             .rounded_tl(corners.top_left)
             .rounded_bl(corners.bottom_left)
-            .child(heading(match self.scope {
-                Scope::Whole => "Threads",
-                Scope::Thread(_) => "Thread",
-                Scope::Session(..) => "Sessão",
-            }))
+            .child(
+                heading(match self.scope {
+                    Scope::Whole => "Threads",
+                    Scope::Thread(_) => "Thread",
+                    Scope::Session(..) => "Sessão",
+                })
+                .when(cfg!(windows), |this| {
+                    this.window_control_area(WindowControlArea::Drag)
+                }),
+            )
             .child(
                 div()
                     .id("tree")

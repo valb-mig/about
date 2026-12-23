@@ -22,7 +22,14 @@ const SHADE: u32 = 0x00000099;
 const HAZE: u8 = 7;
 pub const CLEAREST: u8 = 50;
 
-const EMOJI: &str = "Noto Color Emoji";
+const EMOJI: &str = if cfg!(windows) {
+    "Segoe UI Emoji"
+} else {
+    "Noto Color Emoji"
+};
+
+pub const CLOSING: u32 = 0xC42B1C;
+pub const CLOSED: u32 = 0xFFFFFF;
 
 pub const KEY: u32 = 0xFFFFFF26;
 pub const KEY_LINE: u32 = 0xFFFFFF4D;
