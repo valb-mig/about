@@ -2,6 +2,7 @@ use std::rc::Rc;
 
 use about_core::agent::Crew;
 use about_core::profile::Profile;
+use about_core::tone::Tone;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
 use gpui_kit::component::scroll::ScrollableElement as _;
@@ -10,13 +11,14 @@ use gpui_kit::component::{Disableable as _, StyledExt as _};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
-use crate::theme::{self, TINTS};
+use crate::theme;
 use crate::ui::{self, Change};
 
 const WIDTH: Pixels = px(656.);
 const EDGE: Pixels = px(32.);
 
 pub enum Verdict {
+    Tone(Tone),
     Save(Profile),
     Cancel,
     Discard,
@@ -96,10 +98,11 @@ impl Form {
 
     fn tints(&self, cx: &mut Context<Self>) -> Div {
         let chosen = self.profile.tint;
+        let tints = &theme::palette().tints;
         div()
             .flex()
             .gap_2()
-            .children(TINTS.iter().enumerate().map(|(index, color)| {
+            .children(tints.iter().enumerate().map(|(index, color)| {
                 div()
                     .id(("tint", index))
                     .p(px(3.))
@@ -108,7 +111,7 @@ impl Form {
                     .border_color(rgb(if index == chosen {
                         *color
                     } else {
-                        theme::PAPER
+                        theme::palette().paper
                     }))
                     .cursor_pointer()
                     .child(div().size(px(20.)).rounded(px(4.)).bg(rgb(*color)))
@@ -117,6 +120,19 @@ impl Form {
                         cx.notify();
                     }))
             }))
+    }
+
+    fn tones(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let form = cx.entity();
+        let here = theme::tone(cx);
+        ui::strip(
+            "tone",
+            Tone::ALL.map(|tone| label(tone).into()).to_vec(),
+            Tone::ALL.iter().position(|tone| *tone == here),
+            move |index, _, cx| {
+                form.update(cx, |_, cx| cx.emit(Verdict::Tone(Tone::ALL[index])));
+            },
+        )
     }
 }
 
@@ -189,6 +205,10 @@ impl Render for Form {
                 .child(field("Nome do perfil", None).child(ui::field(&self.name, Input::new(&self.name).context_menu(|menu, _, _| menu))))
                 .child(field("Cor", None).child(self.tints(cx)))
                 .child(
+                    field("Tema", Some("Muda na hora e vale para o app todo, em qualquer perfil."))
+                        .child(div().max_w(theme::size(372.)).child(self.tones(cx))),
+                )
+                .child(
                     field(
                         "Agente padrão",
                         Some("Como as sessões novas começam. Dá para mudar em cada uma."),
@@ -229,6 +249,14 @@ impl Render for Form {
     }
 }
 
+fn label(tone: Tone) -> &'static str {
+    match tone {
+        Tone::System => "Sistema",
+        Tone::Light => "Claro",
+        Tone::Dark => "Escuro",
+    }
+}
+
 fn field(name: &'static str, help: Option<&'static str>) -> Div {
     div()
         .flex()
@@ -243,7 +271,7 @@ fn field(name: &'static str, help: Option<&'static str>) -> Div {
         .children(help.map(|help| {
             div()
                 .text_size(theme::size(13.))
-                .text_color(rgb(theme::FADED))
+                .text_color(rgb(theme::palette().faded))
                 .child(help)
         }))
 }

@@ -60,7 +60,7 @@ impl Sheet {
         Some(
             div()
                 .text_size(theme::size(14.))
-                .text_color(rgb(theme::WORK))
+                .text_color(rgb(theme::palette().work))
                 .child(why.to_owned()),
         )
     }
@@ -217,7 +217,7 @@ impl Sheet {
                         .gap_2()
                         .child(
                             turn::written(div())
-                                .text_color(rgb(theme::FADED))
+                                .text_color(rgb(theme::palette().faded))
                                 .child(text),
                         )
                         .children(pictures)
@@ -314,7 +314,7 @@ impl Sheet {
                         .child(
                             div()
                                 .font_normal()
-                                .text_color(rgb(theme::FADED))
+                                .text_color(rgb(theme::palette().faded))
                                 .child(ui::mode(self.tuning.mode)),
                         ),
                 ),
@@ -472,7 +472,9 @@ impl Render for Sheet {
                     cx.stop_propagation();
                 }
             }))
-            .drag_over::<ExternalPaths>(|style, _, _, _| style.bg(rgb(theme::PENCIL_WASH)))
+            .drag_over::<ExternalPaths>(|style, _, _, _| {
+                style.bg(rgb(theme::palette().pencil_wash))
+            })
             .on_drop(cx.listener(|sheet, paths: &ExternalPaths, window, cx| {
                 sheet.bring(paths.paths().to_vec(), window, cx)
             }))
@@ -527,7 +529,7 @@ impl Render for Sheet {
                     .h(STATUS)
                     .px_3()
                     .border_t_1()
-                    .border_color(rgb(theme::LINE))
+                    .border_color(rgb(theme::palette().line))
                     .child(self.picker(cx)),
             )
     }
@@ -536,6 +538,6 @@ impl Render for Sheet {
 pub fn note(text: impl IntoElement) -> Div {
     div()
         .text_size(theme::size(13.))
-        .text_color(rgb(theme::FADED))
+        .text_color(rgb(theme::palette().faded))
         .child(text)
 }

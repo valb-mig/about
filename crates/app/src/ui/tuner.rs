@@ -52,6 +52,7 @@ pub fn tuner(crew: &Crew, tuning: &Tuning, change: Change) -> Div {
 fn agents(crew: &Crew, tuning: &Tuning, change: Change) -> Div {
     let chips = crew.all().map(|agent| {
         let face = agent.face();
+        let skin = theme::skin(&face);
         let here = face.id == tuning.agent;
         let (crew, tuning, change) = (crew.clone(), tuning.clone(), change.clone());
         div()
@@ -67,10 +68,14 @@ fn agents(crew: &Crew, tuning: &Tuning, change: Change) -> Div {
             .cursor_pointer()
             .text_size(theme::size(14.))
             .font_semibold()
-            .border_color(rgb(if here { face.tint } else { theme::LINE }))
-            .when(here, |this| this.bg(rgb(face.wash)))
+            .border_color(rgb(if here {
+                skin.tint
+            } else {
+                theme::palette().line
+            }))
+            .when(here, |this| this.bg(rgb(skin.wash)))
             .when(!here, |this| {
-                this.hover(|style| style.bg(rgb(theme::HOVER)))
+                this.hover(|style| style.bg(rgb(theme::palette().hover)))
             })
             .child(emblem(&face))
             .child(face.name)
@@ -116,8 +121,10 @@ fn models(offer: &Offer, tuning: &Tuning, change: Change) -> AnyElement {
             .rounded(px(6.))
             .cursor_pointer()
             .text_size(theme::size(13.))
-            .when(chosen, |this| this.bg(rgb(theme::DESK)).font_semibold())
-            .hover(|style| style.bg(rgb(theme::HOVER)))
+            .when(chosen, |this| {
+                this.bg(rgb(theme::palette().chosen)).font_semibold()
+            })
+            .hover(|style| style.bg(rgb(theme::palette().hover)))
             .child(div().flex_1().min_w_0().truncate().child(model))
             .when(chosen, |this| {
                 this.child(Icon::from(Glyph::Check).size(theme::size(14.)))
@@ -132,7 +139,7 @@ fn models(offer: &Offer, tuning: &Tuning, change: Change) -> AnyElement {
         .p_1()
         .overflow_y_scroll()
         .border_1()
-        .border_color(rgb(theme::LINE))
+        .border_color(rgb(theme::palette().line))
         .rounded(px(8.))
         .children(rows.collect::<Vec<_>>())
         .into_any_element()
@@ -164,7 +171,7 @@ fn modes(offer: &Offer, tuning: &Tuning, change: Change) -> impl IntoElement + u
             Radio::new(("mode", index)).label(mode(*item)).child(
                 div()
                     .text_size(theme::size(13.))
-                    .text_color(rgb(theme::FADED))
+                    .text_color(rgb(theme::palette().faded))
                     .child(meaning(*item)),
             )
         }))
@@ -181,7 +188,7 @@ fn modes(offer: &Offer, tuning: &Tuning, change: Change) -> impl IntoElement + u
         })
 }
 
-fn strip(
+pub fn strip(
     id: &'static str,
     labels: Vec<SharedString>,
     chosen: Option<usize>,

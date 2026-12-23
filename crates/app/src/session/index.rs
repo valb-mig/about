@@ -28,8 +28,8 @@ pub struct Entry {
 impl Entry {
     pub fn paint<E: InteractiveElement + Styled>(&self, row: E, over: u32) -> E {
         let (base, over) = match (self.held, self.here) {
-            (true, true) => (Some(theme::WORK_FIRM), theme::WORK_FIRM),
-            (true, false) => (Some(theme::WORK_SOFT), theme::WORK_FIRM),
+            (true, true) => (Some(theme::palette().work_firm), theme::palette().work_firm),
+            (true, false) => (Some(theme::palette().work_soft), theme::palette().work_firm),
             (false, _) => (None, over),
         };
         let row = match base {
@@ -40,7 +40,11 @@ impl Entry {
     }
 
     pub fn status(&self) -> Div {
-        let color = if self.held { theme::WORK } else { theme::FADED };
+        let color = if self.held {
+            theme::palette().work
+        } else {
+            theme::palette().faded
+        };
         note(self.fact.clone()).text_color(rgb(color))
     }
 }
@@ -100,7 +104,7 @@ impl Sheet {
             name: flat(&queued.text),
             fact: self.line().to_owned(),
             here: shown == Some(queued.topic),
-            hue: Some(theme::WORK),
+            hue: Some(theme::palette().work),
             held: true,
         });
         let topics = self.topics.iter().enumerate().map(|(index, topic)| {
@@ -112,8 +116,8 @@ impl Sheet {
                 here: shown == Some(topic.id),
                 held: matches!(pulse, Some(Pulse::Held(_))),
                 hue: pulse.map(|pulse| match pulse {
-                    Pulse::Working | Pulse::Held(_) => theme::WORK,
-                    Pulse::Yours => theme::PENCIL,
+                    Pulse::Working | Pulse::Held(_) => theme::palette().work,
+                    Pulse::Yours => theme::palette().pencil,
                 }),
             }
         });
@@ -143,9 +147,9 @@ impl Sheet {
         let rows = rows.map(|(index, entry)| {
             let topic = entry.topic;
             let over = if entry.here {
-                theme::DESK
+                theme::palette().chosen
             } else {
-                theme::HOVER_SOFT
+                theme::palette().hover_soft
             };
             entry
                 .paint(div().id(("index", index)), over)
@@ -159,11 +163,13 @@ impl Sheet {
                 .cursor_pointer()
                 .text_size(theme::size(14.))
                 .line_height(theme::size(20.))
-                .text_color(rgb(theme::GRAPHITE))
+                .text_color(rgb(theme::palette().graphite))
                 .when(entry.here, |this| {
-                    this.font_medium().text_color(rgb(theme::INK))
+                    this.font_medium().text_color(rgb(theme::palette().ink))
                 })
-                .when(entry.here && !entry.held, |this| this.bg(rgb(theme::DESK)))
+                .when(entry.here && !entry.held, |this| {
+                    this.bg(rgb(theme::palette().chosen))
+                })
                 .child(
                     div()
                         .line_clamp(2)

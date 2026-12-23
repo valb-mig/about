@@ -29,8 +29,15 @@ pub fn user() -> Div {
 pub fn face() -> Div {
     let photo = photo();
     let initial = name().chars().take(1).collect::<String>().to_uppercase();
-    circle(theme::INK)
-        .text_color(rgb(theme::PAPER))
+    circle(theme::palette().ink)
+        .text_color(rgb(theme::palette().paper))
+        .shadow(vec![BoxShadow {
+            color: rgba(theme::palette().ring).into(),
+            offset: Point::default(),
+            blur_radius: px(0.),
+            spread_radius: px(1.),
+            inset: false,
+        }])
         .when(photo.is_none(), |this| this.child(initial))
         .when_some(photo, |this, path| {
             this.child(img(path).size(SIZE).rounded_full())
@@ -42,14 +49,17 @@ fn name() -> String {
 }
 
 pub fn agent(face: &Face) -> Div {
-    author(circle(face.wash).child(emblem(face)), face.name)
+    author(
+        circle(theme::skin(face).wash).child(emblem(face)),
+        face.name,
+    )
 }
 
 pub fn emblem(face: &Face) -> Icon {
     Icon::empty()
         .data(face.icon)
         .size(theme::size(16.))
-        .text_color(rgb(face.tint))
+        .text_color(rgb(theme::skin(face).tint))
 }
 
 fn circle(color: u32) -> Div {

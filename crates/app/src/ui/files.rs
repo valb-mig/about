@@ -141,10 +141,10 @@ impl Files {
             .rounded(px(6.))
             .overflow_hidden()
             .border_1()
-            .border_color(rgb(theme::LINE))
+            .border_color(rgb(theme::palette().line))
             .min_h(LEAST)
             .min_w(LEAST)
-            .bg(rgb(theme::DESK))
+            .bg(rgb(theme::palette().desk))
             .hover(|style| style.opacity(0.85))
             .on_click(move |_, window, cx| look(images.clone(), index, window, cx))
             .child(picture);
@@ -226,7 +226,7 @@ fn group(name: &'static str) -> Div {
         div()
             .text_size(theme::size(13.))
             .font_medium()
-            .text_color(rgb(theme::FADED))
+            .text_color(rgb(theme::palette().faded))
             .child(name),
     )
 }
@@ -243,7 +243,7 @@ fn file(path: &Path) -> Div {
         .gap_2()
         .min_h(theme::size(28.))
         .text_size(theme::size(13.))
-        .text_color(rgb(theme::GRAPHITE))
+        .text_color(rgb(theme::palette().graphite))
         .child(Icon::from(glyph).size(theme::size(16.)).flex_none())
         .child(div().flex_1().min_w_0().truncate().child(label))
 }

@@ -3,7 +3,7 @@ mod reader;
 mod talk;
 mod wire;
 
-use about_core::agent::{Agent, Brief, Effort, Face, Fault, Mode, Offer, Sink, Talk};
+use about_core::agent::{Agent, Brief, Effort, Face, Fault, Mode, Offer, Sink, Skin, Talk};
 
 pub use reader::Reader;
 
@@ -19,8 +19,14 @@ impl Agent for Claude {
             id: ID,
             name: "Claude",
             icon: include_bytes!("../../../../assets/icons/claude.svg"),
-            tint: 0xC15F3C,
-            wash: 0xFAECE6,
+            light: Skin {
+                tint: 0xC15F3C,
+                wash: 0xFAECE6,
+            },
+            dark: Skin {
+                tint: 0xD97757,
+                wash: 0x3A2B22,
+            },
         }
     }
 

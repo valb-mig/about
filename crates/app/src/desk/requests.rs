@@ -90,11 +90,11 @@ impl Desk {
                     .items_center()
                     .gap_2()
                     .text_size(theme::size(12.))
-                    .text_color(rgb(theme::FADED))
+                    .text_color(rgb(theme::palette().faded))
                     .child(
                         Icon::from(Glyph::Request)
                             .size(theme::size(14.))
-                            .text_color(rgb(theme::PENCIL)),
+                            .text_color(rgb(theme::palette().pencil)),
                     )
                     .child(
                         div()
@@ -103,7 +103,7 @@ impl Desk {
                             .min_w_0()
                             .truncate()
                             .cursor_pointer()
-                            .hover(|style| style.text_color(rgb(theme::PENCIL)))
+                            .hover(|style| style.text_color(rgb(theme::palette().pencil)))
                             .child(self.label(spot))
                             .on_click(
                                 cx.listener(move |desk, _, window, cx| desk.go(spot, window, cx)),
@@ -140,7 +140,7 @@ fn card() -> Div {
     div()
         .rounded(px(10.))
         .border_1()
-        .border_color(rgb(theme::LINE))
-        .bg(rgb(theme::PAPER))
+        .border_color(rgb(theme::palette().line))
+        .bg(rgb(theme::palette().paper))
         .shadow_xs()
 }

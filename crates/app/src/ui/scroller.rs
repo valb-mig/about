@@ -66,7 +66,7 @@ pub fn fading(scroll: &ScrollHandle, inner: impl StatefulInteractiveElement + In
 }
 
 fn shade(angle: f32) -> Background {
-    let paper = rgb(theme::PAPER);
+    let paper = rgb(theme::palette().paper);
     let edge = linear_color_stop(paper, 0.);
     let clear = linear_color_stop(paper.alpha(0.), 1.);
     linear_gradient(angle, edge, clear)

@@ -34,5 +34,5 @@ pub use prose::{pointed, prose};
 pub use scroller::scroller;
 pub use selection::selection;
 pub use time::ago;
-pub use tuner::{Change, mode, summary, tuner};
+pub use tuner::{Change, mode, strip, summary, tuner};
 pub use viewer::Viewer;

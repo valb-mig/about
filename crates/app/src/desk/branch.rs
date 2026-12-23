@@ -37,7 +37,7 @@ impl Desk {
                     Button::new("branch")
                         .ghost()
                         .small()
-                        .icon(Icon::from(Glyph::Branch).text_color(rgb(theme::FADED)))
+                        .icon(Icon::from(Glyph::Branch).text_color(rgb(theme::palette().faded)))
                         .tooltip("Abrir subsessão")
                         .on_click(move |_, window, cx| {
                             sheet.update(cx, |sheet, cx| sheet.branch(window, cx))
@@ -94,7 +94,7 @@ impl Desk {
                         .w(width)
                         .h_full()
                         .border_l_1()
-                        .border_color(rgb(theme::LINE))
+                        .border_color(rgb(theme::palette().line))
                         .child(self.about_branch(parent, &branch, cx))
                         .child(div().flex_1().min_h_0().child(branch)),
                 )),
@@ -142,11 +142,11 @@ impl Desk {
                 div()
                     .pl_3()
                     .border_l_2()
-                    .border_color(rgb(theme::PENCIL_SOFT))
+                    .border_color(rgb(theme::palette().pencil_soft))
                     .font(theme::font(theme::AGENT, FontWeight::NORMAL))
                     .text_size(theme::size(15.))
                     .line_height(theme::size(22.))
-                    .text_color(rgb(theme::GRAPHITE))
+                    .text_color(rgb(theme::palette().graphite))
                     .line_clamp(3)
                     .text_ellipsis()
                     .child(text)

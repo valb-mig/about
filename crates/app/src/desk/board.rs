@@ -38,7 +38,9 @@ impl Desk {
         div()
             .flex()
             .size_full()
-            .drag_over::<ExternalPaths>(|style, _, _, _| style.bg(rgb(theme::PENCIL_WASH)))
+            .drag_over::<ExternalPaths>(|style, _, _, _| {
+                style.bg(rgb(theme::palette().pencil_wash))
+            })
             .on_drop(cx.listener(move |desk, paths: &ExternalPaths, _, cx| {
                 desk.attach(thread, paths.paths().to_vec(), cx)
             }))
@@ -78,7 +80,7 @@ impl Desk {
                         .gap_2()
                         .text_size(theme::size(14.))
                         .font_medium()
-                        .text_color(rgb(theme::FADED))
+                        .text_color(rgb(theme::palette().faded))
                         .child(Icon::from(Glyph::Folder).size(theme::size(16.)))
                         .child(folder.name.clone()),
                 )
@@ -118,7 +120,7 @@ impl Desk {
                                         .child(
                                             div()
                                                 .text_size(theme::size(14.))
-                                                .text_color(rgb(theme::FADED))
+                                                .text_color(rgb(theme::palette().faded))
                                                 .child(match count {
                                                     1 => "1 sessão".to_owned(),
                                                     _ => format!("{count} sessões"),
@@ -173,7 +175,7 @@ impl Desk {
                 .font(theme::font(family, FontWeight::NORMAL))
                 .text_size(theme::size(15.))
                 .line_height(theme::size(22.))
-                .text_color(rgb(theme::GRAPHITE))
+                .text_color(rgb(theme::palette().graphite))
                 .line_clamp(5)
                 .text_ellipsis()
                 .child(text.replace('\n', " "))
@@ -204,11 +206,11 @@ impl Desk {
             .rounded(px(10.))
             .border_1()
             .border_color(rgb(match sign {
-                Sign::Yours => theme::PENCIL,
-                _ => theme::LINE,
+                Sign::Yours => theme::palette().pencil,
+                _ => theme::palette().line,
             }))
             .cursor_pointer()
-            .hover(|style| style.shadow_xs().bg(rgb(theme::HOVER_SOFT)))
+            .hover(|style| style.shadow_xs().bg(rgb(theme::palette().hover_soft)))
             .child(
                 div()
                     .flex()
@@ -221,7 +223,7 @@ impl Desk {
                         Icon::from(Glyph::Session)
                             .size(theme::size(16.))
                             .mt(px(3.))
-                            .text_color(rgb(theme::FADED)),
+                            .text_color(rgb(theme::palette().faded)),
                     )
                     .child(
                         div()
@@ -240,7 +242,7 @@ impl Desk {
                     .mt_auto()
                     .pt_2()
                     .text_size(theme::size(13.))
-                    .text_color(rgb(theme::FADED))
+                    .text_color(rgb(theme::palette().faded))
                     .child(foot)
                     .children(mark(sign)),
             )
@@ -275,7 +277,7 @@ impl Desk {
                 .mx(px(-8.))
                 .rounded(px(6.))
                 .cursor_pointer()
-                .hover(|style| style.bg(rgb(theme::HOVER_SOFT)))
+                .hover(|style| style.bg(rgb(theme::palette().hover_soft)))
                 .text_size(theme::size(15.))
                 .child(
                     div()
@@ -289,7 +291,7 @@ impl Desk {
                         div()
                             .text_size(theme::size(13.))
                             .font_medium()
-                            .text_color(rgb(theme::PENCIL))
+                            .text_color(rgb(theme::palette().pencil))
                             .child("para aprovar"),
                     )
                 })
@@ -340,7 +342,7 @@ fn section(name: &'static str, about: &'static str) -> Div {
         .child(
             div()
                 .text_size(theme::size(13.))
-                .text_color(rgb(theme::FADED))
+                .text_color(rgb(theme::palette().faded))
                 .child(about),
         )
 }

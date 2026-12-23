@@ -113,6 +113,7 @@ impl Desk {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        theme::dress(desktop.store.tone(), cx);
         if let Some(zoom) = desktop.store.zoom() {
             theme::resize(zoom, cx);
         }
@@ -159,6 +160,8 @@ impl Desk {
         cx.observe(&fleet, |_, _, cx| cx.notify()).detach();
         cx.subscribe_in(&fleet, window, Self::heard).detach();
         cx.observe_self(Self::spread).detach();
+        cx.observe_window_appearance(window, |_, _, cx| theme::dress(theme::tone(cx), cx))
+            .detach();
         cx.on_release(move |desk, cx| desk.moor(me, cx)).detach();
         let focus = cx.focus_handle();
         focus.focus(window, cx);
@@ -367,7 +370,7 @@ impl Desk {
             .items_center()
             .gap_4()
             .text_size(theme::size(15.))
-            .text_color(rgb(theme::FADED))
+            .text_color(rgb(theme::palette().faded))
             .child("Nenhuma thread neste perfil.")
             .child(ui::keyed(button, &THREAD));
         div()
@@ -659,8 +662,8 @@ impl Desk {
 
     fn folder(&self, cx: &mut Context<Self>) -> Stateful<Div> {
         let color = match self.sidebar || self.requests(cx).is_empty() {
-            true => theme::FADED,
-            false => theme::PENCIL,
+            true => theme::palette().faded,
+            false => theme::palette().pencil,
         };
         let tip = if self.sidebar {
             "Esconder a lateral"
@@ -701,14 +704,14 @@ impl Desk {
                 .child(Icon::from(glyph).size(theme::size(14.)))
                 .child(text)
         };
-        let split = || div().text_color(rgb(theme::LINE)).child("/");
+        let split = || div().text_color(rgb(theme::palette().line)).child("/");
         div()
             .flex()
             .items_center()
             .gap_2()
             .overflow_hidden()
             .text_size(theme::size(13.))
-            .text_color(rgb(theme::FADED))
+            .text_color(rgb(theme::palette().faded))
             .map(|this| match &self.form {
                 Some((form, _)) => this.child(form.read(cx).title().to_owned()),
                 None => this,
@@ -720,7 +723,7 @@ impl Desk {
                         part(Glyph::Thread, self.label(thread))
                             .id("trail")
                             .cursor_pointer()
-                            .hover(|style| style.text_color(rgb(theme::PENCIL)))
+                            .hover(|style| style.text_color(rgb(theme::palette().pencil)))
                             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                             .on_click(
                                 cx.listener(move |desk, _, window, cx| desk.go(thread, window, cx)),
@@ -738,7 +741,7 @@ impl Desk {
                             part(Glyph::Session, self.label(parent))
                                 .id("trail-parent")
                                 .cursor_pointer()
-                                .hover(|style| style.text_color(rgb(theme::PENCIL)))
+                                .hover(|style| style.text_color(rgb(theme::palette().pencil)))
                                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                                 .on_click(cx.listener(move |desk, _, window, cx| {
                                     desk.go(parent, window, cx)
@@ -751,8 +754,9 @@ impl Desk {
                         None => Glyph::Session,
                     };
                     let first = !self.scope.wide() && self.parent(self.at).is_none();
-                    this.when(!first, |this| this.child(split()))
-                        .child(part(glyph, self.label(self.at)).text_color(rgb(theme::GRAPHITE)))
+                    this.when(!first, |this| this.child(split())).child(
+                        part(glyph, self.label(self.at)).text_color(rgb(theme::palette().graphite)),
+                    )
                 })
             })
     }
@@ -835,7 +839,7 @@ impl Render for Desk {
             .relative()
             .flex()
             .size_full()
-            .text_color(rgb(theme::INK))
+            .text_color(rgb(theme::palette().ink))
             .font(theme::font(theme::USER, FontWeight::NORMAL))
             .when(sidebar, |this| {
                 let body = div().h_full().child(self.sidebar(corners, cx));
@@ -871,7 +875,7 @@ impl Render for Desk {
                         div()
                             .px_4()
                             .py_2()
-                            .bg(rgb(theme::WORK_SOFT))
+                            .bg(rgb(theme::palette().work_soft))
                             .text_size(theme::size(13.))
                             .child(loss)
                     }))

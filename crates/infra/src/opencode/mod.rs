@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 use std::thread;
 
-use about_core::agent::{Agent, Brief, Effort, Face, Fault, Mode, Offer, Sink, Talk};
+use about_core::agent::{Agent, Brief, Effort, Face, Fault, Mode, Offer, Sink, Skin, Talk};
 
 use crate::{acp, program};
 
@@ -37,8 +37,14 @@ impl Agent for OpenCode {
             id: ID,
             name: NAME,
             icon: include_bytes!("../../../../assets/icons/opencode.svg"),
-            tint: 0x2B2727,
-            wash: 0xEFEBEA,
+            light: Skin {
+                tint: 0x2B2727,
+                wash: 0xEFEBEA,
+            },
+            dark: Skin {
+                tint: 0xEFEBEA,
+                wash: 0x353131,
+            },
         }
     }
 

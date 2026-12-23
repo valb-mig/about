@@ -6,13 +6,14 @@ use std::rc::Rc;
 use std::sync::mpsc::{Receiver, channel};
 
 use about_core::agent::{
-    Agent, Ask, Brief, Call, Crew, End, Event, Face, Fault, Kind, Mode, News, Offer, Sink, Start,
-    Step, Talk, Tool, Tuning,
+    Agent, Ask, Brief, Call, Crew, End, Event, Face, Fault, Kind, Mode, News, Offer, Sink, Skin,
+    Start, Step, Talk, Tool, Tuning,
 };
 use about_core::context::Context as Note;
 use about_core::post::{Echo, Post, Target};
 use about_core::profile::Profile;
 use about_core::store::{Place, Store as _};
+use about_core::tone::Tone;
 use about_infra::disk::{Disk, Visit};
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt as _;
@@ -23,6 +24,7 @@ use gpui_kit::{
 };
 use uuid::Uuid;
 
+use super::form::Verdict;
 use super::scope::Scope;
 use super::spot::Spot;
 use super::{Desk, bind};
@@ -49,8 +51,8 @@ impl Agent for Fake {
             id: self.1,
             name: "Fake",
             icon: b"",
-            tint: 0,
-            wash: 0,
+            light: Skin { tint: 0, wash: 0 },
+            dark: Skin { tint: 0, wash: 0 },
         }
     }
 
@@ -2080,6 +2082,29 @@ fn the_text_grows_and_shrinks_and_stays_so_next_time(cx: &mut TestAppContext) {
     cx.update(|cx| theme::resize(100, cx));
     let mut again = open(&room, cx);
     assert!(near(tall(&mut again), 0.7));
+}
+
+#[gpui_kit::test]
+fn the_tone_changes_at_once_and_stays_so_next_time(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    let light = theme::palette().paper;
+    desk.cx.simulate_keystrokes("ctrl-+");
+    desk.click("persona");
+    desk.click("edit-profile");
+    let form = desk
+        .desk
+        .read_with(desk.cx, |desk, _| desk.form.as_ref().unwrap().0.clone());
+    form.update(desk.cx, |_, cx| cx.emit(Verdict::Tone(Tone::Dark)));
+    desk.cx.run_until_parked();
+    assert_ne!(theme::palette().paper, light);
+    assert!(desk.shows("save"));
+    assert_eq!(desk.cx.update(|_, cx| theme::zoom(cx)), 110);
+    assert_eq!(Disk::new(&room.0).tone(), Tone::Dark);
+
+    cx.update(|cx| theme::dress(Tone::Light, cx));
+    open(&room, cx);
+    assert_ne!(theme::palette().paper, light);
 }
 
 #[gpui_kit::test]

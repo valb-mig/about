@@ -27,7 +27,7 @@ pub fn keys(keys: &[Key]) -> Div {
         .flex_none()
         .items_center()
         .gap(GAP)
-        .text_color(rgb(theme::FADED))
+        .text_color(rgb(theme::palette().faded))
         .children(keys.iter().copied().map(cap))
 }
 
@@ -43,8 +43,8 @@ fn cap(key: Key) -> Div {
         .rounded(px(5.))
         .border_1()
         .border_b(px(3.))
-        .border_color(rgb(theme::KEY_EDGE))
-        .bg(rgb(theme::PAPER))
+        .border_color(rgb(theme::palette().key_edge))
+        .bg(rgb(theme::palette().paper))
         .text_size(theme::size(11.))
         .line_height(theme::size(11.))
         .font_medium();

@@ -9,6 +9,7 @@ use about_core::profile::Profile;
 use about_core::session::{Head, Link, Origin, Queued, Turn, Voice};
 use about_core::store::{Place, Store};
 use about_core::thread::Thread;
+use about_core::tone::Tone;
 use about_infra::disk::Disk;
 use uuid::Uuid;
 
@@ -135,6 +136,7 @@ fn everything_comes_back_as_it_was() {
     disk.save_profile(&profile).unwrap();
     disk.save_current(profile.id).unwrap();
     disk.save_zoom(120).unwrap();
+    disk.save_tone(Tone::Dark).unwrap();
     disk.save_thread(profile.id, &thread).unwrap();
     disk.save_session(place, &head).unwrap();
     disk.append(place, head.id, &turns[..1]).unwrap();
@@ -144,6 +146,7 @@ fn everything_comes_back_as_it_was() {
     assert_eq!(disk.profiles().unwrap(), [profile.clone()]);
     assert_eq!(disk.current(), Some(profile.id));
     assert_eq!(disk.zoom(), Some(120));
+    assert_eq!(disk.tone(), Tone::Dark);
     assert_eq!(disk.threads(profile.id).unwrap(), [thread]);
     assert_eq!(disk.sessions(place).unwrap(), [head.clone()]);
     assert_eq!(disk.turns(place, head.id).unwrap(), turns);

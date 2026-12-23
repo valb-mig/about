@@ -16,7 +16,7 @@ pub fn line(text: impl IntoElement) -> Div {
     div()
         .truncate()
         .text_size(theme::size(14.))
-        .text_color(rgb(theme::FADED))
+        .text_color(rgb(theme::palette().faded))
         .child(text)
 }
 
@@ -52,7 +52,7 @@ fn body(ask: &Ask) -> Div {
         .p_4()
         .rounded(px(10.))
         .border_1()
-        .border_color(rgb(theme::PENCIL))
+        .border_color(rgb(theme::palette().pencil))
         .child(
             div()
                 .font_semibold()

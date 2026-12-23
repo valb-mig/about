@@ -5,6 +5,7 @@ use about_core::context::{Context, Known, Proposal};
 use about_core::profile::Profile;
 use about_core::session::{Head, Link, Origin, Queued, Turn, Voice};
 use about_core::thread::{Folder, Thread};
+use about_core::tone::Tone;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -12,6 +13,19 @@ use crate::claude;
 
 fn first() -> String {
     claude::ID.to_owned()
+}
+
+pub fn word(tone: Tone) -> &'static str {
+    match tone {
+        Tone::System => "system",
+        Tone::Light => "light",
+        Tone::Dark => "dark",
+    }
+}
+
+pub fn tone(text: &str) -> Tone {
+    let known = Tone::ALL.into_iter().find(|tone| word(*tone) == text);
+    known.unwrap_or_default()
 }
 
 #[derive(Deserialize, Serialize)]

@@ -27,9 +27,9 @@ impl Desk {
             .flex_none()
             .w(SIDEBAR)
             .h_full()
-            .bg(rgb(theme::DESK))
+            .bg(rgb(theme::palette().desk))
             .border_r_1()
-            .border_color(rgb(theme::LINE))
+            .border_color(rgb(theme::palette().line))
             .rounded_tl(corners.top_left)
             .rounded_bl(corners.bottom_left)
             .child(heading(match self.scope {
@@ -181,16 +181,16 @@ impl Desk {
                 Spot::Nowhere => this,
                 Spot::Thread(_) => this.font_semibold(),
                 Spot::Folder(..) => this.font_medium(),
-                Spot::Session(..) => this.text_color(rgb(theme::GRAPHITE)),
+                Spot::Session(..) => this.text_color(rgb(theme::palette().graphite)),
             })
             .when(here, |this| {
-                this.bg(rgb(theme::PAPER))
+                this.bg(rgb(theme::palette().raised))
                     .shadow_xs()
                     .font_semibold()
-                    .text_color(rgb(theme::INK))
+                    .text_color(rgb(theme::palette().ink))
             })
             .when(!here, |this| {
-                this.hover(|style| style.bg(rgb(theme::HOVER)))
+                this.hover(|style| style.bg(rgb(theme::palette().hover)))
             })
             .child(
                 div()
@@ -200,7 +200,7 @@ impl Desk {
                     .items_center()
                     .justify_center()
                     .size(theme::size(14.))
-                    .text_color(rgb(theme::FADED))
+                    .text_color(rgb(theme::palette().faded))
                     .children(arrow.map(|glyph| Icon::from(glyph).size(theme::size(12.))))
                     .when(arrow.is_some(), |this| {
                         this.on_click(cx.listener(move |desk, _, _, cx| {
@@ -213,9 +213,9 @@ impl Desk {
                 Icon::from(glyph)
                     .size(theme::size(if thread { 17. } else { 15. }))
                     .text_color(rgb(match (here, thread) {
-                        (true, false) => theme::PENCIL,
-                        (_, true) => theme::INK,
-                        _ => theme::FADED,
+                        (true, false) => theme::palette().pencil,
+                        (_, true) => theme::palette().ink,
+                        _ => theme::palette().faded,
                     })),
             )
             .child(match naming {
@@ -274,9 +274,9 @@ impl Desk {
 pub fn mark(sign: Sign) -> Option<Div> {
     let (color, text) = match sign {
         Sign::Quiet => return None,
-        Sign::Working => (theme::WORK, None),
-        Sign::Paused => (theme::FADED, Some("pausada")),
-        Sign::Yours => (theme::PENCIL, Some("sua vez")),
+        Sign::Working => (theme::palette().work, None),
+        Sign::Paused => (theme::palette().faded, Some("pausada")),
+        Sign::Yours => (theme::palette().pencil, Some("sua vez")),
     };
     let dot = div().size(px(8.)).rounded_full().bg(rgb(color));
     Some(
@@ -307,7 +307,7 @@ pub fn heading(text: &'static str) -> Div {
         .pb_2()
         .text_size(theme::size(13.))
         .font_medium()
-        .text_color(rgb(theme::FADED))
+        .text_color(rgb(theme::palette().faded))
         .child(text)
 }
 
@@ -324,7 +324,7 @@ fn fresh(id: &'static str, label: &'static str, shortcut: &'static [Key]) -> Sta
         .cursor_pointer()
         .text_size(theme::size(14.))
         .font_medium()
-        .hover(|style| style.bg(rgb(theme::HOVER)))
+        .hover(|style| style.bg(rgb(theme::palette().hover)))
         .child(Icon::from(Glyph::Plus).size(theme::size(15.)))
         .child(label)
         .tooltip(ui::hint(label, shortcut))

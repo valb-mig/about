@@ -91,7 +91,7 @@ impl Pen {
             ..Default::default()
         });
         window.with_content_mask(Some(ContentMask { bounds: mask }), |window| {
-            let ink = rgb(theme::PENCIL).opacity(light);
+            let ink = rgb(theme::palette().pencil).opacity(light);
             window.paint_quad(fill(shape, ink).corner_radii(WIDTH / 2.));
         });
         match next {

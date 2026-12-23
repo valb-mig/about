@@ -194,7 +194,7 @@ impl Render for Viewer {
         let act = |id: &'static str, glyph: Glyph| {
             Button::new(id)
                 .ghost()
-                .icon(Icon::from(glyph).text_color(rgb(theme::PAPER)))
+                .icon(Icon::from(glyph).text_color(rgb(theme::LIGHT.paper)))
         };
         let side = || div().flex().flex_none().items_center().w(px(48.));
         div()
@@ -211,7 +211,7 @@ impl Render for Viewer {
             .size_full()
             .p_4()
             .gap_4()
-            .text_color(rgb(theme::PAPER))
+            .text_color(rgb(theme::LIGHT.paper))
             .child(
                 div()
                     .flex()
@@ -223,7 +223,7 @@ impl Render for Viewer {
                         this.child(
                             div()
                                 .flex_none()
-                                .text_color(rgb(theme::LINE))
+                                .text_color(rgb(theme::LIGHT.line))
                                 .child(format!("{} de {count}", self.index + 1)),
                         )
                     })

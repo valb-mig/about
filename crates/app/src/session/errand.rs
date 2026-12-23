@@ -47,7 +47,7 @@ impl Sheet {
             .text_size(theme::size(14.))
             .when(reads, |this| {
                 this.cursor_pointer()
-                    .hover(|style| style.text_color(rgb(theme::PENCIL)))
+                    .hover(|style| style.text_color(rgb(theme::palette().pencil)))
                     .on_click(cx.listener(move |sheet, _, _, cx| {
                         if !sheet.reading.remove(&id) {
                             sheet.reading.insert(id.clone());
@@ -61,7 +61,7 @@ impl Sheet {
                     Kind::Process => Glyph::Terminal,
                 })
                 .size(theme::size(15.))
-                .text_color(rgb(theme::FADED)),
+                .text_color(rgb(theme::palette().faded)),
             )
             .child(div().font_medium().child(errand.title.clone()))
             .child(state.flex_1().min_w_0().truncate())
@@ -94,7 +94,7 @@ impl Sheet {
                     .ml(px(7.))
                     .pl_4()
                     .border_l_1()
-                    .border_color(rgb(theme::LINE))
+                    .border_color(rgb(theme::palette().line))
             }))
     }
 }

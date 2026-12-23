@@ -9,8 +9,8 @@ pub fn inline(size: Rems) -> StyleRefinement {
     StyleRefinement::default()
         .font_features(FontFeatures::disable_ligatures())
         .text_size(rems(size.0 * SCALE))
-        .text_color(rgb(theme::INK))
-        .bg(rgb(theme::DESK))
+        .text_color(rgb(theme::palette().ink))
+        .bg(rgb(theme::palette().desk))
         .rounded(px(5.))
         .px(px(5.))
         .py(px(2.))
@@ -21,7 +21,7 @@ pub fn block() -> TextViewStyle {
         StyleRefinement::default()
             .font_features(FontFeatures::disable_ligatures())
             .text_size(theme::size(14.))
-            .text_color(rgb(theme::INK))
+            .text_color(rgb(theme::palette().ink))
             .border_0()
             .rounded(px(10.)),
     )
@@ -33,6 +33,6 @@ pub fn raw(text: impl Into<SharedString>, size: Rems) -> Div {
         .font_features(FontFeatures::disable_ligatures())
         .text_size(size)
         .line_height(relative(1.45))
-        .text_color(rgb(theme::GRAPHITE))
+        .text_color(rgb(theme::palette().graphite))
         .child(text.into())
 }

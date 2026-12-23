@@ -14,6 +14,7 @@ use about_core::profile::Profile;
 use about_core::session::{Head, Turn};
 use about_core::store::{Kept, Place, Store};
 use about_core::thread::Thread;
+use about_core::tone::Tone;
 use uuid::Uuid;
 
 pub use door::{Door, Entry, Line, Visit};
@@ -23,6 +24,7 @@ use record::{HeadRecord, ProfileRecord, ProposalRecord, ThreadRecord, TurnRecord
 const CODES: &str = "codes";
 const CURRENT: &str = "current";
 const ZOOM: &str = "zoom";
+const TONE: &str = "tone";
 const TEXT: &str = "context.md";
 const PROPOSAL: &str = "proposal.toml";
 const DRAFT: &str = "draft.md";
@@ -129,6 +131,10 @@ impl Store for Disk {
         file::text(&self.root.join(ZOOM)).trim().parse().ok()
     }
 
+    fn tone(&self) -> Tone {
+        record::tone(file::text(&self.root.join(TONE)).trim())
+    }
+
     fn threads(&self, profile: Uuid) -> Kept<Vec<Thread>> {
         let found = file::list(&self.profile(profile).join("threads"))?;
         Ok(found
@@ -201,6 +207,10 @@ impl Store for Disk {
 
     fn save_zoom(&self, zoom: u16) -> Kept<()> {
         file::save(&self.root.join(ZOOM), format!("{zoom}\n"))
+    }
+
+    fn save_tone(&self, tone: Tone) -> Kept<()> {
+        file::save(&self.root.join(TONE), format!("{}\n", record::word(tone)))
     }
 
     fn save_thread(&self, profile: Uuid, thread: &Thread) -> Kept<()> {

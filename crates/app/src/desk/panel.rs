@@ -73,7 +73,7 @@ impl Desk {
             div()
                 .w(width)
                 .h_full()
-                .bg(rgb(theme::DESK))
+                .bg(rgb(theme::palette().desk))
                 .rounded_br(corner)
                 .child(
                     div().id("panel").size_full().overflow_y_scrollbar().child(
@@ -121,7 +121,7 @@ impl Desk {
             .child(
                 div()
                     .text_size(theme::size(14.))
-                    .text_color(rgb(theme::FADED))
+                    .text_color(rgb(theme::palette().faded))
                     .child(self.users(shelf, context.id)),
             )
     }

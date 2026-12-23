@@ -8,6 +8,7 @@ use about_core::profile::Profile;
 use about_core::session::Head;
 use about_core::store::{Kept, Place, Store};
 use about_core::thread::Thread;
+use about_core::tone::Tone;
 use uuid::Uuid;
 
 pub struct Shelf {
@@ -94,6 +95,10 @@ impl Library {
 
     pub fn save_zoom(&mut self, zoom: u16) {
         self.keep(self.store.save_zoom(zoom));
+    }
+
+    pub fn save_tone(&mut self, tone: Tone) {
+        self.keep(self.store.save_tone(tone));
     }
 
     pub fn save_profile(&mut self, profile: &Profile) {

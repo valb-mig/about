@@ -14,7 +14,7 @@ pub fn prose(text: TextView, size: Rems) -> Div {
         .font(theme::font(theme::AGENT, FontWeight::NORMAL))
         .text_size(size)
         .line_height(relative(1.6))
-        .text_color(rgb(theme::GRAPHITE))
+        .text_color(rgb(theme::palette().graphite))
         .child(
             text.selectable(true)
                 .style(code::block())

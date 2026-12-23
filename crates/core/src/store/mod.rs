@@ -6,6 +6,7 @@ use crate::context::Context;
 use crate::profile::Profile;
 use crate::session::{Head, Turn};
 use crate::thread::Thread;
+use crate::tone::Tone;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Place {
@@ -26,6 +27,7 @@ pub trait Store {
     fn profiles(&self) -> Kept<Vec<Profile>>;
     fn current(&self) -> Option<Uuid>;
     fn zoom(&self) -> Option<u16>;
+    fn tone(&self) -> Tone;
     fn threads(&self, profile: Uuid) -> Kept<Vec<Thread>>;
     fn sessions(&self, place: Place) -> Kept<Vec<Head>>;
     fn contexts(&self, place: Place) -> Kept<Vec<Context>>;
@@ -37,6 +39,7 @@ pub trait Store {
     fn save_profile(&self, profile: &Profile) -> Kept<()>;
     fn save_current(&self, profile: Uuid) -> Kept<()>;
     fn save_zoom(&self, zoom: u16) -> Kept<()>;
+    fn save_tone(&self, tone: Tone) -> Kept<()>;
     fn save_thread(&self, profile: Uuid, thread: &Thread) -> Kept<()>;
     fn save_session(&self, place: Place, head: &Head) -> Kept<()>;
     fn save_context(&self, place: Place, context: &Context) -> Kept<()>;

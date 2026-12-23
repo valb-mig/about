@@ -189,7 +189,7 @@ impl Desk {
             .items_center()
             .justify_center()
             .gap_4()
-            .text_color(rgb(theme::FADED))
+            .text_color(rgb(theme::palette().faded))
             .child("Esta sessão está aberta em outra janela.")
             .child(
                 div()
@@ -229,7 +229,7 @@ impl Desk {
         let rows = rows.map(|(index, entry)| {
             let (sheet, topic) = (sheet.clone(), entry.topic);
             entry
-                .paint(div().id(("topic", index)), theme::HOVER)
+                .paint(div().id(("topic", index)), theme::palette().hover)
                 .test_support()
                 .h(theme::size(30.))
                 .px_2()
@@ -238,9 +238,9 @@ impl Desk {
                 .rounded(px(6.))
                 .cursor_pointer()
                 .text_size(theme::size(14.))
-                .text_color(rgb(theme::GRAPHITE))
+                .text_color(rgb(theme::palette().graphite))
                 .when(entry.here, |this| {
-                    this.font_medium().text_color(rgb(theme::INK))
+                    this.font_medium().text_color(rgb(theme::palette().ink))
                 })
                 .child(
                     div()

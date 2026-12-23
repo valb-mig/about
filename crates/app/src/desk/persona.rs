@@ -9,7 +9,7 @@ use uuid::Uuid;
 use super::form::{Form, Verdict};
 use super::spot::Spot;
 use super::{Desk, SIDEBAR};
-use crate::theme::{self, TINTS};
+use crate::theme;
 use crate::ui::{self, Glyph};
 
 type Act = Box<dyn Fn(&mut Desk, &mut Window, &mut Context<Desk>)>;
@@ -40,7 +40,7 @@ impl Desk {
                                         .truncate()
                                         .text_size(theme::size(13.))
                                         .font_normal()
-                                        .text_color(rgb(theme::FADED))
+                                        .text_color(rgb(theme::palette().faded))
                                         .child(self.library.profile.name.clone()),
                                 )
                                 .child(Icon::from(Glyph::Switch).size(theme::size(14.))),
@@ -99,8 +99,10 @@ impl Desk {
                 .rounded(px(6.))
                 .cursor_pointer()
                 .text_size(theme::size(14.))
-                .when(chosen, |this| this.bg(rgb(theme::DESK)).font_semibold())
-                .hover(|style| style.bg(rgb(theme::HOVER)))
+                .when(chosen, |this| {
+                    this.bg(rgb(theme::palette().chosen)).font_semibold()
+                })
+                .hover(|style| style.bg(rgb(theme::palette().hover)))
                 .child(
                     div()
                         .w(theme::size(16.))
@@ -150,7 +152,7 @@ impl Desk {
     pub fn new_profile(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let used = self.library.profiles.iter().map(|profile| profile.tint);
         let used = used.collect::<Vec<_>>();
-        let tint = (0..TINTS.len()).find(|tint| !used.contains(tint));
+        let tint = (0..theme::palette().tints.len()).find(|tint| !used.contains(tint));
         self.open_form(Profile::new("", tint.unwrap_or(0)), true, window, cx);
     }
 
@@ -169,8 +171,14 @@ impl Desk {
         let spare = self.library.profiles.len() > 1;
         let form = cx.new(|cx| Form::new(profile, crew, fresh, spare, window, cx));
         let heard = cx.subscribe_in(&form, window, |desk, _, verdict, window, cx| {
-            desk.form = None;
+            if !matches!(verdict, Verdict::Tone(_)) {
+                desk.form = None;
+            }
             match verdict {
+                Verdict::Tone(tone) => {
+                    theme::dress(*tone, cx);
+                    desk.library.save_tone(*tone);
+                }
                 Verdict::Cancel => desk.return_focus(window, cx),
                 Verdict::Save(profile) => {
                     desk.library.save_profile(profile);
@@ -203,7 +211,8 @@ impl Desk {
 }
 
 fn tint(profile: &Profile) -> Div {
-    let color = TINTS.get(profile.tint).copied().unwrap_or(TINTS[0]);
+    let tints = theme::palette().tints;
+    let color = tints.get(profile.tint).copied().unwrap_or(tints[0]);
     div()
         .flex_none()
         .size(px(10.))

@@ -82,8 +82,8 @@ pub fn proposal(
             .p_4()
             .rounded(px(10.))
             .border_1()
-            .border_color(rgb(theme::PENCIL))
-            .bg(rgb(theme::PAPER))
+            .border_color(rgb(theme::palette().pencil))
+            .bg(rgb(theme::palette().paper))
             .child(
                 div()
                     .text_size(theme::size(16.))
@@ -104,14 +104,16 @@ fn changes(old: &str, new: &str) -> Div {
             let fresh = change.tag() == ChangeTag::Insert;
             let gap = div()
                 .h(px(8.))
-                .when(fresh, |this| this.bg(rgb(theme::PENCIL_WASH)));
+                .when(fresh, |this| this.bg(rgb(theme::palette().pencil_wash)));
             return (!gone).then_some(gap);
         }
         let line = div().px_3().py(px(2.)).child(text);
         Some(match change.tag() {
             ChangeTag::Equal => line,
-            ChangeTag::Delete => line.line_through().text_color(rgb(theme::FADED)),
-            ChangeTag::Insert => line.bg(rgb(theme::PENCIL_WASH)).text_color(rgb(theme::INK)),
+            ChangeTag::Delete => line.line_through().text_color(rgb(theme::palette().faded)),
+            ChangeTag::Insert => line
+                .bg(rgb(theme::palette().pencil_wash))
+                .text_color(rgb(theme::palette().ink)),
         })
     });
     div()
@@ -119,10 +121,10 @@ fn changes(old: &str, new: &str) -> Div {
         .flex_col()
         .py_3()
         .rounded(px(6.))
-        .bg(rgb(theme::DESK))
+        .bg(rgb(theme::palette().desk))
         .font(theme::font(theme::AGENT, FontWeight::NORMAL))
         .text_size(theme::size(16.))
         .line_height(theme::size(25.))
-        .text_color(rgb(theme::GRAPHITE))
+        .text_color(rgb(theme::palette().graphite))
         .children(lines.collect::<Vec<_>>())
 }

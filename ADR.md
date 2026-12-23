@@ -161,3 +161,11 @@ A lista de sessões do próprio Claude Code (`ListAgents`) também fica escondid
 **Decision.** `about mcp` oferece listar, ler e enviar, sobre as mesmas funções do terminal (ADR-017). O protocolo é escrito à mão em `infra/mcp.rs`, sem dependência nova, porque só as ferramentas são usadas e o about já falava esse tanto. Ler traz as últimas 20 falas, para não encher o contexto de quem lê. Esperar a resposta termina também quando o agente pede permissão, em vez de prender quem chamou.
 
 **Consequences.** Qualquer cliente MCP do usuário pode pôr um agente para trabalhar, com o modo que a sessão ou o perfil já tem. Aprovar permissões continua só no app. `mcp` deixa de servir como texto solto ou nome de pasta: use `about ./mcp`. O servidor não pode se chamar `about` no cliente, porque um perfil que carrega as regras globais teria dois com esse nome.
+
+## ADR-021: Tema claro, escuro ou o do sistema
+
+**Context.** As cores eram constantes usadas direto no desenho, e só existia o claro. Boa parte das funções que desenham não recebe o contexto do GPUI.
+
+**Decision.** `theme.rs` tem duas paletas com os mesmos papéis, e `theme::palette()` devolve a que está em uso, guardada por thread, porque só a thread da interface desenha. A escolha (`Tone`) fica no arquivo `tone`, vale para o app todo e muda na hora, em Configurar perfil. Sem escolha, o app abre no claro. Cada agente declara as cores dele para os dois temas (`Skin`). O escuro usa cinzas neutros e mantém o azul do app: mais claro em texto, seleção e linha, e cheio no botão principal, com letra branca nos dois temas.
+
+**Consequences.** Cor nova entra nas duas paletas, senão não compila. Uma cor lida fora do desenho e guardada não acompanha a troca. No escuro, `deepen` ajusta o que o kit traz pronto (menus, tabelas, faixas), e um componente novo do kit pode pedir mais um ajuste ali. O visualizador de imagens é escuro nos dois temas e usa sempre a paleta clara para o texto.

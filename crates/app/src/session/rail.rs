@@ -33,8 +33,8 @@ impl Sheet {
                 .p(px(6.))
                 .rounded(px(10.))
                 .border_1()
-                .border_color(rgb(theme::LINE))
-                .bg(rgb(theme::PAPER))
+                .border_color(rgb(theme::palette().line))
+                .bg(rgb(theme::palette().paper))
                 .shadow_md()
                 .child(
                     div()
@@ -46,7 +46,7 @@ impl Sheet {
                         .pl_2()
                         .text_size(theme::size(13.))
                         .font_medium()
-                        .text_color(rgb(theme::FADED))
+                        .text_color(rgb(theme::palette().faded))
                         .child("Tópicos")
                         .children(self.adder(cx)),
                 )
@@ -64,7 +64,11 @@ impl Sheet {
     fn dashes(&self, cx: &App) -> Vec<Div> {
         let entries = self.entries(cx).into_iter();
         let dashes = entries.map(|entry| {
-            let rest = if entry.here { theme::INK } else { theme::DIM };
+            let rest = if entry.here {
+                theme::palette().ink
+            } else {
+                theme::palette().dim
+            };
             div()
                 .flex_none()
                 .h(px(10.))
@@ -87,7 +91,7 @@ impl Sheet {
         let names = entries.map(|(index, entry)| {
             let topic = entry.topic;
             entry
-                .paint(div().id(("stop", index)), theme::DESK)
+                .paint(div().id(("stop", index)), theme::palette().chosen)
                 .test_support()
                 .flex()
                 .flex_none()
@@ -98,9 +102,9 @@ impl Sheet {
                 .rounded(px(6.))
                 .cursor_pointer()
                 .text_size(theme::size(14.))
-                .text_color(rgb(theme::GRAPHITE))
+                .text_color(rgb(theme::palette().graphite))
                 .when(entry.here, |this| {
-                    this.font_medium().text_color(rgb(theme::INK))
+                    this.font_medium().text_color(rgb(theme::palette().ink))
                 })
                 .child(
                     div()

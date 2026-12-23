@@ -8,7 +8,6 @@ const RADIUS: Pixels = px(8.);
 const JOINT: Pixels = px(3.);
 const QUOTE: Pixels = px(34.);
 const BEYOND: Pixels = px(24.);
-const VEIL: f32 = 0.13;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Row {
@@ -44,11 +43,11 @@ fn paint(rects: &[SelectionRect], window: &mut Window, cx: &mut App) {
     if !closed {
         rows[count - 1].bottom += BEYOND;
     }
-    let ink = rgb(theme::PENCIL);
+    let veil = rgba(theme::palette().veil);
     window.with_content_mask(Some(ContentMask { bounds: mask }), |window| {
         for block in blocks(&rows) {
             if let Some(path) = outline(&corners(block)) {
-                window.paint_path(path, ink.opacity(VEIL));
+                window.paint_path(path, veil);
             }
         }
         if opened {
@@ -73,7 +72,7 @@ fn quote(
     let run = TextRun {
         len: mark.len(),
         font: theme::font(theme::AGENT, FontWeight::SEMIBOLD),
-        color: rgb(theme::PENCIL).into(),
+        color: rgb(theme::palette().pencil).into(),
         background_color: None,
         underline: None,
         strikethrough: None,

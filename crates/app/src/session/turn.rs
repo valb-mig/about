@@ -73,5 +73,5 @@ pub fn written(element: Div) -> Div {
         .font(theme::font(theme::USER, FontWeight::MEDIUM))
         .text_size(theme::size(20.))
         .line_height(theme::size(30.))
-        .text_color(rgb(theme::INK))
+        .text_color(rgb(theme::palette().ink))
 }

@@ -1,5 +1,8 @@
 use std::borrow::Cow;
+use std::cell::Cell;
 
+use about_core::agent::{Face, Skin};
+use about_core::tone::Tone;
 use gpui_kit::base::input::CursorBlink;
 use gpui_kit::component::{ActiveTheme as _, Theme, ThemeMode};
 use gpui_kit::*;
@@ -8,34 +11,103 @@ pub const USER: &str = "Schibsted Grotesk";
 pub const AGENT: &str = "Source Serif 4";
 pub const CODE: &str = "JetBrains Mono";
 
-pub const TINTS: [u32; 6] = [0x87929D, 0x1F5E57, 0x96355F, 0x8A5200, 0x5B4BB0, 0x3B6E22];
-
 const TEXT: f32 = 16.;
 const MONO: f32 = 13.;
 const PLAIN: u16 = 100;
 const LEAST: u16 = 70;
 const MOST: u16 = 160;
 
+const SHADE: u32 = 0x00000099;
+
 const EMOJI: &str = "Noto Color Emoji";
 
-pub const PAPER: u32 = 0xFFFFFF;
-pub const DESK: u32 = 0xEFF1F3;
-pub const HOVER: u32 = 0xE1E5E9;
-pub const HOVER_SOFT: u32 = 0xF8F9FA;
-pub const LINE: u32 = 0xD9DEE3;
-pub const INK: u32 = 0x14202B;
-pub const GRAPHITE: u32 = 0x3D4A56;
-pub const FADED: u32 = 0x596671;
-pub const DIM: u32 = 0xA9B4BE;
-pub const PENCIL: u32 = 0x2450C4;
-pub const PENCIL_SOFT: u32 = 0xC9D7FA;
-pub const PENCIL_WASH: u32 = 0xE3EAFC;
-pub const KEY_EDGE: u32 = 0xC2CAD2;
 pub const KEY: u32 = 0xFFFFFF26;
 pub const KEY_LINE: u32 = 0xFFFFFF4D;
-pub const WORK: u32 = 0x8A5200;
-pub const WORK_SOFT: u32 = 0xFBF0DA;
-pub const WORK_FIRM: u32 = 0xF4DFB6;
+
+pub struct Palette {
+    mode: ThemeMode,
+    pub tints: [u32; 6],
+    pub paper: u32,
+    pub desk: u32,
+    pub hover: u32,
+    pub hover_soft: u32,
+    pub raised: u32,
+    pub chosen: u32,
+    pub line: u32,
+    pub ink: u32,
+    pub graphite: u32,
+    pub faded: u32,
+    pub dim: u32,
+    pub pencil: u32,
+    pub pencil_soft: u32,
+    pub pencil_wash: u32,
+    pub veil: u32,
+    pub fill: u32,
+    pub pressed: u32,
+    pub key_edge: u32,
+    pub ring: u32,
+    pub work: u32,
+    pub work_soft: u32,
+    pub work_firm: u32,
+}
+
+pub const LIGHT: Palette = Palette {
+    mode: ThemeMode::Light,
+    tints: [0x87929D, 0x1F5E57, 0x96355F, 0x8A5200, 0x5B4BB0, 0x3B6E22],
+    paper: 0xFFFFFF,
+    desk: 0xEFF1F3,
+    hover: 0xE1E5E9,
+    hover_soft: 0xF8F9FA,
+    raised: 0xFFFFFF,
+    chosen: 0xEFF1F3,
+    line: 0xD9DEE3,
+    ink: 0x14202B,
+    graphite: 0x3D4A56,
+    faded: 0x596671,
+    dim: 0xA9B4BE,
+    pencil: 0x2450C4,
+    pencil_soft: 0xC9D7FA,
+    pencil_wash: 0xE3EAFC,
+    veil: 0x2450C421,
+    fill: 0x2450C4,
+    pressed: 0x14202B,
+    key_edge: 0xC2CAD2,
+    ring: 0x73736E00,
+    work: 0x8A5200,
+    work_soft: 0xFBF0DA,
+    work_firm: 0xF4DFB6,
+};
+
+const DARK: Palette = Palette {
+    mode: ThemeMode::Dark,
+    tints: [0x8F8F8A, 0x5FA89E, 0xD07FA3, 0xD9A54A, 0x9A8CE0, 0x86B86A],
+    paper: 0x181818,
+    desk: 0x0E0E0E,
+    hover: 0x262626,
+    hover_soft: 0x1F1F1F,
+    raised: 0x262626,
+    chosen: 0x262626,
+    line: 0x303030,
+    ink: 0xEDEDEB,
+    graphite: 0xC4C4C0,
+    faded: 0x969691,
+    dim: 0x5C5C58,
+    pencil: 0x7C9FF7,
+    pencil_soft: 0x2C3F75,
+    pencil_wash: 0x1E2A4A,
+    veil: 0x7C9FF740,
+    fill: 0x3561D8,
+    pressed: 0x2450C4,
+    key_edge: 0x4A4A47,
+    ring: 0x73736EFF,
+    work: 0xD9A54A,
+    work_soft: 0x38331F,
+    work_firm: 0x4A4326,
+};
+
+thread_local! {
+    static WORN: Cell<&'static Palette> = const { Cell::new(&LIGHT) };
+}
 
 const FONTS: [&[u8]; 10] = [
     include_bytes!("../../../assets/fonts/JetBrainsMono-Regular.ttf"),
@@ -53,6 +125,43 @@ const FONTS: [&[u8]; 10] = [
 struct Zoom(u16);
 
 impl Global for Zoom {}
+
+struct Chosen(Tone);
+
+impl Global for Chosen {}
+
+pub fn palette() -> &'static Palette {
+    WORN.get()
+}
+
+pub fn skin(face: &Face) -> Skin {
+    match palette().mode {
+        ThemeMode::Light => face.light,
+        ThemeMode::Dark => face.dark,
+    }
+}
+
+pub fn tone(cx: &App) -> Tone {
+    cx.try_global::<Chosen>()
+        .map(|chosen| chosen.0)
+        .unwrap_or_default()
+}
+
+pub fn dress(tone: Tone, cx: &mut App) {
+    let mode = match tone {
+        Tone::System => cx.window_appearance().into(),
+        Tone::Light => ThemeMode::Light,
+        Tone::Dark => ThemeMode::Dark,
+    };
+    WORN.set(match mode {
+        ThemeMode::Light => &LIGHT,
+        ThemeMode::Dark => &DARK,
+    });
+    cx.set_global(Chosen(tone));
+    Theme::change(mode, None, cx);
+    Theme::update(cx, |theme| paint(theme, palette()));
+    resize(zoom(cx), cx);
+}
 
 pub const fn size(side: f32) -> Rems {
     rems(side / TEXT)
@@ -93,41 +202,56 @@ pub fn install(cx: &mut App) {
     {
         eprintln!("about: {error}");
     }
-    Theme::change(ThemeMode::Light, None, cx);
-    Theme::update(cx, paint);
+    dress(Tone::default(), cx);
 }
 
 pub fn unseen() -> Hsla {
-    rgb(PENCIL).alpha(0.001).into()
+    rgb(palette().pencil).alpha(0.001).into()
 }
 
-fn paint(theme: &mut Theme) {
+fn paint(theme: &mut Theme, palette: &Palette) {
     theme.font_family = USER.into();
     theme.mono_font_family = CODE.into();
-    theme.font_size = px(TEXT);
     theme.radius = px(6.);
     theme.radius_lg = px(10.);
     theme.window_radius = px(10.);
-    theme.title_bar = rgb(PAPER).into();
-    theme.title_bar_border = rgb(PAPER).into();
-    theme.background = rgb(PAPER).into();
-    theme.foreground = rgb(INK).into();
-    theme.muted = rgb(DESK).into();
-    theme.muted_foreground = rgb(FADED).into();
-    theme.border = rgb(LINE).into();
-    theme.accent = rgb(HOVER).into();
-    theme.accent_foreground = rgb(INK).into();
+    theme.title_bar = rgb(palette.paper).into();
+    theme.title_bar_border = rgb(palette.paper).into();
+    theme.background = rgb(palette.paper).into();
+    theme.foreground = rgb(palette.ink).into();
+    theme.muted = rgb(palette.desk).into();
+    theme.muted_foreground = rgb(palette.faded).into();
+    theme.border = rgb(palette.line).into();
+    theme.accent = rgb(palette.hover).into();
+    theme.accent_foreground = rgb(palette.ink).into();
     theme.caret = unseen();
     theme.cursor_blink = CursorBlink::steady();
-    theme.selection = rgb(PENCIL_SOFT).into();
-    theme.ring = rgb(PENCIL).into();
-    theme.link = rgb(PENCIL).into();
-    theme.primary = rgb(PENCIL).into();
-    theme.primary_hover = rgb(INK).into();
-    theme.primary_active = rgb(INK).into();
-    theme.primary_foreground = rgb(PAPER).into();
-    theme.button_primary = rgb(PENCIL).into();
-    theme.button_primary_hover = rgb(INK).into();
-    theme.button_primary_active = rgb(INK).into();
-    theme.button_primary_foreground = rgb(PAPER).into();
+    theme.selection = rgb(palette.pencil_soft).into();
+    theme.ring = rgb(palette.pencil).into();
+    theme.link = rgb(palette.pencil).into();
+    theme.primary = rgb(palette.fill).into();
+    theme.primary_hover = rgb(palette.pressed).into();
+    theme.primary_active = rgb(palette.pressed).into();
+    theme.primary_foreground = rgb(LIGHT.paper).into();
+    theme.button_primary = rgb(palette.fill).into();
+    theme.button_primary_hover = rgb(palette.pressed).into();
+    theme.button_primary_active = rgb(palette.pressed).into();
+    theme.button_primary_foreground = rgb(LIGHT.paper).into();
+    if theme.is_dark() {
+        deepen(theme, palette);
+    }
+}
+
+fn deepen(theme: &mut Theme, palette: &Palette) {
+    theme.popover = rgb(palette.paper).into();
+    theme.popover_foreground = rgb(palette.ink).into();
+    theme.table = rgb(palette.paper).into();
+    theme.table_head = rgb(palette.hover_soft).into();
+    theme.table_head_foreground = rgb(palette.faded).into();
+    theme.table_row_border = rgb(palette.line).into();
+    theme.tab_bar_segmented = rgb(palette.line).into();
+    theme.tab_foreground = rgb(palette.faded).into();
+    theme.tab_active_foreground = rgb(palette.ink).into();
+    theme.input = rgb(palette.key_edge).into();
+    theme.overlay = rgba(SHADE).into();
 }
