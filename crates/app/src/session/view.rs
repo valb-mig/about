@@ -390,16 +390,15 @@ impl Sheet {
             .flex_col()
             .gap_6()
             .w(MARGIN)
-            .child(
-                part("Contextos".to_owned())
-                    .when(contexts.is_empty(), |this| {
-                        this.child(note("Peça ao agente para escrever o primeiro."))
-                    })
-                    .children(contexts)
-                    .when(leftover, |this| {
-                        this.child(note("Desligar não apaga o que o agente já leu."))
-                    }),
-            )
+            .when(!contexts.is_empty(), |this| {
+                this.child(
+                    part("Contextos".to_owned())
+                        .children(contexts)
+                        .when(leftover, |this| {
+                            this.child(note("Desligar não apaga o que o agente já leu."))
+                        }),
+                )
+            })
             .when(!mine.is_empty(), |this| {
                 let own = Files::new("own", &mine, self.looker(cx)).detach(
                     detach,
@@ -428,6 +427,7 @@ impl Sheet {
             .filter(|item| self.uses(item.id))
             .count();
         let label = match on {
+            0 if !self.contexts.iter().any(|item| item.settled()) => "Arquivos".to_owned(),
             0 => "Contextos".to_owned(),
             _ => format!("Contextos {on}"),
         };

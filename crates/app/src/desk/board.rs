@@ -254,7 +254,9 @@ impl Desk {
             .flex()
             .flex_col()
             .gap_8()
-            .child(self.notes(shelf, cx))
+            .when(!shelf.contexts.is_empty(), |this| {
+                this.child(self.notes(shelf, cx))
+            })
             .child(self.files(shelf.thread.id, width, cx))
     }
 
@@ -293,13 +295,7 @@ impl Desk {
                 })
                 .on_click(cx.listener(move |desk, _, _, cx| desk.view(id, cx)))
         });
-        let rows = rows.collect::<Vec<_>>();
-        let about = if rows.is_empty() {
-            "Peça ao agente, em qualquer sessão, para escrever o primeiro."
-        } else {
-            "Notas que você liga em cada sessão."
-        };
-        section("Contextos", about).children(rows)
+        section("Contextos", "Notas que você liga em cada sessão.").children(rows)
     }
 
     fn files(&self, thread: Uuid, width: Pixels, cx: &mut Context<Self>) -> Div {
