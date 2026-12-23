@@ -3,12 +3,14 @@ use std::path::{Path, PathBuf};
 
 use clap::{ArgGroup, Parser};
 
+const SERVE: &str = "mcp";
+
 #[derive(Parser)]
 #[command(
     name = "about",
     version,
     about = "Sessões de agentes de IA como documentos",
-    after_help = "Sem nada, abre onde você parou.",
+    after_help = "Sem nada, abre onde você parou. `about mcp` atende outras ferramentas por MCP.",
     group(ArgGroup::new("sent").args(["message", "what"]))
 )]
 pub struct Args {
@@ -93,6 +95,7 @@ pub enum Task {
     Sessions(usize),
     Talk(usize, usize),
     Send(Mail),
+    Serve,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -122,6 +125,12 @@ impl Args {
             (Some(thread), Some(session), None, _) => return Ok(Task::Talk(thread, session)),
             (Some(thread), None, None, _) => return Ok(Task::Sessions(thread)),
             (None, _, _, None) => return Ok(Task::Open(None)),
+            (None, _, _, Some(what)) if what == SERVE => {
+                return match self.wait || tuned || self.from.is_some() {
+                    true => Err(format!("{SERVE} não aceita outras opções")),
+                    false => Ok(Task::Serve),
+                };
+            }
             (None, _, _, Some(what)) => match folder(&what)? {
                 Some(_) if self.wait || tuned || self.from.is_some() => {
                     return Err("--wait, --agent, --model e --from valem só para texto".to_owned());
@@ -190,6 +199,7 @@ mod tests {
     fn each_line_is_one_task() {
         Args::command().debug_assert();
         assert_eq!(task(&[]), Ok(Task::Open(None)));
+        assert_eq!(task(&["mcp"]), Ok(Task::Serve));
         assert_eq!(task(&["-l"]), Ok(Task::Threads));
         assert_eq!(task(&["-t", "10"]), Ok(Task::Sessions(10)));
         assert_eq!(task(&["-t", "10", "-s", "1"]), Ok(Task::Talk(10, 1)));
@@ -228,7 +238,8 @@ mod tests {
 
     #[test]
     fn what_makes_no_sense_is_refused() {
-        let lines: [&[&str]; 13] = [
+        let lines: [&[&str]; 14] = [
+            &["mcp", "--wait"],
             &["-s", "1"],
             &["-m", "oi"],
             &["-t", "x"],

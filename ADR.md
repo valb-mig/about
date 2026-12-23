@@ -153,3 +153,11 @@ A lista de sessões do próprio Claude Code (`ListAgents`) também fica escondid
 **Decision.** `infra/acp` fala o Agent Client Protocol, e o opencode é o primeiro agente sobre ele, com só o que é dele: comando, permissões, modelos e o motivo das falhas. O Claude continua no protocolo dele, que dispensa Node e mostra os agentes de fundo. Um agente só aparece na escolha se estiver instalado. "Decide sozinho" não é oferecido no opencode, porque ele não tem quem julgue: seria liberar tudo.
 
 **Consequences.** O próximo agente que falar ACP custa um arquivo de comando e um de permissões. Pelo ACP não há agentes de fundo como linha no tópico. `session/resume`, `session/fork` e `session/set_model` ainda não são estáveis no protocolo: sem os dois primeiros, o about conta de novo o que foi dito. A lista de modelos vem de `opencode models` ao abrir o app e muda com frequência, então um modelo só é conferido ao abrir a conversa.
+
+## ADR-020: Servidor MCP com as operações do terminal
+
+**Context.** Outras ferramentas de IA chegavam às sessões só rodando comandos, sem saber quais existem nem o que cada um devolve.
+
+**Decision.** `about mcp` oferece listar, ler e enviar, sobre as mesmas funções do terminal (ADR-017). O protocolo é escrito à mão em `infra/mcp.rs`, sem dependência nova, porque só as ferramentas são usadas e o about já falava esse tanto. Ler traz as últimas 20 falas, para não encher o contexto de quem lê. Esperar a resposta termina também quando o agente pede permissão, em vez de prender quem chamou.
+
+**Consequences.** Qualquer cliente MCP do usuário pode pôr um agente para trabalhar, com o modo que a sessão ou o perfil já tem. Aprovar permissões continua só no app. `mcp` deixa de servir como texto solto ou nome de pasta: use `about ./mcp`. O servidor não pode se chamar `about` no cliente, porque um perfil que carrega as regras globais teria dois com esse nome.

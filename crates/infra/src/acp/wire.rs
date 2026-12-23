@@ -2,6 +2,8 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
+pub use crate::rpc::{result, unknown};
+
 const VERSION: u32 = 1;
 
 pub fn initialize() -> Value {
@@ -36,18 +38,6 @@ pub fn cancel(session: &str) -> Value {
         "jsonrpc": "2.0",
         "method": "session/cancel",
         "params": { "sessionId": session },
-    })
-}
-
-pub fn result(id: &Value, result: Value) -> Value {
-    json!({ "jsonrpc": "2.0", "id": id, "result": result })
-}
-
-pub fn unknown(id: &Value) -> Value {
-    json!({
-        "jsonrpc": "2.0",
-        "id": id,
-        "error": { "code": -32601, "message": "Method not found" },
     })
 }
 

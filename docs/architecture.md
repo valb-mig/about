@@ -19,8 +19,8 @@ flowchart LR
 | Crate | O que guarda |
 | --- | --- |
 | `crates/core` | Perfil, thread, contexto, sessão, falas e os ports `Agent` e `Store` |
-| `crates/infra` | `claude`: comando, protocolo e tradução. `acp`: o mesmo para quem fala Agent Client Protocol. `opencode`: comando e permissões dele, sobre o `acp`. `pipe`: o processo do agente. `tools`: as ferramentas que o about oferece. `disk`: arquivos |
-| `crates/app` | `desk`: janela, lateral e quadro. `session`: a folha. `library`: o que está aberto do disco. `cli`: o comando no terminal |
+| `crates/infra` | `claude`: comando, protocolo e tradução. `acp`: o mesmo para quem fala Agent Client Protocol. `opencode`: comando e permissões dele, sobre o `acp`. `pipe`: o processo do agente. `tools`: as ferramentas que o about oferece aos agentes dele. `mcp`: o servidor MCP, para quem chega de fora. `disk`: arquivos |
+| `crates/app` | `desk`: janela, lateral e quadro. `session`: a folha. `library`: o que está aberto do disco. `cli`: o comando no terminal e as ferramentas do `about mcp` |
 
 ## Arquivos
 
@@ -130,6 +130,20 @@ Enviar passa sempre pelo app, para o agente não rodar em dobro. O comando troca
 Os dois primeiros não trocam o que está na tela e chegam também em threads de outro perfil. `--agent` e `--model` ajustam a sessão como o seletor dela faria: valem dali em diante. A mensagem entra na fila se o agente trabalha. `Session::outcome` diz quando a resposta daquela mensagem terminou.
 
 O app cumprimenta com um byte assim que alguém conecta. Uma versão antiga não faz isso, e o comando avisa em vez de mandar uma mensagem que ela leria como pasta.
+
+## MCP
+
+`about mcp` atende outra ferramenta de IA pela entrada e saída, uma linha de JSON-RPC por mensagem. `infra/mcp.rs` cuida do protocolo e não sabe o que as ferramentas fazem; `cli/mcp.rs` diz quais existem e usa as mesmas operações do terminal.
+
+| Ferramenta | O que faz |
+| --- | --- |
+| `list_threads`, `list_sessions` | O mesmo que `-l` e `-t`, em JSON |
+| `read_session` | As últimas falas da sessão, 20 se nada for dito, e quantas ficaram de fora |
+| `send_message` | O mesmo que `-m`. Sem thread, abre uma sessão na thread com o nome de quem chamou |
+
+Com `wait`, a resposta é esperada em outra thread do processo, e os outros pedidos seguem. Se o agente para e pede permissão, a espera termina com `asking`: quem chamou avisa o usuário, que responde no app. Quando a entrada fecha, o processo sai, e a mensagem já enviada continua no app.
+
+O `--bridge` é outra coisa: leva aos agentes de dentro do app as ferramentas de `infra/tools.rs`.
 
 ## Instalação
 

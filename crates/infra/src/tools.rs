@@ -1,6 +1,9 @@
 use about_core::agent::Tool;
 use serde_json::{Value, json};
 
+use crate::mcp::greeting;
+pub use crate::mcp::said;
+
 pub const NAME: &str = "about";
 
 pub const GUIDE: &str = "You are running inside about, an app where the user keeps several conversations in one thread. A \"contexto\" (context) is a named note of the thread, shared by its conversations. When the user asks to write, save, record or change something in a contexto, always call propose_context: saying you noted it saves nothing. Lines that start with [about] come from the app, not from the user.";
@@ -13,7 +16,7 @@ pub enum Served {
 pub fn serve(message: &Value) -> Served {
     let params = &message["params"];
     Served::Result(match message["method"].as_str() {
-        Some("initialize") => greeting(&params["protocolVersion"]),
+        Some("initialize") => greeting(&params["protocolVersion"], GUIDE),
         Some("tools/list") => tools(),
         Some("tools/call") => {
             let text = |key: &str| params["arguments"][key].as_str().unwrap_or_default();
@@ -26,15 +29,6 @@ pub fn serve(message: &Value) -> Served {
             });
         }
         _ => json!({}),
-    })
-}
-
-fn greeting(version: &Value) -> Value {
-    json!({
-        "protocolVersion": version,
-        "capabilities": { "tools": {} },
-        "serverInfo": { "name": NAME, "version": env!("CARGO_PKG_VERSION") },
-        "instructions": GUIDE,
     })
 }
 
@@ -52,8 +46,4 @@ fn tools() -> Value {
             "required": ["name", "text"],
         },
     }] })
-}
-
-pub fn said(text: &str) -> Value {
-    json!({ "content": [{ "type": "text", "text": text }] })
 }

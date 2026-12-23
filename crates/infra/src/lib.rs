@@ -2,9 +2,11 @@ pub mod acp;
 pub mod claude;
 mod crew;
 pub mod disk;
+pub mod mcp;
 pub mod opencode;
 mod pipe;
 mod program;
+mod rpc;
 mod tools;
 
 pub use acp::bridge;

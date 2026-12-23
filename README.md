@@ -51,6 +51,14 @@ about -t 10 -m "Poggers"        # envia numa sessão nova da thread
 
 `--agent` e `--model` escolhem quem responde e com que modelo; sem eles, vale o que a sessão já usa ou o padrão do perfil. `--wait` espera a resposta e mostra, `--json` responde em JSON e `--from nome` diz de onde vem o texto, no lugar do nome do terminal. Permissões continuam sendo aprovadas só no app.
 
+Outras ferramentas de IA fazem o mesmo por MCP, com `about mcp`: listam threads e sessões, leem a conversa e enviam mensagens. No Claude Code:
+
+```sh
+claude mcp add --scope user about-mcp -- about mcp
+```
+
+Dê ao servidor um nome diferente de `about`, que é o das ferramentas que os agentes já recebem dentro do app.
+
 Para remover, apague `~/.local/bin/about`, `~/.local/lib/about`, `~/.local/share/applications/about.desktop` e `~/.local/share/icons/hicolor/scalable/apps/io.github.valb-mig.about.svg`. As suas sessões ficam em `~/.local/share/about`.
 
 ## Desenvolvimento

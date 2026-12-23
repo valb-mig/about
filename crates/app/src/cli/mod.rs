@@ -1,6 +1,7 @@
 mod args;
 mod caller;
 mod json;
+mod mcp;
 mod roster;
 mod send;
 mod text;
@@ -35,6 +36,9 @@ pub fn run(disk: &Disk, crew: &Crew) -> Next {
     let json = args.json;
     let said = match args.task() {
         Ok(Task::Open(folder)) => return Next::Open(folder),
+        Ok(Task::Serve) => mcp::serve(disk, crew)
+            .map(|()| String::new())
+            .map_err(|error| error.to_string()),
         Ok(task) => answer(disk, crew, task, json),
         Err(why) => Err(why),
     };
@@ -52,7 +56,7 @@ pub fn run(disk: &Disk, crew: &Crew) -> Next {
 
 fn answer(disk: &Disk, crew: &Crew, task: Task, json: bool) -> Result<String, String> {
     let (value, text) = match task {
-        Task::Open(_) => return Ok(String::new()),
+        Task::Open(_) | Task::Serve => return Ok(String::new()),
         Task::Send(mail) => return send::send(disk, crew, mail, json),
         Task::Threads => {
             let rows = roster::threads(disk)?;
