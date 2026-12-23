@@ -4,9 +4,10 @@ use about_core::place::{link, linked, target};
 
 fn find(name: &str) -> Option<PathBuf> {
     let known = ["/tmp/nota.txt", "src/main.rs", "/tmp/a b (1)%.md"];
+    let root = if name.starts_with('/') { "" } else { "/raiz/" };
     known
         .contains(&name)
-        .then(|| PathBuf::from("/raiz").join(name))
+        .then(|| PathBuf::from(format!("{root}{name}")))
 }
 
 #[test]
