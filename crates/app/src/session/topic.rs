@@ -14,7 +14,7 @@ use uuid::Uuid;
 use super::field::Field;
 use super::sheet::{NEWEST, Noted, Sheet};
 use super::turn::{self, Asker};
-use super::view::note;
+use super::view::SEND;
 use crate::ui::{self, Files, Judge};
 
 const ROWS: (usize, usize) = (1, 10);
@@ -170,7 +170,7 @@ impl Sheet {
                                 .items_center()
                                 .justify_end()
                                 .gap_3()
-                                .child(note("Ctrl Enter"))
+                                .child(ui::keys(&SEND))
                                 .child(
                                     Button::new(("answer-send", first))
                                         .primary()

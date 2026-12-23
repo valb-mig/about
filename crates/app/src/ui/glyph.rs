@@ -29,6 +29,7 @@ pub enum Glyph {
     Connector,
     Tool,
     Note,
+    Enter,
 }
 
 impl From<Glyph> for Icon {
@@ -61,6 +62,7 @@ impl From<Glyph> for Icon {
             Glyph::Tool => include_bytes!("../../../../assets/icons/ferramenta.svg"),
             Glyph::Note => include_bytes!("../../../../assets/icons/contexto.svg"),
             Glyph::Attach => include_bytes!("../../../../assets/icons/anexar.svg"),
+            Glyph::Enter => include_bytes!("../../../../assets/icons/enter.svg"),
         })
     }
 }

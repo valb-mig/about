@@ -16,7 +16,7 @@ use super::tools::header;
 use super::topic::blank;
 use super::{turn, work};
 use crate::theme;
-use crate::ui::{self, Change, Detach, Farewell, Files, Glyph, Look, Take};
+use crate::ui::{self, Change, Detach, Farewell, Files, Glyph, Key, Look, Take};
 
 const COLUMN: Pixels = px(720.);
 const MARGIN: Pixels = px(240.);
@@ -31,6 +31,7 @@ pub const SHARED: &str =
 const OWN: &str = "Será removido desta sessão. O original não será apagado do computador.";
 const CITED: &str = "Será removido só desta lista. A conversa não muda, e o original não será apagado do computador.";
 const TIGHT: Pixels = px(600.);
+pub const SEND: [Key; 2] = [Key::Ctrl, Key::Enter];
 
 impl Sheet {
     fn item(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
@@ -219,7 +220,7 @@ impl Sheet {
                         this.child(self.summary(cx))
                     })
                     .child(div().flex_1())
-                    .when(!self.tight(), |this| this.child(note("Ctrl Enter")))
+                    .when(!self.tight(), |this| this.child(ui::keys(&SEND)))
                     .child(
                         Button::new("send")
                             .primary()

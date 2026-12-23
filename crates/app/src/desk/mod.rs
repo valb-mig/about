@@ -32,7 +32,7 @@ use uuid::Uuid;
 use crate::library::Library;
 use crate::session::{Desktop, Noted, Sheet};
 use crate::theme;
-use crate::ui::{self, Glyph, Viewer, ago, viewer};
+use crate::ui::{self, Glyph, Key, Viewer, ago, viewer};
 
 use fleet::{Deck, Fleet};
 use form::Form;
@@ -44,6 +44,7 @@ const CONTEXT: &str = "Desk";
 const SIDEBAR: Pixels = px(296.);
 const NARROW: Pixels = px(860.);
 const UNTITLED: &str = "Sem título";
+const FOLD: [Key; 2] = [Key::Ctrl, Key::Letter("B")];
 const NEW: &str = "Sessão nova";
 const BRANCH: &str = "Subsessão nova";
 
@@ -625,25 +626,27 @@ impl Desk {
         cx.notify();
     }
 
-    fn folder(&self, cx: &mut Context<Self>) -> Div {
+    fn folder(&self, cx: &mut Context<Self>) -> Stateful<Div> {
         let color = match self.sidebar || self.requests(cx).is_empty() {
             true => theme::FADED,
             false => theme::PENCIL,
         };
         let tip = if self.sidebar {
-            "Esconder a lateral (Ctrl B)"
+            "Esconder a lateral"
         } else {
-            "Mostrar a lateral (Ctrl B)"
+            "Mostrar a lateral"
         };
         div()
+            .id("fold")
             .flex_none()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .tooltip(ui::hint(tip, &FOLD))
             .child(
                 Button::new("fold-sidebar")
                     .ghost()
                     .small()
                     .icon(Icon::from(Glyph::Sidebar).text_color(rgb(color)))
-                    .tooltip(tip)
+                    .accessibility_label(tip)
                     .on_click(cx.listener(|desk, _, _, cx| desk.fold(cx))),
             )
     }
