@@ -172,21 +172,16 @@ impl Sheet {
                     .children(preview)
                     .when(ready, |this| {
                         this.child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .justify_end()
-                                .gap_3()
-                                .child(ui::keys(&SEND))
-                                .child(
-                                    Button::new(("answer-send", first))
-                                        .primary()
-                                        .small()
-                                        .label(label)
-                                        .on_click(cx.listener(move |sheet, _, window, cx| {
-                                            sheet.reply_to(id, window, cx)
-                                        })),
-                                ),
+                            div().flex().items_center().justify_end().child(ui::keyed(
+                                Button::new(("answer-send", first))
+                                    .primary()
+                                    .small()
+                                    .label(label)
+                                    .on_click(cx.listener(move |sheet, _, window, cx| {
+                                        sheet.reply_to(id, window, cx)
+                                    })),
+                                &SEND,
+                            )),
                         )
                     }),
             )

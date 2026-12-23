@@ -9,7 +9,7 @@ use gpui_kit::component::{Icon, StyledExt as _};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
-use super::Glyph;
+use super::{Glyph, Key, hinted};
 use crate::theme;
 
 const CONTEXT: &str = "Viewer";
@@ -191,11 +191,10 @@ impl Render for Viewer {
         let name = name.unwrap_or_default().to_string_lossy().into_owned();
         let room = self.room.clone();
         let (count, many) = (self.images.len(), self.images.len() > 1);
-        let act = |id: &'static str, glyph: Glyph, tip: &'static str| {
+        let act = |id: &'static str, glyph: Glyph| {
             Button::new(id)
                 .ghost()
                 .icon(Icon::from(glyph).text_color(rgb(theme::PAPER)))
-                .tooltip(tip)
         };
         let side = || div().flex().flex_none().items_center().w(px(48.));
         div()
@@ -229,10 +228,13 @@ impl Render for Viewer {
                         )
                     })
                     .child(div().flex_1())
-                    .child(
-                        act("viewer-close", Glyph::Close, "Fechar")
+                    .child(hinted(
+                        "close-hint",
+                        act("viewer-close", Glyph::Close)
                             .on_click(cx.listener(|_, _, _, cx| cx.emit(DismissEvent))),
-                    ),
+                        "Fechar",
+                        &[Key::Esc],
+                    )),
             )
             .child(
                 div()
@@ -240,10 +242,13 @@ impl Render for Viewer {
                     .flex_1()
                     .min_h_0()
                     .child(side().when(many, |this| {
-                        this.child(act("viewer-previous", Glyph::Left, "Anterior").on_click(
-                            cx.listener(|viewer, _, _, cx| {
-                                viewer.step(viewer.images.len() - 1, cx)
-                            }),
+                        this.child(hinted(
+                            "previous-hint",
+                            act("viewer-previous", Glyph::Left).on_click(cx.listener(
+                                |viewer, _, _, cx| viewer.step(viewer.images.len() - 1, cx),
+                            )),
+                            "Anterior",
+                            &[Key::Left],
                         ))
                     }))
                     .child(
@@ -259,10 +264,13 @@ impl Render for Viewer {
                             .child(self.picture(window, cx)),
                     )
                     .child(side().justify_end().when(many, |this| {
-                        this.child(
-                            act("viewer-next", Glyph::Right, "Próxima")
+                        this.child(hinted(
+                            "next-hint",
+                            act("viewer-next", Glyph::Right)
                                 .on_click(cx.listener(|viewer, _, _, cx| viewer.step(1, cx))),
-                        )
+                            "Próxima",
+                            &[Key::Right],
+                        ))
                     })),
             )
             .bg(rgba(VEIL))

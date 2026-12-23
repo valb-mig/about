@@ -32,6 +32,7 @@ const OWN: &str = "Será removido desta sessão. O original não será apagado d
 const CITED: &str = "Será removido só desta lista. A conversa não muda, e o original não será apagado do computador.";
 const TUNER: f32 = 372.;
 const TIGHT: Pixels = px(600.);
+const STOP: [Key; 1] = [Key::Esc];
 pub const SEND: [Key; 2] = [Key::Ctrl, Key::Enter];
 
 impl Sheet {
@@ -93,8 +94,9 @@ impl Sheet {
     }
 
     fn doing(&self, cx: &mut Context<Self>) -> Option<Div> {
-        let act =
-            |id: &'static str, label: &'static str| Button::new(id).ghost().small().label(label);
+        let act = |id: &'static str, glyph: Glyph| {
+            Button::new(id).ghost().small().icon(Icon::from(glyph))
+        };
         let line = |text: String| {
             div().flex().items_center().gap_2().child(ui::enter(
                 SharedString::from(format!("doing-{text}")),
@@ -102,12 +104,14 @@ impl Sheet {
                 work::line(text).flex_1().min_w_0(),
             ))
         };
-        let stop = act("stop", "Parar").on_click(cx.listener(|sheet, _, _, cx| sheet.stop(cx)));
+        let stop = act("stop", Glyph::Stop).on_click(cx.listener(|sheet, _, _, cx| sheet.stop(cx)));
+        let stop = ui::hinted("stop-hint", stop, "Parar", &STOP);
         match self.session.state() {
             State::Working(step) => Some(
                 line(work::doing(step.as_ref()))
                     .child(
-                        act("pause", "Pausar")
+                        act("pause", Glyph::Pause)
+                            .tooltip("Pausar")
                             .on_click(cx.listener(|sheet, _, _, cx| sheet.pause(cx))),
                     )
                     .child(stop),
@@ -115,7 +119,8 @@ impl Sheet {
             State::Paused => Some(
                 line("Pausado".to_owned())
                     .child(
-                        act("proceed", "Retomar")
+                        act("proceed", Glyph::Play)
+                            .tooltip("Retomar")
                             .on_click(cx.listener(|sheet, _, _, cx| sheet.proceed(cx))),
                     )
                     .child(stop),
@@ -259,9 +264,8 @@ impl Sheet {
                         this.child(self.summary(cx))
                     })
                     .child(div().flex_1())
-                    .when(!self.tight(), |this| this.child(ui::keys(&SEND)))
-                    .child(
-                        Button::new("send")
+                    .child({
+                        let send = Button::new("send")
                             .primary()
                             .disabled(blank)
                             .label(match self.session.state() {
@@ -269,8 +273,13 @@ impl Sheet {
                                 _ if self.tight() => "Enviar",
                                 _ => "Enviar em seguida",
                             })
-                            .on_click(cx.listener(|sheet, _, window, cx| sheet.submit(window, cx))),
-                    ),
+                            .on_click(cx.listener(|sheet, _, window, cx| sheet.submit(window, cx)));
+                        if self.tight() {
+                            send
+                        } else {
+                            ui::keyed(send, &SEND)
+                        }
+                    }),
             )
     }
 

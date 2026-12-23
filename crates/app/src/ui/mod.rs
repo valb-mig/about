@@ -22,7 +22,7 @@ pub use avatar::{FACE, agent, emblem, face, user};
 pub use confirm::{ask, confirm};
 pub use files::{Detach, Farewell, Files, Look, picture};
 pub use glyph::Glyph;
-pub use keys::{Key, hint, keys};
+pub use keys::{Key, hint, hinted, keyed, keys};
 pub use margin::margin;
 pub use menu::{copy, field, silence};
 pub use motion::{breathe, enter, rise};

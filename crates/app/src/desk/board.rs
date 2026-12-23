@@ -12,7 +12,7 @@ use uuid::Uuid;
 use super::panel::{LEAST, PANEL};
 use super::sidebar::mark;
 use super::spot::Spot;
-use super::{Desk, Sign};
+use super::{Desk, SESSION, Sign};
 use crate::library::Shelf;
 use crate::session::SHARED;
 use crate::theme;
@@ -125,15 +125,15 @@ impl Desk {
                                                 }),
                                         ),
                                 )
-                                .child(
+                                .child(ui::keyed(
                                     Button::new("new-session")
                                         .primary()
-                                        .icon(Icon::from(Glyph::Plus))
                                         .label("Nova sessão")
                                         .on_click(cx.listener(move |desk, _, window, cx| {
                                             desk.begin(thread, None, window, cx)
                                         })),
-                                ),
+                                    &SESSION,
+                                )),
                         )
                         .when(!loose.is_empty(), |this| {
                             this.child(self.cards(thread, &loose, card, cx))
@@ -228,6 +228,7 @@ impl Desk {
                             .flex_1()
                             .min_w_0()
                             .line_clamp(2)
+                            .text_ellipsis()
                             .child(self.label(spot)),
                     ),
             )

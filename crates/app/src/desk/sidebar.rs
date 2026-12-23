@@ -8,10 +8,10 @@ use uuid::Uuid;
 
 use super::scope::Scope;
 use super::spot::Spot;
-use super::{Desk, SIDEBAR, Sign};
+use super::{Desk, SESSION, SIDEBAR, Sign, THREAD};
 use crate::library::Shelf;
 use crate::theme;
-use crate::ui::{self, Glyph, breathe};
+use crate::ui::{self, Glyph, Key, breathe, keys};
 
 const STEP: Pixels = px(18.);
 
@@ -62,7 +62,7 @@ impl Desk {
                 let shelves = self.library.shelves.iter();
                 let shelves = shelves.map(|shelf| self.shelf(shelf, cx));
                 tree.children(shelves.collect::<Vec<_>>()).child(
-                    fresh("new-thread", "Nova thread")
+                    fresh("new-thread", "Nova thread", &THREAD)
                         .on_click(cx.listener(|desk, _, window, cx| desk.begin_thread(window, cx)))
                         .test_support(),
                 )
@@ -71,7 +71,7 @@ impl Desk {
                 let shelf = self.library.shelf(thread);
                 tree.children(shelf.map(|shelf| self.shelf(shelf, cx)))
                     .child(
-                        fresh("new-inside", "Nova sessão")
+                        fresh("new-inside", "Nova sessão", &SESSION)
                             .on_click(cx.listener(move |desk, _, window, cx| {
                                 desk.begin(thread, None, window, cx)
                             }))
@@ -311,9 +311,10 @@ pub fn heading(text: &'static str) -> Div {
         .child(text)
 }
 
-fn fresh(id: &'static str, label: &'static str) -> Stateful<Div> {
+fn fresh(id: &'static str, label: &'static str, shortcut: &'static [Key]) -> Stateful<Div> {
     div()
         .id(id)
+        .group(id)
         .flex()
         .items_center()
         .gap_2()
@@ -327,4 +328,10 @@ fn fresh(id: &'static str, label: &'static str) -> Stateful<Div> {
         .hover(|style| style.bg(rgb(theme::HOVER)))
         .child(Icon::from(Glyph::Plus).size(theme::size(15.)))
         .child(label)
+        .child(
+            keys(shortcut)
+                .ml_auto()
+                .invisible()
+                .group_hover(id, |style| style.visible()),
+        )
 }

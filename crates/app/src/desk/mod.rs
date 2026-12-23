@@ -47,6 +47,8 @@ const SIDEBAR: Pixels = px(296.);
 const NOTCH: i16 = 10;
 const NARROW: Pixels = px(860.);
 const UNTITLED: &str = "Sem título";
+const SESSION: [Key; 2] = [Key::Ctrl, Key::Letter("N")];
+const THREAD: [Key; 3] = [Key::Ctrl, Key::Shift, Key::Letter("N")];
 const FOLD: [Key; 2] = [Key::Ctrl, Key::Letter("B")];
 const NEW: &str = "Sessão nova";
 const BRANCH: &str = "Subsessão nova";
@@ -352,7 +354,6 @@ impl Desk {
     fn nowhere(&self, cx: &mut Context<Self>) -> Div {
         let button = Button::new("first-thread")
             .primary()
-            .icon(Icon::from(Glyph::Plus))
             .label("Nova thread")
             .on_click(cx.listener(|desk, _, window, cx| desk.begin_thread(window, cx)));
         let body = div()
@@ -363,7 +364,7 @@ impl Desk {
             .text_size(theme::size(15.))
             .text_color(rgb(theme::FADED))
             .child("Nenhuma thread neste perfil.")
-            .child(button);
+            .child(ui::keyed(button, &THREAD));
         div()
             .size_full()
             .flex()

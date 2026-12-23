@@ -67,7 +67,8 @@ impl Sheet {
                     Button::new(("errand-end", index))
                         .ghost()
                         .small()
-                        .label("Parar")
+                        .icon(Icon::from(Glyph::Stop))
+                        .tooltip("Parar")
                         .on_click(cx.listener(move |sheet, _, _, cx| sheet.end(&id, cx))),
                 )
             });
