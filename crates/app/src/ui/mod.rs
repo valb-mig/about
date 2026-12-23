@@ -11,6 +11,7 @@ mod proposal;
 mod prose;
 mod scroller;
 mod selection;
+mod shelf;
 mod time;
 mod tuner;
 pub mod viewer;

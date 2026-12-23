@@ -58,3 +58,23 @@ fn captions(text: &str) -> String {
     }
     shown + rest
 }
+
+pub fn canvas(svg: &str) -> Option<(f32, f32)> {
+    let (_, tag) = svg.split_once("<svg")?;
+    let (tag, _) = tag.split_once('>')?;
+    let value = |name: &str| {
+        let mut parts = tag.split(['"', '\'']);
+        std::iter::from_fn(|| Some((parts.next()?, parts.next()?)))
+            .find(|(key, _)| key.trim() == format!("{name}="))
+            .map(|(_, value)| value)
+    };
+    let side = |name: &str| value(name)?.trim_end_matches("px").parse::<f32>().ok();
+    let view = || {
+        let view = value("viewBox")?.split([' ', ',']);
+        let sides = view.filter_map(|side| side.parse::<f32>().ok());
+        let sides = sides.collect::<Vec<_>>();
+        Some((*sides.get(2)?, *sides.get(3)?))
+    };
+    let size = side("width").zip(side("height")).or_else(view);
+    size.filter(|(width, height)| *width > 0. && *height > 0.)
+}

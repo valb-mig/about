@@ -10,25 +10,27 @@ use gpui_kit::component::{Icon, Sizable as _, StyledExt as _};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
+use super::shelf::Shelf;
 use super::{Glyph, confirm, short};
 use crate::theme;
 
-const TILE: Pixels = px(110.);
-const GAP: Pixels = px(8.);
-const LEAST: Pixels = px(40.);
+pub(super) const GAP: Pixels = px(8.);
+pub(super) const LEAST: Pixels = px(40.);
 const THUMB: Pixels = px(56.);
 const HEAVY: u64 = 12_000_000;
 const TALL: Pixels = px(200.);
+const PREVIEW: Pixels = px(110.);
 
 pub type Detach = Rc<dyn Fn(&Path, &mut App)>;
 pub type Farewell = Rc<dyn Fn(&Path) -> &'static str>;
 pub type Look = Rc<dyn Fn(Vec<PathBuf>, usize, &mut Window, &mut App)>;
 
+#[derive(Clone)]
 pub struct Files {
-    scope: &'static str,
+    pub(super) scope: &'static str,
     folders: Vec<PathBuf>,
     plain: Vec<PathBuf>,
-    images: Vec<PathBuf>,
+    pub(super) images: Vec<PathBuf>,
     detach: Option<Detach>,
     loose: Vec<PathBuf>,
     farewell: Farewell,
@@ -62,32 +64,10 @@ impl Files {
     }
 
     pub fn groups(&self, width: Pixels) -> Div {
-        let count = ((width + GAP) / (TILE + GAP)).floor().max(1.);
-        let tile = (width - GAP * (count - 1.)) / count;
-        let mut columns = vec![Vec::new(); count as usize];
-        for index in 0..self.images.len() {
-            let column = index % columns.len();
-            columns[column].push(index);
-        }
-        let grid = div()
-            .image_cache(retain_all((self.scope, 1usize)))
-            .flex()
-            .items_start()
-            .gap(GAP)
-            .pt_1()
-            .children(columns.into_iter().map(|column| {
-                div()
-                    .flex()
-                    .flex_col()
-                    .flex_none()
-                    .w(tile)
-                    .gap(GAP)
-                    .children(
-                        column
-                            .into_iter()
-                            .map(|index| self.image(index, |picture| picture.w(tile))),
-                    )
-            }));
+        let grid = Shelf {
+            files: self.clone(),
+            width,
+        };
         div()
             .w_full()
             .flex()
@@ -128,9 +108,17 @@ impl Files {
     }
 
     pub fn gallery(&self) -> Div {
-        div().flex().flex_wrap().gap(GAP).pt_3().children(
+        self.wall(TALL).pt_3()
+    }
+
+    pub fn preview(&self) -> Div {
+        self.wall(PREVIEW)
+    }
+
+    fn wall(&self, height: Pixels) -> Div {
+        div().flex().flex_wrap().gap(GAP).children(
             (0..self.images.len())
-                .map(|index| self.image(index, |picture| picture.h(TALL).max_w_full())),
+                .map(|index| self.image(index, |picture| picture.h(height).max_w_full())),
         )
     }
 
@@ -139,7 +127,7 @@ impl Files {
         rows.collect()
     }
 
-    fn image(&self, index: usize, shape: impl Fn(Img) -> Img) -> AnyElement {
+    pub(super) fn image(&self, index: usize, shape: impl Fn(Img) -> Img) -> AnyElement {
         let path = &self.images[index];
         let (images, look) = (self.images.clone(), self.look.clone());
         let picture = shape(img(path.clone())).rounded(px(6.));
@@ -147,6 +135,7 @@ impl Files {
             .id((self.scope, index + 2))
             .test_support()
             .cursor_pointer()
+            .max_w_full()
             .rounded(px(6.))
             .overflow_hidden()
             .border_1()
@@ -157,7 +146,7 @@ impl Files {
             .hover(|style| style.opacity(0.85))
             .on_click(move |_, window, cx| look(images.clone(), index, window, cx))
             .child(picture);
-        self.menu(path, div().child(frame), true)
+        self.menu(path, div().max_w_full().child(frame), true)
     }
 
     fn menu(&self, path: &Path, body: Div, picture: bool) -> AnyElement {

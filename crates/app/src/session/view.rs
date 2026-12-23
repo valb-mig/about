@@ -185,6 +185,7 @@ impl Sheet {
                 .items_start()
                 .gap_2()
                 .children(texts.into_iter().enumerate().map(|(index, text)| {
+                    let pictures = self.preview("queued", &text, cx);
                     div()
                         .id(("waiting", index))
                         .test_support()
@@ -197,6 +198,7 @@ impl Sheet {
                                 .text_color(rgb(theme::FADED))
                                 .child(text),
                         )
+                        .children(pictures)
                 }))
                 .child(if self.session.idle() {
                     Button::new("resume")
@@ -209,8 +211,24 @@ impl Sheet {
         })
     }
 
+    pub(super) fn preview(
+        &self,
+        scope: &'static str,
+        text: &str,
+        cx: &mut Context<Self>,
+    ) -> Option<Div> {
+        let pictures = self.cited(text);
+        let files = Files::new(scope, &pictures, self.looker(cx));
+        (!pictures.is_empty()).then(|| files.preview())
+    }
+
     fn writing(&self, width: Pixels, cx: &mut Context<Self>) -> Div {
         let blank = blank(&self.compose, cx);
+        let text = self.compose.read(cx).value();
+        let preview = self.preview("draft-picture", &text, cx);
+        let cited = self.cited(&text);
+        let own = self.own().iter().filter(|path| !cited.contains(path));
+        let own = own.cloned().collect::<Vec<_>>();
         let sheet = cx.entity();
         let take: Take = Rc::new(move |paths, cx| {
             sheet.update(cx, |sheet, cx| sheet.take(paths, cx));
@@ -221,10 +239,12 @@ impl Sheet {
                     .w(width)
                     .child(Textarea::new(&self.compose)),
             )
-            .when(!self.wide() && !self.own().is_empty(), |this| {
-                let own = Files::new("strip", self.own(), self.looker(cx));
+            .children(preview)
+            .when(!self.wide() && !own.is_empty(), |this| {
+                let strip = Files::new("strip", &own, self.looker(cx));
                 this.child(
-                    own.detach(self.detacher(cx), self.own(), Rc::new(|_| OWN))
+                    strip
+                        .detach(self.detacher(cx), &own, Rc::new(|_| OWN))
                         .strip(),
                 )
             })

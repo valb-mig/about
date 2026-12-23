@@ -707,16 +707,18 @@ impl Sheet {
     fn illustrate(&mut self) {
         self.pictures.pop();
         let turns = &self.session.turns()[self.pictures.len()..];
-        let found = turns.iter().map(|turn| {
-            let names = mentions(&turn.text).into_iter();
-            let mut paths = Vec::new();
-            for path in names.filter_map(|name| self.find(&name, ui::picture)) {
-                add(&mut paths, path);
-            }
-            paths
-        });
+        let found = turns.iter().map(|turn| self.cited(&turn.text));
         let found = found.collect::<Vec<_>>();
         self.pictures.extend(found);
+    }
+
+    pub(super) fn cited(&self, text: &str) -> Vec<PathBuf> {
+        let names = mentions(text).into_iter();
+        let mut paths = Vec::new();
+        for path in names.filter_map(|name| self.find(&name, ui::picture)) {
+            add(&mut paths, path);
+        }
+        paths
     }
 
     fn find(&self, name: &str, fits: fn(&Path) -> bool) -> Option<PathBuf> {

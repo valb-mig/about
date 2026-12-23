@@ -1350,6 +1350,37 @@ fn an_attached_image_opens_in_the_viewer(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn many_images_wait_for_the_scroll_to_show(cx: &mut TestAppContext) {
+    let room = Room::new();
+    fs::create_dir_all(&room.0).unwrap();
+    let paths = (0..12).map(|index| room.0.join(format!("{index}.png")));
+    let paths = paths.collect::<Vec<_>>();
+    paths.iter().for_each(|path| fs::write(path, "").unwrap());
+    let mut desk = open(&room, cx);
+    let thread = desk.at().thread();
+    desk.visit(Spot::Thread(thread));
+    let whole = desk.desk.clone();
+    whole.update(desk.cx, |desk, cx| desk.attach(thread, paths, cx));
+    let (first, last) = (("board", 2usize), ("board", 13usize));
+    assert!(desk.shows(first) && desk.shows(("board", 7usize)));
+    assert!(!desk.shows(("board", 8usize)) && !desk.shows(last));
+    let title = desk.top("attach");
+    let scroll = |desk: &mut Bench, by: f32| {
+        desk.cx.update(|window, cx| {
+            window.render_frame(cx);
+            let delta = ScrollDelta::Pixels(point(px(0.), px(by)));
+            window.scroll(("board", 0usize), delta, cx);
+        });
+        desk.frames(2);
+    };
+    scroll(&mut desk, -900.);
+    assert!(!desk.shows(first) && desk.shows(last));
+    assert_eq!(desk.top("attach"), title);
+    scroll(&mut desk, 900.);
+    assert!(desk.shows(first) && !desk.shows(last));
+}
+
+#[gpui_kit::test]
 fn an_image_grows_with_the_wheel_and_moves_with_the_mouse(cx: &mut TestAppContext) {
     let room = Room::new();
     fs::create_dir_all(&room.0).unwrap();
@@ -1920,6 +1951,31 @@ fn the_text_grows_and_shrinks_and_stays_so_next_time(cx: &mut TestAppContext) {
     cx.update(|cx| theme::resize(100, cx));
     let mut again = open(&room, cx);
     assert!(near(tall(&mut again), 0.7));
+}
+
+#[gpui_kit::test]
+fn an_image_shows_before_it_is_sent(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    let image = Image::from_bytes(ImageFormat::Png, b"png".to_vec());
+    desk.cx.write_to_clipboard(ClipboardItem::new_image(&image));
+    desk.cx.simulate_keystrokes("ctrl-v");
+    let draft = ("draft-picture", 2usize);
+    assert!(desk.shows(draft));
+    desk.click(draft);
+    assert!(desk.shows("viewer-close"));
+    desk.cx.simulate_keystrokes("escape");
+    assert!(!desk.shows("viewer-close"));
+    desk.write("veja");
+    assert_eq!(desk.turns(), ["imagem-1.png veja"]);
+    assert!(!desk.shows(draft) && desk.shows(("picture", 2usize)));
+
+    desk.click(("answer", 0usize));
+    desk.cx.simulate_input("imagem-1.png");
+    assert!(desk.shows(("answer-picture", 2usize)));
+    desk.cx.simulate_keystrokes("ctrl-enter");
+    assert!(!desk.shows(("answer-picture", 2usize)));
+    assert!(desk.shows(("queued", 2usize)));
 }
 
 #[gpui_kit::test]

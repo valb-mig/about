@@ -131,6 +131,8 @@ impl Sheet {
         let (input, top) = (answer.input.clone(), answer.top.clone());
         let (grown, sheet) = (answer.grown.clone(), cx.entity());
         let ready = !blank(&input, cx);
+        let text = input.read(cx).value();
+        let preview = self.preview("answer-picture", &text, cx);
         let target = input.clone();
         div()
             .id(("answer", first))
@@ -167,6 +169,7 @@ impl Sheet {
                             .line_height(theme::size(28.))
                             .child(Textarea::new(&input)),
                     )
+                    .children(preview)
                     .when(ready, |this| {
                         this.child(
                             div()

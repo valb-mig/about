@@ -65,7 +65,7 @@ Aprovar um plano tira a sessão do modo "Só planeja", e o plano fica no texto.
 
 Anexos da sessão vêm antes dos da thread. A primeira pasta é onde o agente roda, as outras entram no alcance dele, e a lista vai junto da mensagem só quando muda. Ler algo anexado não pede permissão, porque anexar já é permitir. Dá para anexar pelo seletor do sistema, arrastando para a janela ou colando; o que é solto ou colado numa sessão também entra no texto pelo nome.
 
-Imagem citada numa fala aparece embaixo dela. O core acha os nomes no texto (`image::mentions`), e a folha só mostra os que existem na pasta da sessão, nos anexos ou no caminho escrito. A coluna junta em "Sessão" o que o usuário anexou ali e o que o agente citou.
+Imagem citada numa fala aparece embaixo dela, também enquanto o texto é escrito ou espera na fila. O core acha os nomes no texto (`image::mentions`), e a folha só mostra os que existem na pasta da sessão, nos anexos ou no caminho escrito. A coluna junta em "Sessão" o que o usuário anexou ali e o que o agente citou. As imagens da coluna ficam numa caixa baixa que rola e some nas bordas (`Shelf`, sobre o mesmo `fading` que segura o comando comprido de um pedido de permissão); o tamanho de cada uma vem do cabeçalho do arquivo, e só a que está à vista é carregada.
 
 O about oferece ao agente uma ferramenta, `sessions`, que devolve as outras sessões da thread com estado e última fala. O pedido chega como `Event::Call`, e a janela responde com `Talk::tell`.
 
