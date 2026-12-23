@@ -31,9 +31,10 @@ impl Trail {
         self.touched.set(false);
     }
 
-    pub fn leave(&mut self) {
-        self.on = false;
-        self.touched.set(false);
+    pub fn rest(&mut self, list: &ListState, on: bool) {
+        self.start();
+        self.on = on;
+        self.seen = list.logical_scroll_top();
     }
 
     fn watch(&mut self, list: &ListState, tail: Pixels) {

@@ -196,6 +196,7 @@ impl Sheet {
         sheet.settle(thread);
         sheet.mirror(cx);
         sheet.fresh_from = sheet.session.turns().len();
+        sheet.land();
         sheet
     }
 
@@ -259,8 +260,7 @@ impl Sheet {
         let changed = self.shown() != before;
         if changed && self.scroll.item_count() > NEWEST {
             self.scroll.splice(NEWEST..NEWEST + 1, 1);
-            self.rise();
-            self.trail.leave();
+            self.land();
             self.fresh_from = self.session.turns().len();
         }
         changed
@@ -1024,6 +1024,12 @@ impl Sheet {
             cx.notify();
         }
         hidden > px(1.)
+    }
+
+    fn land(&mut self) {
+        self.scroll.scroll_to_end();
+        let newest = self.topics.first().map(|topic| topic.id);
+        self.trail.rest(&self.scroll, self.shown() == newest);
     }
 
     fn rise(&self) {

@@ -62,7 +62,7 @@ A lista de sessões do próprio Claude Code (`ListAgents`) também fica escondid
 
 **Context.** Com o campo no fim do texto, cada resposta empurrava o lugar de escrever.
 
-**Decision.** O campo de um tópico novo fica no topo de uma página vazia. Numa sessão vazia ele já está aberto; depois, abre pelo + ao lado de "Tópicos", entra na lista como rascunho e some ao enviar. Dentro de uma troca a ordem é a da leitura: pergunta e depois resposta. O que o agente faz agora é uma linha discreta embaixo da resposta dele, só com a última coisa, com os botões de pausar e parar ao lado. A conversa mostra um tópico por vez, e o que está sendo lido não troca sozinho. Os outros ficam numa coluna à esquerda; sem largura para ela, viram traços ao lado da conversa, que abrem a lista quando o mouse passa. A conversa usa a lista virtualizada do GPUI.
+**Decision.** O campo de um tópico novo fica no topo de uma página vazia. Numa sessão vazia ele já está aberto; depois, abre pelo + ao lado de "Tópicos", entra na lista como rascunho e some ao enviar. Dentro de uma troca a ordem é a da leitura: pergunta e depois resposta. O que o agente faz agora é uma linha discreta embaixo da resposta dele, só com a última coisa, com os botões de pausar e parar ao lado. A conversa mostra um tópico por vez, e o que está sendo lido não troca sozinho. Um tópico abre no fim, onde estão a última resposta e o campo de responder. Os outros ficam numa coluna à esquerda; sem largura para ela, viram traços ao lado da conversa, que abrem a lista quando o mouse passa. A conversa usa a lista virtualizada do GPUI.
 
 **Consequences.** Escrever nunca sai do lugar, e ler uma troca antiga não pula quando chega resposta nova. Conversas longas custam só o que está na tela.
 

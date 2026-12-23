@@ -169,6 +169,16 @@ impl Bench<'_> {
         })
     }
 
+    fn roll(&mut self, by: f32) {
+        self.frames(2);
+        self.cx.simulate_event(ScrollEvent {
+            position: point(px(700.), px(400.)),
+            delta: ScrollDelta::Pixels(point(px(0.), px(by))),
+            ..Default::default()
+        });
+        self.frames(2);
+    }
+
     fn frames(&mut self, count: usize) {
         for _ in 0..count {
             self.cx.update(|window, cx| window.render_frame(cx));
@@ -689,15 +699,47 @@ fn reading_an_old_exchange_is_not_pushed_by_a_new_reply(cx: &mut TestAppContext)
     }
     desk.write("mais uma");
     desk.pick(2);
-    desk.cx.update(|window, cx| {
-        window.render_frame(cx);
-        let delta = ScrollDelta::Pixels(point(px(0.), px(-300.)));
-        window.scroll(("entry", 4usize), delta, cx);
-    });
+    desk.roll(300.);
     let before = desk.top(("entry", 5usize));
     desk.say(Event::Text("linha\n\n".repeat(30)));
     desk.say(Event::Done);
     assert_eq!(desk.top(("entry", 5usize)), before);
+}
+
+#[gpui_kit::test]
+fn a_topic_opens_at_its_end(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    for _ in 0..2 {
+        desk.write("pergunta");
+        desk.say(Event::Text("linha\n\n".repeat(60)));
+        desk.say(Event::Done);
+    }
+    let ends = |desk: &mut Bench, first: usize| {
+        desk.frames(2);
+        let answer = desk.top(("answer", first));
+        assert!(
+            answer > px(500.) && answer < desk.top("agent-button"),
+            "{answer:?}"
+        );
+    };
+    desk.pick(1);
+    ends(&mut desk, 0);
+    desk.pick(0);
+    ends(&mut desk, 2);
+
+    desk.roll(300.);
+    let before = desk.top(("entry", 3usize));
+    desk.say(Event::Woke);
+    desk.say(Event::Text("linha\n\n".repeat(30)));
+    desk.say(Event::Done);
+    desk.frames(2);
+    assert_eq!(desk.top(("entry", 3usize)), before);
+
+    let spot = desk.at();
+    let mut desk = open(&room, desk.cx);
+    desk.visit(spot);
+    ends(&mut desk, 2);
 }
 
 #[gpui_kit::test]
@@ -801,11 +843,7 @@ fn a_permission_does_not_pull_who_reads_old_text(cx: &mut TestAppContext) {
     desk.say(Event::Done);
     desk.write("dois");
     desk.pick(1);
-    desk.cx.update(|window, cx| {
-        window.render_frame(cx);
-        let delta = ScrollDelta::Pixels(point(px(0.), px(-900.)));
-        window.scroll(("entry", 0usize), delta, cx);
-    });
+    desk.roll(300.);
     let before = desk.top(("entry", 1usize));
     desk.say(ask());
     desk.frames(3);
@@ -1163,6 +1201,27 @@ fn a_background_agent_stops_alone(cx: &mut TestAppContext) {
     assert!(!desk.shows(("errand-end", 0usize)));
 }
 
+#[gpui_kit::test]
+fn a_background_process_shows_while_it_runs(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("compile");
+    desk.say(errand(News::Began(Kind::Process, "Compilar".into())));
+    desk.say(Event::Done);
+    let sign = |desk: &mut Bench| {
+        let session = desk.at().id();
+        desk.desk
+            .read_with(desk.cx, |desk, cx| desk.sign(session, cx))
+    };
+    assert!(sign(&mut desk) == super::Sign::Working);
+    assert!(desk.shows(("errand", 0usize)));
+    desk.click(("errand-end", 0usize));
+    assert_eq!(desk.fake.0.borrow().ended, ["t1"]);
+    desk.say(errand(News::Ended(End::Stopped)));
+    assert!(!desk.shows(("errand", 0usize)));
+    assert!(sign(&mut desk) != super::Sign::Working);
+}
+
 fn branched<'a>(room: &Room, cx: &'a mut TestAppContext) -> (Bench<'a>, Spot) {
     let mut desk = open(room, cx);
     desk.write("quero Pix");
@@ -1201,27 +1260,6 @@ fn a_branch_copies_the_conversation_and_leaves_it_alone(cx: &mut TestAppContext)
     let sent = desk.sent()[1].clone();
     assert!(sent.contains("subsessão temporária"), "{sent}");
     let rails = desk.cx.update(|window, _| window.find_all("rail").len());
-#[gpui_kit::test]
-fn a_background_process_shows_while_it_runs(cx: &mut TestAppContext) {
-    let room = Room::new();
-    let mut desk = open(&room, cx);
-    desk.write("compile");
-    desk.say(errand(News::Began(Kind::Process, "Compilar".into())));
-    desk.say(Event::Done);
-    let sign = |desk: &mut Bench| {
-        let session = desk.at().id();
-        desk.desk
-            .read_with(desk.cx, |desk, cx| desk.sign(session, cx))
-    };
-    assert!(sign(&mut desk) == super::Sign::Working);
-    assert!(desk.shows(("errand", 0usize)));
-    desk.click(("errand-end", 0usize));
-    assert_eq!(desk.fake.0.borrow().ended, ["t1"]);
-    desk.say(errand(News::Ended(End::Stopped)));
-    assert!(!desk.shows(("errand", 0usize)));
-    assert!(sign(&mut desk) != super::Sign::Working);
-}
-
     assert_eq!(rails, 1);
     desk.say(Event::Text("Confere a cada minuto.".into()));
     desk.say(Event::Done);
@@ -1878,19 +1916,11 @@ fn the_page_follows_the_reply_until_you_scroll_up(cx: &mut TestAppContext) {
         stop > px(500.) && stop < desk.top("agent-button"),
         "{stop:?}"
     );
-    let scroll = |desk: &mut Bench, by: f32| {
-        desk.cx.simulate_event(ScrollEvent {
-            position: point(px(700.), px(400.)),
-            delta: ScrollDelta::Pixels(point(px(0.), px(by))),
-            ..Default::default()
-        });
-        desk.frames(2);
-    };
-    scroll(&mut desk, 300.);
+    desk.roll(300.);
     let before = desk.top(("entry", 1usize));
     pour(&mut desk);
     assert_eq!(desk.top(("entry", 1usize)), before);
-    scroll(&mut desk, -9000.);
+    desk.roll(-9000.);
     pour(&mut desk);
     let stop = desk.top("stop");
     assert!(
