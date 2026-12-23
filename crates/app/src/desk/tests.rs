@@ -2145,3 +2145,68 @@ fn a_request_cut_by_closing_the_app_waits_in_its_topic(cx: &mut TestAppContext) 
     let saved = Disk::new(&room.0).sessions(place).unwrap().remove(0);
     assert!(saved.left.is_empty());
 }
+
+impl Bench<'_> {
+    fn call(&mut self, folder: Option<&PathBuf>) {
+        let fleet = self.desk.read_with(self.cx, |desk, _| desk.fleet.clone());
+        let folder = folder.cloned();
+        self.cx.update(|_, cx| {
+            cx.defer(move |cx| Desk::receive(&fleet, folder, cx));
+        });
+        self.cx.run_until_parked();
+    }
+}
+
+#[gpui_kit::test]
+fn a_second_about_opens_its_folder_in_this_window(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("um");
+    let before = desk.at();
+    let folder = room.0.join("mesa");
+    desk.call(None);
+    assert_eq!(desk.at(), before);
+    desk.call(Some(&folder));
+    let fresh = desk.at();
+    assert!(matches!(fresh, Spot::Session(..)) && fresh.thread() != before.thread());
+    desk.say(Event::Text("sigo aqui".into()));
+    desk.write("dois");
+    desk.visit(before);
+    desk.call(Some(&folder));
+    assert_eq!(desk.at(), Spot::Thread(fresh.thread()));
+    assert_eq!(desk.cx.windows().len(), 1);
+    desk.visit(before);
+    assert_eq!(desk.turns().last().unwrap(), "sigo aqui");
+}
+
+#[gpui_kit::test]
+fn a_second_about_reopens_the_whole_window(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("um");
+    desk.say(Event::Done);
+    let spot = desk.at();
+    let (other, mut window) = desk.part(spot);
+    let fleet = desk.desk.read_with(desk.cx, |desk, _| desk.fleet.clone());
+    desk.cx.update(|window, _| window.remove_window());
+    drop(desk);
+    window.run_until_parked();
+    assert_eq!(window.windows().len(), 1);
+    let folder = room.0.join("mesa");
+    window.update(|_, cx| {
+        let fleet = fleet.clone();
+        cx.defer(move |cx| Desk::receive(&fleet, Some(folder), cx));
+    });
+    window.run_until_parked();
+    assert_eq!(window.windows().len(), 2);
+    let whole = fleet.read_with(&window, |fleet, _| fleet.deck(Scope::Whole));
+    let whole = whole.unwrap().desk.upgrade().unwrap();
+    let thread = whole.read_with(&window, |desk, _| desk.at.thread());
+    let named = whole.read_with(&window, |desk, _| {
+        desk.library
+            .shelf(thread)
+            .map(|shelf| shelf.thread.name.clone())
+    });
+    assert_eq!(named.as_deref(), Some("mesa"));
+    drop(other);
+}

@@ -104,7 +104,7 @@ A lista de sessões do próprio Claude Code (`ListAgents`) também fica escondid
 
 **Decision.** Um processo, várias janelas. As folhas abertas são compartilhadas e cada sessão tem uma janela dona. As bibliotecas se atualizam pelo disco, que já é a fonte da verdade.
 
-**Consequences.** Um agente nunca roda em dobro, e fechar uma janela não para o trabalho enquanto houver outra. Trazer uma janela para a frente depende do compositor, então a interface sempre mostra o caminho também na janela atual. Rodar o binário duas vezes continua abrindo dois processos.
+**Consequences.** Um agente nunca roda em dobro, e fechar uma janela não para o trabalho enquanto houver outra. Trazer uma janela para a frente depende do compositor, então a interface sempre mostra o caminho também na janela atual. Rodar o about de novo não abre outro processo: a trava `lock` da pasta de dados diz que já há um, e o segundo manda a pasta pedida pelo `socket` e sai. A trava é do sistema e some junto com o processo, mesmo se ele cair. Se o primeiro não responder em alguns segundos, o segundo abre sozinho, como antes.
 
 ## ADR-014: Cópia alterada da `gpui-base` para desenhar a seleção
 

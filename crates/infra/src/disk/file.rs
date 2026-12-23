@@ -117,7 +117,7 @@ fn torn(file: &mut File) -> io::Result<bool> {
     Ok(last != *b"\n")
 }
 
-fn parent(path: &Path) -> io::Result<()> {
+pub fn parent(path: &Path) -> io::Result<()> {
     let Some(folder) = path.parent() else {
         return Ok(());
     };

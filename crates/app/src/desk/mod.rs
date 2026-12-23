@@ -1,6 +1,7 @@
 mod apart;
 mod board;
 mod branch;
+mod caller;
 mod closing;
 mod context;
 mod fleet;
@@ -123,12 +124,15 @@ impl Desk {
         Self::quits(&fleet, cx);
         let at = thread.map_or(Spot::Nowhere, Spot::Thread);
         let mut desk = Self::build(desktop, fleet, library, Scope::Whole, at, window, cx);
-        let shelf = thread.and_then(|thread| desk.library.shelf(thread));
-        let bare = shelf.is_some_and(|shelf| shelf.heads.is_empty());
-        if let Some(thread) = thread.filter(|_| bare) {
+        if let Some(thread) = thread.filter(|thread| desk.bare(*thread)) {
             desk.begin(thread, None, window, cx);
         }
         desk
+    }
+
+    fn bare(&self, thread: Uuid) -> bool {
+        let shelf = self.library.shelf(thread);
+        shelf.is_some_and(|shelf| shelf.heads.is_empty())
     }
 
     fn build(

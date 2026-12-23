@@ -43,7 +43,7 @@ impl Desk {
         }
     }
 
-    fn launch(&self, scope: Scope, first: Spot, cx: &mut Context<Self>) {
+    pub fn launch(&self, scope: Scope, first: Spot, cx: &mut Context<Self>) {
         let (desktop, fleet) = (self.desktop.clone(), self.fleet.clone());
         let profile = self.library.profile.id;
         cx.defer(move |cx| {

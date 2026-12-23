@@ -1,3 +1,4 @@
+mod door;
 mod file;
 mod record;
 
@@ -11,6 +12,7 @@ use about_core::store::{Kept, Place, Store};
 use about_core::thread::Thread;
 use uuid::Uuid;
 
+pub use door::{Door, Entry};
 use record::{HeadRecord, ProfileRecord, ProposalRecord, ThreadRecord, TurnRecord};
 
 const CURRENT: &str = "current";
@@ -37,6 +39,10 @@ impl Disk {
             .filter(|path| path.is_absolute())
             .unwrap_or_else(|| env::home_dir().unwrap_or_default().join(".local/share"));
         Self::new(own.unwrap_or_else(|| data.join("about")))
+    }
+
+    pub fn knock(&self, folder: Option<&Path>) -> Entry {
+        door::knock(&self.root, folder)
     }
 
     fn profile(&self, id: Uuid) -> PathBuf {

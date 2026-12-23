@@ -9,10 +9,11 @@ use std::env;
 use std::path::PathBuf;
 use std::rc::Rc;
 
+use gpui_kit::base::async_util::unbounded;
 use gpui_kit::component::set_locale;
 
 use about_infra::claude::Claude;
-use about_infra::disk::Disk;
+use about_infra::disk::{Disk, Entry};
 use desk::Desk;
 use session::Desktop;
 
@@ -22,6 +23,16 @@ fn main() {
         .map(PathBuf::from)
         .and_then(|path| path.canonicalize().ok())
         .filter(|path| path.is_dir());
+
+    let disk = Disk::user();
+    let (sender, calls) = unbounded();
+    match disk.knock(folder.as_deref()) {
+        Entry::Passed => return,
+        Entry::First(door) => door.answer(move |folder| {
+            sender.try_send(folder).ok();
+        }),
+        Entry::Alone => {}
+    }
 
     gpui_kit::application()
         .with_assets(gpui_kit::assets::Assets)
@@ -40,10 +51,12 @@ fn main() {
             shell::open(cx, move |window, cx| {
                 let desktop = Desktop {
                     agent: Rc::new(Claude),
-                    store: Rc::new(Disk::user()),
+                    store: Rc::new(disk),
                     home: env::home_dir().unwrap_or_default(),
                 };
-                Desk::new(desktop, folder, window, cx)
+                let desk = Desk::new(desktop, folder, window, cx);
+                desk.attend(calls, cx);
+                desk
             });
         });
 }

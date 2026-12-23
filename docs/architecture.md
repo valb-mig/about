@@ -25,6 +25,7 @@ flowchart LR
 ~/.local/share/about/
 ├── current                   último perfil usado
 ├── zoom                      tamanho do texto, em porcentagem
+├── lock, socket              dizem que há um about aberto e recebem a pasta de quem chega depois
 ├── profiles/<uuid>/
 │   ├── profile.toml          nome, cor, ajuste do agente e regras globais
 │   ├── profile.md            como o agente deve responder
@@ -118,7 +119,7 @@ Cada janela tem a sua `Library`. Quando uma grava, avisa as outras pelo `Fleet`,
 | `share/applications/about.desktop` | A entrada no menu do sistema |
 | `share/icons/hicolor/scalable/apps/about.svg` | O ícone (`assets/logo/icon.svg`) |
 
-`about` abre onde você parou. `about ./` abre a thread que tem aquela pasta anexada, ou cria uma com o nome dela.
+`about` abre onde você parou. `about ./` abre a thread que tem aquela pasta anexada, ou cria uma com o nome dela. Com o about já aberto, os dois usam a janela que existe (`disk/door.rs` e `desk/caller.rs`).
 
 Um push na branch `release` publica a versão do `Cargo.toml` pelo `.github/workflows/release.yml`.
 
