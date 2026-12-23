@@ -5,7 +5,7 @@ mod port;
 mod step;
 mod tuning;
 
-pub use errand::{End, News};
+pub use errand::{End, Kind, News};
 pub use event::{Ask, Call, Event, Tool};
 pub use face::Face;
 pub use port::{Agent, Brief, Fault, Sink, Start, Talk};

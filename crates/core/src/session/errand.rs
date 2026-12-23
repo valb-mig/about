@@ -1,10 +1,11 @@
 use uuid::Uuid;
 
-use crate::agent::{Ask, End, News, Step};
+use crate::agent::{Ask, End, Kind, News, Step};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Errand {
     pub id: String,
+    pub kind: Kind,
     pub title: String,
     pub topic: Uuid,
     pub step: Option<Step>,
@@ -13,9 +14,10 @@ pub struct Errand {
 }
 
 impl Errand {
-    pub fn new(id: String, title: String, topic: Uuid) -> Self {
+    pub fn new(id: String, kind: Kind, title: String, topic: Uuid) -> Self {
         Self {
             id,
+            kind,
             title,
             topic,
             step: None,
@@ -30,7 +32,7 @@ impl Errand {
 
     pub fn hear(&mut self, news: News) {
         match news {
-            News::Began(title) => self.title = title,
+            News::Began(_, title) => self.title = title,
             News::Step(step) => self.step = Some(step),
             News::Ask(ask) => self.asks.push(ask),
             News::Ended(end) => self.finish(end),

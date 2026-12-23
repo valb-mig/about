@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use about_core::agent::{Ask, Call, End, Event, News, Step, Tool};
+use about_core::agent::{Ask, Call, End, Event, Kind, News, Step, Tool};
 use serde_json::Value;
 
 use super::wire::{self, Block, Delta, Line, Message, Request, Stream, System};
@@ -127,9 +127,17 @@ impl Reader {
                 description,
                 task_type,
                 is_backgrounded: true,
-            } if task_type == AGENT => {
-                self.errands.insert(tool_use_id, task_id.clone());
-                Some(Event::Errand(task_id, News::Began(description)))
+            } => {
+                let kind = match task_type.as_str() {
+                    AGENT => Kind::Agent,
+                    _ => Kind::Process,
+                };
+                let parent = match tool_use_id.is_empty() {
+                    true => task_id.clone(),
+                    false => tool_use_id,
+                };
+                self.errands.insert(parent, task_id.clone());
+                Some(Event::Errand(task_id, News::Began(kind, description)))
             }
             System::TaskNotification {
                 task_id,

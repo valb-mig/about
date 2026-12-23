@@ -1,4 +1,4 @@
-use about_core::agent::{Ask, End, Event, News, Step};
+use about_core::agent::{Ask, End, Event, Kind, News, Step};
 use about_core::session::{Head, Session, State, Turn, Voice, topics};
 use uuid::Uuid;
 
@@ -244,7 +244,10 @@ fn a_finished_errand_wakes_the_agent_in_its_topic() {
     let mut session = Session::default();
     session.write("compare", None);
     let topic = session.turns()[0].topic;
-    session.apply(Event::Errand("t".into(), News::Began("Bancos".into())));
+    session.apply(Event::Errand(
+        "t".into(),
+        News::Began(Kind::Agent, "Bancos".into()),
+    ));
     session.apply(Event::Text("abri".into()));
     session.apply(Event::Done);
     session.write("outro assunto", None);
@@ -262,10 +265,35 @@ fn a_finished_errand_wakes_the_agent_in_its_topic() {
 }
 
 #[test]
+fn a_process_leaves_when_it_ends_and_wakes_the_agent_in_its_topic() {
+    let mut session = Session::default();
+    let began = |id: &str| Event::Errand(id.into(), News::Began(Kind::Process, "Build".into()));
+    session.write("compile", None);
+    let topic = session.turns()[0].topic;
+    session.apply(began("p1"));
+    session.apply(began("p2"));
+    session.apply(Event::Done);
+    session.write("outro assunto", None);
+    session.apply(Event::Done);
+    let ended = News::Ended(End::Done(String::new()));
+    session.apply(Event::Errand("p1".into(), ended));
+    assert_eq!(session.errands().len(), 1);
+    session.apply(Event::Woke);
+    session.apply(Event::Text("compilou".into()));
+    session.apply(Event::Done);
+    assert_eq!(session.turns().last().unwrap().topic, topic);
+    session.apply(Event::Closed);
+    assert!(session.errands().is_empty());
+}
+
+#[test]
 fn a_closed_agent_takes_its_errands() {
     let mut session = Session::default();
     session.write("compare", None);
-    session.apply(Event::Errand("t".into(), News::Began("Bancos".into())));
+    session.apply(Event::Errand(
+        "t".into(),
+        News::Began(Kind::Agent, "Bancos".into()),
+    ));
     session.apply(Event::Done);
     session.apply(Event::Closed);
     assert_eq!(session.errands()[0].end, Some(End::Stopped));

@@ -9,7 +9,7 @@ use std::collections::VecDeque;
 
 use uuid::Uuid;
 
-use crate::agent::{Ask, End, Event, News, Step};
+use crate::agent::{Ask, End, Event, Kind, News, Step};
 
 pub use errand::Errand;
 pub use head::Head;
@@ -206,6 +206,12 @@ impl Session {
     pub fn cut(&mut self) {
         let running = self.errands.iter_mut().filter(|errand| errand.running());
         running.for_each(|errand| errand.finish(End::Stopped));
+        self.tidy();
+    }
+
+    fn tidy(&mut self) {
+        self.errands
+            .retain(|errand| errand.kind == Kind::Agent || errand.running());
     }
 
     pub fn pause(&mut self) -> bool {
@@ -299,10 +305,11 @@ impl Session {
                     self.ended = Some(errand.topic);
                 }
                 errand.hear(news);
+                self.tidy();
             }
-            (None, News::Began(title)) => {
+            (None, News::Began(kind, title)) => {
                 if let Some(turn) = self.turns.last() {
-                    self.errands.push(Errand::new(id, title, turn.topic));
+                    self.errands.push(Errand::new(id, kind, title, turn.topic));
                 }
             }
             _ => {}

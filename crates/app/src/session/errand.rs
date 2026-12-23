@@ -1,4 +1,4 @@
-use about_core::agent::End;
+use about_core::agent::{End, Kind};
 use about_core::session::Errand;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::text::TextView;
@@ -25,6 +25,7 @@ impl Sheet {
     fn errand(&self, index: usize, errand: &Errand, cx: &mut Context<Self>) -> Div {
         let state = match &errand.end {
             None if !errand.asks.is_empty() => note("sua vez"),
+            None if errand.kind == Kind::Process => note(ui::ripple("rodando")),
             None => note(ui::ripple(work::doing(errand.step.as_ref()))),
             Some(End::Done(_)) => note("terminou"),
             Some(End::Stopped) => note("parou"),
@@ -55,9 +56,12 @@ impl Sheet {
                     }))
             })
             .child(
-                Icon::from(Glyph::Branch)
-                    .size(theme::size(15.))
-                    .text_color(rgb(theme::FADED)),
+                Icon::from(match errand.kind {
+                    Kind::Agent => Glyph::Branch,
+                    Kind::Process => Glyph::Terminal,
+                })
+                .size(theme::size(15.))
+                .text_color(rgb(theme::FADED)),
             )
             .child(div().font_medium().child(errand.title.clone()))
             .child(state.flex_1().min_w_0().truncate())

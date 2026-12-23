@@ -5,8 +5,8 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use about_core::agent::{
-    Agent, Ask, Brief, Call, End, Event, Face, Fault, Mode, News, Offer, Sink, Start, Step, Talk,
-    Tool,
+    Agent, Ask, Brief, Call, End, Event, Face, Fault, Kind, Mode, News, Offer, Sink, Start, Step,
+    Talk, Tool,
 };
 use about_core::context::Context as Note;
 use about_core::store::{Place, Store as _};
@@ -1118,7 +1118,7 @@ fn a_background_agent_asks_and_reports_while_you_go_on(cx: &mut TestAppContext) 
     let room = Room::new();
     let mut desk = open(&room, cx);
     desk.write("compare os bancos");
-    desk.say(errand(News::Began("Comparar bancos".into())));
+    desk.say(errand(News::Began(Kind::Agent, "Comparar bancos".into())));
     desk.say(Event::Text("Abri um agente.".into()));
     desk.say(Event::Done);
     desk.say(errand(News::Ask(Ask {
@@ -1155,7 +1155,7 @@ fn a_background_agent_stops_alone(cx: &mut TestAppContext) {
     let room = Room::new();
     let mut desk = open(&room, cx);
     desk.write("compare os bancos");
-    desk.say(errand(News::Began("Comparar bancos".into())));
+    desk.say(errand(News::Began(Kind::Agent, "Comparar bancos".into())));
     desk.say(Event::Done);
     desk.click(("errand-end", 0usize));
     assert_eq!(desk.fake.0.borrow().ended, ["t1"]);
@@ -1201,6 +1201,27 @@ fn a_branch_copies_the_conversation_and_leaves_it_alone(cx: &mut TestAppContext)
     let sent = desk.sent()[1].clone();
     assert!(sent.contains("subsessão temporária"), "{sent}");
     let rails = desk.cx.update(|window, _| window.find_all("rail").len());
+#[gpui_kit::test]
+fn a_background_process_shows_while_it_runs(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("compile");
+    desk.say(errand(News::Began(Kind::Process, "Compilar".into())));
+    desk.say(Event::Done);
+    let sign = |desk: &mut Bench| {
+        let session = desk.at().id();
+        desk.desk
+            .read_with(desk.cx, |desk, cx| desk.sign(session, cx))
+    };
+    assert!(sign(&mut desk) == super::Sign::Working);
+    assert!(desk.shows(("errand", 0usize)));
+    desk.click(("errand-end", 0usize));
+    assert_eq!(desk.fake.0.borrow().ended, ["t1"]);
+    desk.say(errand(News::Ended(End::Stopped)));
+    assert!(!desk.shows(("errand", 0usize)));
+    assert!(sign(&mut desk) != super::Sign::Working);
+}
+
     assert_eq!(rails, 1);
     desk.say(Event::Text("Confere a cada minuto.".into()));
     desk.say(Event::Done);
@@ -1587,7 +1608,7 @@ fn closing_warns_while_a_session_is_working(cx: &mut TestAppContext) {
     desk.cx.run_until_parked();
     desk.click("cancel");
     desk.click("allow");
-    desk.say(errand(News::Began("Comparar bancos".into())));
+    desk.say(errand(News::Began(Kind::Agent, "Comparar bancos".into())));
     desk.say(Event::Done);
     assert!(!desk.cx.simulate_close());
     desk.cx.run_until_parked();
@@ -1724,7 +1745,7 @@ fn requests_of_every_session_wait_in_line_in_the_sidebar(cx: &mut TestAppContext
         })
     };
     desk.write("um");
-    desk.say(errand(News::Began("Olhar".into())));
+    desk.say(errand(News::Began(Kind::Agent, "Olhar".into())));
     desk.say(request("a1"));
     desk.say(request("a2"));
     desk.cx.simulate_keystrokes("ctrl-n");

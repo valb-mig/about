@@ -87,6 +87,8 @@ A subsessão do usuário nasce de uma sessão, pelo botão no canto direito da b
 
 A subsessão do agente é um agente de fundo dele, um `Errand`. Vive dentro da conversa que o abriu, e por isso aparece como uma linha no tópico: o que faz agora, o pedido de permissão, o botão de parar e, no fim, o relatório. Quando ele termina, o Claude volta a falar sozinho (`Event::Woke`), e a fala entra no mesmo tópico.
 
+Um comando que o agente deixa rodando em segundo plano também é um `Errand`, do tipo `Process`: a linha diz o que é, tem o botão de parar e some quando ele termina, porque aí o agente volta e conta o resultado.
+
 ## Pausar
 
 Pausar interrompe o turno e guarda onde parou; retomar pede para o agente continuar, e o texto segue na mesma resposta. Um comando interrompido no meio pode ter ficado pela metade. Fechar o app guarda a resposta parcial.

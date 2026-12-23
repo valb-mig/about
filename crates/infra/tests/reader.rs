@@ -1,4 +1,4 @@
-use about_core::agent::{End, Event, News, Step};
+use about_core::agent::{End, Event, Kind, News, Step};
 use about_infra::claude::Reader;
 
 fn read(lines: &[&str]) -> Vec<Event> {
@@ -88,7 +88,7 @@ fn a_background_agent_has_its_own_news() {
     let news = |news| [Event::Errand("t1".into(), news)];
     assert_eq!(
         reader.read(started),
-        news(News::Began("Comparar bancos".into()))
+        news(News::Began(Kind::Agent, "Comparar bancos".into()))
     );
     assert_eq!(
         reader.read(step),
@@ -105,6 +105,21 @@ fn a_background_agent_has_its_own_news() {
         reader.read(r#"{"type":"system","subtype":"init"}"#),
         [Event::Woke]
     );
+}
+
+#[test]
+fn a_background_command_has_its_own_news() {
+    let mut reader = Reader::default();
+    let started = r#"{"type":"system","subtype":"task_started","task_id":"b1","tool_use_id":"toolu_1","description":"Espera curta","is_backgrounded":true,"task_type":"local_bash"}"#;
+    let front = started.replace("true", "false").replace("b1", "b2");
+    let ended = r#"{"type":"system","subtype":"task_notification","task_id":"b1","tool_use_id":"toolu_1","status":"completed","summary":"Background command completed"}"#;
+    let began = News::Began(Kind::Process, "Espera curta".into());
+    assert!(reader.read(&front).is_empty());
+    assert_eq!(reader.read(started), [Event::Errand("b1".into(), began)]);
+    assert!(matches!(
+        &reader.read(ended)[..],
+        [Event::Errand(_, News::Ended(End::Done(_)))]
+    ));
 }
 
 #[test]
