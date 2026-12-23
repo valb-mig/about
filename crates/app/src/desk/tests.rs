@@ -199,6 +199,15 @@ impl Bench<'_> {
         })
     }
 
+    fn list(&mut self) -> Vec<(String, String, bool)> {
+        self.desk.read_with(self.cx, |desk, cx| {
+            let sheet = desk.known(desk.at.id(), cx).unwrap();
+            let entries = sheet.read(cx).entries(cx).into_iter();
+            let entries = entries.map(|entry| (entry.name, entry.fact, entry.held));
+            entries.collect()
+        })
+    }
+
     fn draft(&mut self) -> String {
         self.desk.read_with(self.cx, |desk, cx| {
             let sheet = desk.known(desk.at.id(), cx).unwrap();
@@ -306,8 +315,58 @@ fn the_stop_button_stops_and_the_queue_waits(cx: &mut TestAppContext) {
     assert_eq!(desk.fake.0.borrow().stops, 1);
     desk.say(Event::Stopped);
     assert_eq!(desk.sent(), ["um"]);
+    desk.pick(0);
     desk.click("resume");
     assert_eq!(desk.sent(), ["um", "dois"]);
+}
+
+#[gpui_kit::test]
+fn a_waiting_topic_is_listed_and_opens_before_it_goes(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.cx.simulate_resize(size(px(1800.), px(900.)));
+    desk.cx.run_until_parked();
+    desk.write("um");
+    desk.write("dois");
+    desk.write("três");
+    assert_eq!(
+        desk.list(),
+        [
+            ("três".into(), "na fila".into(), true),
+            ("dois".into(), "na fila".into(), true),
+            ("um".into(), "trabalhando".into(), false),
+        ]
+    );
+    let waiting = ("waiting", 0usize);
+    assert!(desk.shows(("entry", 0usize)) && !desk.shows(waiting));
+    desk.click(("index", 0usize));
+    assert!(desk.shows(waiting) && !desk.shows("resume"));
+    assert!(!desk.shows(("entry", 0usize)));
+    desk.say(Event::Stopped);
+    assert_eq!(desk.list()[0].1, "pendente");
+    desk.click("resume");
+    assert_eq!(desk.sent(), ["um", "três"]);
+    assert!(desk.shows(("entry", 1usize)) && !desk.shows(waiting));
+
+    desk.click(("index", 0usize));
+    assert!(desk.shows(waiting));
+    desk.say(Event::Done);
+    assert_eq!(desk.sent(), ["um", "três", "dois"]);
+    assert!(desk.shows(("entry", 2usize)) && !desk.shows(waiting));
+    assert!(desk.list().iter().all(|(_, _, held)| !held));
+}
+
+#[gpui_kit::test]
+fn typing_over_a_waiting_topic_starts_another(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("um");
+    desk.write("dois");
+    desk.pick(0);
+    assert!(desk.shows(("waiting", 0usize)) && !desk.shows("send"));
+    desk.cx.simulate_keystrokes("t");
+    assert!(desk.shows("send"));
+    assert_eq!(desk.draft(), "t");
 }
 
 #[gpui_kit::test]
@@ -341,7 +400,9 @@ fn a_closed_agent_is_opened_again(cx: &mut TestAppContext) {
     desk.write("um");
     desk.say(Event::Closed);
     desk.write("dois");
-    assert_eq!(desk.sent(), ["um", "dois"]);
+    let sent = desk.sent();
+    assert_eq!(sent.len(), 2);
+    assert!(sent[1].contains("Não o retome aqui") && sent[1].ends_with("dois"));
 }
 
 #[gpui_kit::test]
@@ -1761,4 +1822,52 @@ fn the_text_grows_and_shrinks_and_stays_so_next_time(cx: &mut TestAppContext) {
     cx.update(|cx| theme::resize(100, cx));
     let mut again = open(&room, cx);
     assert!(near(tall(&mut again), 0.7));
+}
+
+#[gpui_kit::test]
+fn a_request_cut_by_closing_the_app_waits_in_its_topic(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("um");
+    desk.say(Event::Step(Step::Read("nota.txt".into())));
+    desk.write("na fila");
+    let (spot, place) = (
+        desk.at(),
+        Place {
+            profile: desk.profile(),
+            thread: desk.at().thread(),
+        },
+    );
+    let saved = Disk::new(&room.0).sessions(place).unwrap().remove(0);
+    assert_eq!((saved.queue.len(), saved.left.len()), (1, 1));
+    desk.sheet(|sheet, cx| sheet.leave(cx));
+
+    let mut again = open(&room, cx);
+    let whole = again.desk.clone();
+    again
+        .cx
+        .update(|window, cx| whole.update(cx, |desk, cx| desk.go(spot, window, cx)));
+    let list = again.list();
+    let facts = list.iter().map(|(_, fact, held)| (fact.as_str(), *held));
+    assert_eq!(
+        facts.collect::<Vec<_>>(),
+        [("pendente", true), ("interrompido", true)]
+    );
+    assert!(again.shows("retake") && !again.shows("resume"));
+    again.click("retake");
+    assert!(!again.shows("retake"));
+    let sent = again.sent();
+    assert!(sent[0].ends_with("Continue de onde parou."), "{sent:?}");
+    again.say(Event::Text("pronto".into()));
+    again.say(Event::Done);
+    assert_eq!(
+        again.turns()[..3],
+        ["um", "Continue de onde parou.", "pronto"]
+    );
+    let saved = Disk::new(&room.0).sessions(place).unwrap().remove(0);
+    assert!(saved.queue.is_empty());
+    assert_eq!(saved.left.len(), 1);
+    again.say(Event::Done);
+    let saved = Disk::new(&room.0).sessions(place).unwrap().remove(0);
+    assert!(saved.left.is_empty());
 }

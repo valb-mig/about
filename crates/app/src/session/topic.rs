@@ -36,7 +36,10 @@ impl Sheet {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let shown = self.shown().filter(|_| !self.composing())?;
-        let index = self.topics.iter().position(|topic| topic.id == shown)?;
+        let Some(index) = self.topics.iter().position(|topic| topic.id == shown) else {
+            let page = turn::entry(ui::user()).children(self.waiting(shown, cx));
+            return Some(ui::rise(ElementId::Uuid(shown), page.pb_12()));
+        };
         let (topic, newest) = (self.topics[index].clone(), index == 0);
         let answer = self.answer_field(&topic, window, cx);
         let first = topic.turns[0];
@@ -76,9 +79,10 @@ impl Sheet {
             .pb_12()
             .children(entries)
             .children(activity)
+            .children(self.interrupted(id, cx))
             .children(self.errands_of(id, cx))
             .children(self.proposals(id, cx))
-            .children(self.waiting(Some(id), cx).map(|queue| queue.pt_10()))
+            .children(self.waiting(id, cx).map(|queue| queue.pt_10()))
             .child(answer);
         Some(ui::rise(ElementId::Uuid(id), page))
     }

@@ -33,7 +33,7 @@ pub enum State {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Queued {
     pub text: String,
-    pub topic: Option<Uuid>,
+    pub topic: Uuid,
 }
 
 #[derive(Debug, Default)]
@@ -47,13 +47,16 @@ pub struct Session {
     errands: Vec<Errand>,
     ended: Option<Uuid>,
     waking: Option<Uuid>,
+    left: Vec<Uuid>,
     tools: Vec<Step>,
 }
 
 impl Session {
-    pub fn restore(turns: Vec<Turn>) -> Self {
+    pub fn restore(turns: Vec<Turn>, queue: Vec<Queued>, left: Vec<Uuid>) -> Self {
         Self {
             turns,
+            queue: queue.into(),
+            left,
             ..Self::default()
         }
     }
@@ -85,6 +88,24 @@ impl Session {
         &self.queue
     }
 
+    pub fn left(&self, topic: Uuid) -> bool {
+        self.left.contains(&topic) && !self.queued(topic)
+    }
+
+    pub fn queued(&self, topic: Uuid) -> bool {
+        self.queue.iter().any(|queued| queued.topic == topic)
+    }
+
+    pub fn began(&self, topic: Uuid) -> bool {
+        self.turns.iter().any(|turn| turn.topic == topic)
+    }
+
+    pub fn unfinished(&self) -> Vec<Uuid> {
+        let now = self.current().filter(|_| !self.idle());
+        let now = now.filter(|topic| !self.left.contains(topic));
+        self.left.iter().copied().chain(now).collect()
+    }
+
     pub fn errands(&self) -> &[Errand] {
         &self.errands
     }
@@ -104,7 +125,7 @@ impl Session {
         }
         let queued = Queued {
             text: text.to_owned(),
-            topic,
+            topic: topic.unwrap_or_else(Uuid::now_v7),
         };
         if self.idle() || self.state == State::Paused {
             return Some(self.begin(queued));
@@ -207,6 +228,19 @@ impl Session {
         Some(PROCEED.to_owned())
     }
 
+    pub fn retake(&mut self, topic: Uuid) -> Option<String> {
+        self.write(PROCEED, Some(topic))
+    }
+
+    pub fn dismiss(&mut self, topic: Uuid) {
+        self.left.retain(|item| *item != topic);
+    }
+
+    pub fn leave(&mut self) {
+        self.left = self.unfinished();
+        self.halt();
+    }
+
     pub fn halt(&mut self) {
         self.asks.clear();
         self.pausing = false;
@@ -214,14 +248,15 @@ impl Session {
     }
 
     pub fn fail(&mut self, why: String) {
-        self.asks.clear();
         self.fault = Some(why);
-        self.pausing = false;
-        self.state = State::Idle;
+        self.leave();
     }
 
-    pub fn resume(&mut self) -> Option<String> {
-        if self.idle() { self.next() } else { None }
+    pub fn resume(&mut self, topic: Uuid) -> Option<String> {
+        let mut queue = self.queue.iter().filter(|_| self.idle());
+        let index = queue.position(|queued| queued.topic == topic)?;
+        let queued = self.queue.remove(index)?;
+        Some(self.begin(queued))
     }
 
     fn again(&self) -> Option<String> {
@@ -289,32 +324,53 @@ impl Session {
         Some(self.begin(queued))
     }
 
+    fn current(&self) -> Option<Uuid> {
+        self.waking.or(self.turns.last().map(|turn| turn.topic))
+    }
+
     fn begin(&mut self, Queued { text, topic }: Queued) -> String {
+        self.left = self.unfinished();
         self.fault = None;
         self.pausing = false;
         self.waking = None;
         self.tools.clear();
         let sent = self.place(&text, topic);
-        let topic = topic.unwrap_or_else(Uuid::now_v7);
+        self.dismiss(topic);
         self.turns.push(Turn::new(topic, Voice::User, text));
         self.state = State::Working(None);
         sent
     }
 
-    fn place(&self, text: &str, topic: Option<Uuid>) -> String {
+    fn place(&self, text: &str, topic: Uuid) -> String {
         let Some(last) = self.turns.last() else {
             return text.to_owned();
         };
-        match topic {
-            Some(topic) if topic == last.topic => text.to_owned(),
-            Some(topic) => {
-                let first = self.turns.iter().find(|turn| turn.topic == topic);
-                let name = first.map(|turn| head::cut(&turn.text, NAME));
-                let name = name.unwrap_or_default().replace('\n', " ");
-                format!("[about] Voltando ao tópico que começou com: {name}\n\n{text}")
-            }
-            None => format!("[about] Novo tópico na mesma sessão.\n\n{text}"),
+        if topic == last.topic {
+            return text.to_owned();
         }
+        let rest = self.apart(last.topic);
+        if self.began(topic) {
+            let name = self.name(topic);
+            format!("[about] Voltando ao tópico que começou com: {name}{rest}\n\n{text}")
+        } else {
+            format!("[about] Novo tópico na mesma sessão.{rest}\n\n{text}")
+        }
+    }
+
+    fn apart(&self, topic: Uuid) -> String {
+        if !self.left.contains(&topic) {
+            return String::new();
+        }
+        let name = self.name(topic);
+        format!(
+            "\n[about] O trabalho do tópico anterior foi interrompido e continua pendente lá. Não o retome aqui: responda só à mensagem abaixo. Ele começou com: {name}"
+        )
+    }
+
+    fn name(&self, topic: Uuid) -> String {
+        let first = self.turns.iter().find(|turn| turn.topic == topic);
+        let name = first.map(|turn| head::cut(&turn.text, NAME));
+        name.unwrap_or_default().replace('\n', " ")
     }
 
     fn reply(&mut self) -> &mut String {

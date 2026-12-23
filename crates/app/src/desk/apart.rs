@@ -228,8 +228,8 @@ impl Desk {
         let rows = sheet.read(cx).entries(cx).into_iter().enumerate();
         let rows = rows.map(|(index, entry)| {
             let (sheet, topic) = (sheet.clone(), entry.topic);
-            div()
-                .id(("topic", index))
+            entry
+                .paint(div().id(("topic", index)), theme::HOVER)
                 .test_support()
                 .h(theme::size(30.))
                 .px_2()
@@ -239,11 +239,19 @@ impl Desk {
                 .cursor_pointer()
                 .text_size(theme::size(14.))
                 .text_color(rgb(theme::GRAPHITE))
-                .hover(|style| style.bg(rgb(theme::HOVER)))
                 .when(entry.here, |this| {
                     this.font_medium().text_color(rgb(theme::INK))
                 })
-                .child(div().min_w_0().truncate().child(entry.name))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .child(entry.name.clone()),
+                )
+                .when(entry.held, |this| {
+                    this.child(entry.status().flex_none().pl_2())
+                })
                 .on_click(move |_, window, cx| {
                     sheet.update(cx, |sheet, cx| sheet.visit(topic, window, cx));
                 })

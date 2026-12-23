@@ -42,7 +42,6 @@ impl Sheet {
                 div()
                     .pt_8()
                     .children(self.fault().map(|fault| fault.pb_8()))
-                    .children(self.waiting(None, cx).map(|queue| queue.pb_16()))
                     .into_any_element(),
             ),
         };
@@ -125,6 +124,33 @@ impl Sheet {
         }
     }
 
+    pub(super) fn interrupted(&self, topic: Uuid, cx: &mut Context<Self>) -> Option<Div> {
+        let act = |id: &'static str, glyph: Glyph, tip: &'static str| {
+            let button = Button::new(id).ghost().small().icon(Icon::from(glyph));
+            button.tooltip(tip)
+        };
+        self.session.left(topic).then(|| {
+            div()
+                .pt_8()
+                .flex()
+                .items_center()
+                .gap_2()
+                .child(
+                    work::line("Interrompido antes de terminar")
+                        .flex_1()
+                        .min_w_0(),
+                )
+                .child(
+                    act("retake", Glyph::Play, "Retomar")
+                        .on_click(cx.listener(move |sheet, _, _, cx| sheet.retake(topic, cx))),
+                )
+                .child(
+                    act("dismiss", Glyph::Close, "Dispensar")
+                        .on_click(cx.listener(move |sheet, _, _, cx| sheet.dismiss(topic, cx))),
+                )
+        })
+    }
+
     pub(super) fn activity(&self, cx: &mut Context<Self>) -> Option<Div> {
         let doing = self.doing(cx).or_else(|| self.asking(cx))?;
         let speaking =
@@ -148,29 +174,34 @@ impl Sheet {
         Some(work::asking(ask, "ask", reply, cx))
     }
 
-    pub(super) fn waiting(&self, topic: Option<Uuid>, cx: &mut Context<Self>) -> Option<Div> {
-        let queue = self.session.queue();
-        let mine = queue.iter().filter(|queued| queued.topic == topic);
-        let mut texts = mine.map(|queued| queued.text.clone()).collect::<Vec<_>>();
-        if topic.is_none() {
-            texts.reverse();
-        }
-        let first = queue.front().is_some_and(|queued| queued.topic == topic);
+    pub(super) fn waiting(&self, topic: Uuid, cx: &mut Context<Self>) -> Option<Div> {
+        let queue = self.session.queue().iter();
+        let mine = queue.filter(|queued| queued.topic == topic);
+        let texts = mine.map(|queued| queued.text.clone()).collect::<Vec<_>>();
         (!texts.is_empty()).then(|| {
             div()
                 .flex()
                 .flex_col()
                 .items_start()
                 .gap_2()
-                .children(texts.into_iter().map(|text| {
-                    turn::written(div())
-                        .text_color(rgb(theme::FADED))
-                        .child(text)
+                .children(texts.into_iter().enumerate().map(|(index, text)| {
+                    div()
+                        .id(("waiting", index))
+                        .test_support()
+                        .w_full()
+                        .flex()
+                        .flex_col()
+                        .gap_2()
+                        .child(
+                            turn::written(div())
+                                .text_color(rgb(theme::FADED))
+                                .child(text),
+                        )
                 }))
-                .child(if self.session.idle() && first {
+                .child(if self.session.idle() {
                     Button::new("resume")
                         .label("Enviar agora")
-                        .on_click(cx.listener(|sheet, _, _, cx| sheet.resume(cx)))
+                        .on_click(cx.listener(move |sheet, _, _, cx| sheet.resume(topic, cx)))
                         .into_any_element()
                 } else {
                     note("Vai quando o agente terminar").into_any_element()
@@ -227,9 +258,8 @@ impl Sheet {
                             .primary()
                             .disabled(blank)
                             .label(match self.session.state() {
-                                State::Idle => "Enviar",
+                                State::Idle | State::Paused => "Enviar",
                                 _ if self.tight() => "Enviar",
-                                State::Paused => "Enviar e retomar",
                                 _ => "Enviar em seguida",
                             })
                             .on_click(cx.listener(|sheet, _, window, cx| sheet.submit(window, cx))),

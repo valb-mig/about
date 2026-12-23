@@ -55,10 +55,30 @@ fn stopping_holds_the_queue_until_resumed() {
     session.write("dois", None);
     assert_eq!(session.apply(Event::Stopped), None);
     assert!(session.idle());
+    let topic = session.queue()[0].topic;
     assert_eq!(
-        session.resume(),
+        session.resume(topic),
         Some("[about] Novo tópico na mesma sessão.\n\ndois".into())
     );
+}
+
+#[test]
+fn a_waiting_topic_keeps_its_place_and_may_go_first() {
+    let mut session = Session::default();
+    session.write("um", None);
+    session.write("dois", None);
+    session.write("três", None);
+    let [second, third] = [0, 1].map(|index| session.queue()[index].topic);
+    assert!(session.queued(third) && !session.began(third));
+    assert_eq!(session.resume(third), None);
+    session.apply(Event::Stopped);
+    let sent = session.resume(third).unwrap();
+    assert!(sent.ends_with("\n\ntrês"), "{sent}");
+    assert_eq!(session.turns()[1].topic, third);
+    assert!(session.began(third) && !session.queued(third));
+    let sent = session.apply(Event::Done).unwrap();
+    assert!(sent.starts_with("[about] Novo tópico"), "{sent}");
+    assert_eq!(session.turns()[2].topic, second);
 }
 
 #[test]
@@ -121,10 +141,14 @@ fn a_head_takes_its_title_from_the_first_text() {
 
 #[test]
 fn a_lost_conversation_is_told_again() {
-    let mut session = Session::restore(vec![
-        Turn::new(Uuid::now_v7(), Voice::User, "a palavra é bule".into()),
-        Turn::new(Uuid::now_v7(), Voice::Agent, "ok".into()),
-    ]);
+    let mut session = Session::restore(
+        vec![
+            Turn::new(Uuid::now_v7(), Voice::User, "a palavra é bule".into()),
+            Turn::new(Uuid::now_v7(), Voice::Agent, "ok".into()),
+        ],
+        Vec::new(),
+        Vec::new(),
+    );
     session.write("qual a palavra?", None);
     let text = session.apply(Event::Lost).unwrap();
     assert!(text.contains("a palavra é bule"));
@@ -286,4 +310,61 @@ fn a_reply_keeps_the_tools_it_used() {
     let tools = |index: usize| session.turns()[index].tools.clone();
     assert_eq!(tools(1), [Step::Read("a.md".into()), Step::Peers]);
     assert_eq!(tools(3), [Step::Web("gpui.rs".into())]);
+}
+
+#[test]
+fn work_cut_by_closing_stays_pending_in_its_own_topic() {
+    let mut session = Session::default();
+    session.write("primeiro pedido", None);
+    session.write("na fila", None);
+    let first = session.turns()[0].topic;
+    assert_eq!(session.unfinished(), [first]);
+    session.leave();
+
+    let queue = session.queue().iter().cloned().collect();
+    let mut again = Session::restore(session.turns().to_vec(), queue, session.unfinished());
+    assert!(again.idle() && again.left(first));
+    assert_eq!(again.queue()[0].text, "na fila");
+
+    let sent = again.write("outro pedido", None).unwrap();
+    assert!(sent.contains("Não o retome aqui"), "{sent}");
+    assert!(sent.contains("começou com: primeiro pedido"), "{sent}");
+    assert!(sent.ends_with("\n\noutro pedido"), "{sent}");
+    again.apply(Event::Text("feito".into()));
+    assert_ne!(again.turns()[2].topic, first);
+    assert!(again.left(first));
+
+    let sent = again.apply(Event::Done).unwrap();
+    assert!(!sent.contains("Não o retome aqui"), "{sent}");
+    again.apply(Event::Done);
+    let sent = again.retake(first).unwrap();
+    assert!(sent.starts_with("[about] Voltando ao tópico que começou com: primeiro pedido"));
+    again.apply(Event::Text("agora sim".into()));
+    assert_eq!(again.turns().last().unwrap().topic, first);
+    assert!(!again.left(first));
+}
+
+#[test]
+fn a_paused_topic_is_left_pending_by_another_one() {
+    let mut session = Session::default();
+    session.write("um", None);
+    let first = session.turns()[0].topic;
+    session.pause();
+    session.apply(Event::Stopped);
+    let sent = session.write("dois", None).unwrap();
+    assert!(sent.contains("Não o retome aqui"), "{sent}");
+    assert!(session.left(first));
+    session.dismiss(first);
+    assert!(!session.left(first));
+}
+
+#[test]
+fn stopping_leaves_nothing_pending() {
+    let mut session = Session::default();
+    session.write("um", None);
+    session.apply(Event::Stopped);
+    assert!(session.unfinished().is_empty());
+    session.write("dois", None);
+    session.apply(Event::Closed);
+    assert_eq!(session.unfinished(), [session.turns()[1].topic]);
 }

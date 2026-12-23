@@ -3,7 +3,6 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use super::sheet::Sheet;
-use super::view::note;
 use crate::theme;
 
 const NEAR: Pixels = px(4.);
@@ -74,7 +73,7 @@ impl Sheet {
                 .items_center()
                 .child(
                     div()
-                        .h(px(2.))
+                        .h(if entry.held { px(4.) } else { px(2.) })
                         .w(if entry.here { px(18.) } else { px(12.) })
                         .rounded_full()
                         .bg(rgb(entry.hue.unwrap_or(rest))),
@@ -87,8 +86,8 @@ impl Sheet {
         let entries = self.entries(cx).into_iter().enumerate();
         let names = entries.map(|(index, entry)| {
             let topic = entry.topic;
-            div()
-                .id(("stop", index))
+            entry
+                .paint(div().id(("stop", index)), theme::DESK)
                 .test_support()
                 .flex()
                 .flex_none()
@@ -100,15 +99,23 @@ impl Sheet {
                 .cursor_pointer()
                 .text_size(theme::size(14.))
                 .text_color(rgb(theme::GRAPHITE))
-                .hover(|style| style.bg(rgb(theme::DESK)))
                 .when(entry.here, |this| {
                     this.font_medium().text_color(rgb(theme::INK))
                 })
-                .child(div().flex_1().min_w_0().truncate().child(entry.name))
-                .when(topic.is_none(), |this| this.child(note(entry.fact)))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .child(entry.name.clone()),
+                )
+                .when(topic.is_none() || entry.held, |this| {
+                    this.child(entry.status().flex_none())
+                })
                 .children(
                     entry
                         .hue
+                        .filter(|_| !entry.held)
                         .map(|color| div().flex_none().size(px(6.)).rounded_full().bg(rgb(color))),
                 )
                 .on_click(cx.listener(move |sheet, _, window, cx| sheet.visit(topic, window, cx)))

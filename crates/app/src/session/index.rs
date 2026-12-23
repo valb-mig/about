@@ -13,6 +13,7 @@ use crate::ui::{Glyph, ago};
 enum Pulse {
     Working,
     Yours,
+    Held(&'static str),
 }
 
 pub struct Entry {
@@ -21,6 +22,27 @@ pub struct Entry {
     pub fact: String,
     pub here: bool,
     pub hue: Option<u32>,
+    pub held: bool,
+}
+
+impl Entry {
+    pub fn paint<E: InteractiveElement + Styled>(&self, row: E, over: u32) -> E {
+        let (base, over) = match (self.held, self.here) {
+            (true, true) => (Some(theme::WORK_FIRM), theme::WORK_FIRM),
+            (true, false) => (Some(theme::WORK_SOFT), theme::WORK_FIRM),
+            (false, _) => (None, over),
+        };
+        let row = match base {
+            Some(base) => row.bg(rgb(base)),
+            None => row,
+        };
+        row.hover(|style| style.bg(rgb(over)))
+    }
+
+    pub fn status(&self) -> Div {
+        let color = if self.held { theme::WORK } else { theme::FADED };
+        note(self.fact.clone()).text_color(rgb(color))
+    }
 }
 
 impl Sheet {
@@ -31,7 +53,18 @@ impl Sheet {
             _ if errands.clone().any(|errand| !errand.asks.is_empty()) => Some(Pulse::Yours),
             State::Working(_) if index == 0 => Some(Pulse::Working),
             _ if errands.any(Errand::running) => Some(Pulse::Working),
+            State::Paused if index == 0 => Some(Pulse::Held("pausado")),
+            _ if self.session.queued(topic) => Some(Pulse::Held(self.line())),
+            _ if self.session.left(topic) => Some(Pulse::Held("interrompido")),
             _ => None,
+        }
+    }
+
+    fn line(&self) -> &'static str {
+        if self.session.idle() {
+            "pendente"
+        } else {
+            "na fila"
         }
     }
 
@@ -41,6 +74,7 @@ impl Sheet {
         match self.pulse(index, topic.id) {
             Some(Pulse::Yours) => "sua vez".to_owned(),
             Some(Pulse::Working) => "trabalhando".to_owned(),
+            Some(Pulse::Held(why)) => why.to_owned(),
             None if self.drafted(topic.id, cx) => "rascunho".to_owned(),
             None => ago(last),
         }
@@ -57,26 +91,37 @@ impl Sheet {
             fact: if text.is_empty() { "vazio" } else { "rascunho" }.to_owned(),
             here: self.composing(),
             hue: None,
+            held: false,
+        });
+        let queue = self.session.queue().iter().rev();
+        let queue = queue.filter(|queued| !self.session.began(queued.topic));
+        let queue = queue.map(|queued| Entry {
+            topic: Some(queued.topic),
+            name: flat(&queued.text),
+            fact: self.line().to_owned(),
+            here: shown == Some(queued.topic),
+            hue: Some(theme::WORK),
+            held: true,
         });
         let topics = self.topics.iter().enumerate().map(|(index, topic)| {
-            let text = &self.session.turns()[topic.turns[0]].text;
+            let pulse = self.pulse(index, topic.id);
             Entry {
                 topic: Some(topic.id),
-                name: text.split_whitespace().collect::<Vec<_>>().join(" "),
+                name: flat(&self.session.turns()[topic.turns[0]].text),
                 fact: self.fact(index, topic, cx),
                 here: shown == Some(topic.id),
-                hue: self.pulse(index, topic.id).map(|pulse| match pulse {
-                    Pulse::Working => theme::WORK,
+                held: matches!(pulse, Some(Pulse::Held(_))),
+                hue: pulse.map(|pulse| match pulse {
+                    Pulse::Working | Pulse::Held(_) => theme::WORK,
                     Pulse::Yours => theme::PENCIL,
                 }),
             }
         });
-        fresh.into_iter().chain(topics).collect()
+        fresh.into_iter().chain(queue).chain(topics).collect()
     }
 
     fn sketch(&self, cx: &App) -> Option<String> {
-        let text = self.compose.read(cx).value();
-        let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        let text = flat(&self.compose.read(cx).value());
         (self.started() && (self.composing() || !text.is_empty())).then_some(text)
     }
 
@@ -97,8 +142,13 @@ impl Sheet {
         let rows = self.entries(cx).into_iter().enumerate();
         let rows = rows.map(|(index, entry)| {
             let topic = entry.topic;
-            div()
-                .id(("index", index))
+            let over = if entry.here {
+                theme::DESK
+            } else {
+                theme::HOVER_SOFT
+            };
+            entry
+                .paint(div().id(("index", index)), over)
                 .test_support()
                 .flex()
                 .flex_col()
@@ -111,15 +161,16 @@ impl Sheet {
                 .line_height(theme::size(20.))
                 .text_color(rgb(theme::GRAPHITE))
                 .when(entry.here, |this| {
-                    this.bg(rgb(theme::DESK))
-                        .font_medium()
-                        .text_color(rgb(theme::INK))
+                    this.font_medium().text_color(rgb(theme::INK))
                 })
-                .when(!entry.here, |this| {
-                    this.hover(|style| style.bg(rgb(theme::HOVER_SOFT)))
-                })
-                .child(div().line_clamp(2).text_ellipsis().child(entry.name))
-                .child(note(entry.fact))
+                .when(entry.here && !entry.held, |this| this.bg(rgb(theme::DESK)))
+                .child(
+                    div()
+                        .line_clamp(2)
+                        .text_ellipsis()
+                        .child(entry.name.clone()),
+                )
+                .child(entry.status())
                 .on_click(cx.listener(move |sheet, _, window, cx| sheet.visit(topic, window, cx)))
         });
         div()
@@ -140,4 +191,8 @@ impl Sheet {
             )
             .children(rows.collect::<Vec<_>>())
     }
+}
+
+fn flat(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }

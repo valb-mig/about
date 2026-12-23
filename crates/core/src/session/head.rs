@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use uuid::Uuid;
 
-use super::{Origin, Turn, Voice};
+use super::{Origin, Queued, Turn, Voice};
 use crate::agent::Tuning;
 use crate::context::Known;
 
@@ -21,6 +21,8 @@ pub struct Head {
     pub hidden: Vec<PathBuf>,
     pub contexts: Vec<Uuid>,
     pub known: Vec<Known>,
+    pub queue: Vec<Queued>,
+    pub left: Vec<Uuid>,
     pub updated: u64,
     pub excerpt: Option<(Voice, String)>,
 }
@@ -38,6 +40,8 @@ impl Head {
             hidden: Vec::new(),
             contexts: Vec::new(),
             known: Vec::new(),
+            queue: Vec::new(),
+            left: Vec::new(),
             updated: 0,
             excerpt: None,
         }

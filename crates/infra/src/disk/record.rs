@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use about_core::agent::{Effort, Mode, Step, Tuning};
 use about_core::context::{Context, Known, Proposal};
 use about_core::profile::Profile;
-use about_core::session::{Head, Origin, Turn, Voice};
+use about_core::session::{Head, Origin, Queued, Turn, Voice};
 use about_core::thread::{Folder, Thread};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -57,6 +57,17 @@ pub struct HeadRecord {
     origin: Option<OriginRecord>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     known: Vec<KnownRecord>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    left: Vec<Uuid>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    queue: Vec<QueuedRecord>,
+}
+
+#[derive(Deserialize, Serialize)]
+struct QueuedRecord {
+    text: String,
+    #[serde(default = "Uuid::now_v7")]
+    topic: Uuid,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -163,6 +174,12 @@ impl HeadRecord {
                 .into_iter()
                 .filter_map(KnownRecord::restore)
                 .collect(),
+            left: self.left,
+            queue: self
+                .queue
+                .into_iter()
+                .map(|QueuedRecord { text, topic }| Queued { text, topic })
+                .collect(),
             attached: self.attached,
             hidden: self.hidden,
             folder: self.folder,
@@ -188,6 +205,15 @@ impl From<&Head> for HeadRecord {
             title: head.title.clone(),
             contexts: head.contexts.clone(),
             known: head.known.iter().map(KnownRecord::from).collect(),
+            left: head.left.clone(),
+            queue: head
+                .queue
+                .iter()
+                .map(|queued| QueuedRecord {
+                    text: queued.text.clone(),
+                    topic: queued.topic,
+                })
+                .collect(),
             attached: head.attached.clone(),
             hidden: head.hidden.clone(),
             agent: head.agent,

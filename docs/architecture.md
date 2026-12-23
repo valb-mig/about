@@ -34,7 +34,7 @@ flowchart LR
 │       │   ├── context.md    nome no título e o texto que vale
 │       │   └── proposal.toml mudança que espera aprovação e a sessão que propôs
 │       └── sessions/<uuid>/
-│           ├── session.toml  título, pasta, trecho, ajuste, contextos ligados, origem da subsessão e id da conversa no agente
+│           ├── session.toml  título, pasta, trecho, ajuste, contextos ligados, fila, tópicos interrompidos, origem da subsessão e id da conversa no agente
 │           ├── log.jsonl     uma fala por linha, com o tópico e as ferramentas usadas
 │           ├── draft.md      texto escrito e não enviado
 │           ├── images/       imagens coladas
@@ -89,6 +89,10 @@ A subsessão do agente é um agente de fundo dele, um `Errand`. Vive dentro da c
 ## Pausar
 
 Pausar interrompe o turno e guarda onde parou; retomar pede para o agente continuar, e o texto segue na mesma resposta. Um comando interrompido no meio pode ter ficado pela metade. Fechar o app guarda a resposta parcial.
+
+Fechar o app, ou o agente cair, no meio de um pedido deixa o tópico pendente: ele aparece como "interrompido", com os botões de retomar e dispensar. Pausar e escrever em outro tópico faz o mesmo. A mensagem seguinte em outro tópico avisa o agente para não misturar os dois. A fila também é guardada e volta parada. Parar é uma escolha do usuário e não deixa nada pendente.
+
+Tópico pendente fica na lista de tópicos, com fundo âmbar e o motivo: "na fila" (vai sozinho), "pendente" (a fila está parada), "pausado" ou "interrompido". A mensagem que vai abrir um tópico já nasce com o id dele, então entra na lista antes de ser enviada: abrir mostra o texto, as imagens e, com o agente parado, "Enviar agora", que manda aquela primeiro.
 
 ## Janelas
 

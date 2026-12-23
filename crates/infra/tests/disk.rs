@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use about_core::agent::{Effort, Mode, Step, Tuning};
 use about_core::context::{Context, Known, Proposal};
 use about_core::profile::Profile;
-use about_core::session::{Head, Origin, Turn, Voice};
+use about_core::session::{Head, Origin, Queued, Turn, Voice};
 use about_core::store::{Place, Store};
 use about_core::thread::Thread;
 use about_infra::disk::Disk;
@@ -87,6 +87,17 @@ fn everything_comes_back_as_it_was() {
     head.attached.push("/etc/hostname".into());
     head.hidden.push("/tmp/citada.png".into());
     head.contexts.push(folder);
+    head.left.push(folder);
+    head.queue = vec![
+        Queued {
+            text: "depois\n\"disso\"".into(),
+            topic: folder,
+        },
+        Queued {
+            text: "outro".into(),
+            topic: Uuid::now_v7(),
+        },
+    ];
     head.origin = Some(Origin {
         session: folder,
         topic: folder,

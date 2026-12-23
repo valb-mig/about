@@ -149,7 +149,7 @@ impl Sheet {
         let scroll = ListState::new(1, ListAlignment::Top, OVERDRAW);
         let mut sheet = Self {
             saved: turns.len(),
-            session: Session::restore(turns),
+            session: Session::restore(turns, head.queue.clone(), head.left.clone()),
             replies: Vec::new(),
             pictures: Vec::new(),
             tuning,
@@ -239,7 +239,7 @@ impl Sheet {
     }
 
     pub(super) fn shown(&self) -> Option<Uuid> {
-        let known = |id: &Uuid| self.topics.iter().any(|topic| topic.id == *id);
+        let known = |id: &Uuid| self.session.began(*id) || self.session.queued(*id);
         let first = self.topics.first().map(|topic| topic.id);
         self.chosen.filter(known).or(first)
     }
@@ -463,6 +463,7 @@ impl Sheet {
         self.moving = true;
         self.deliver(ready, cx);
         self.moving = false;
+        self.keep(cx);
         self.trail.start();
     }
 
@@ -616,7 +617,7 @@ impl Sheet {
 
     pub fn leave(&mut self, cx: &mut Context<Self>) {
         self.talk = None;
-        self.session.halt();
+        self.session.leave();
         self.keep(cx);
         self.save_draft(cx);
     }
@@ -657,6 +658,10 @@ impl Sheet {
     }
 
     fn keep(&mut self, cx: &mut Context<Self>) {
+        let queue = self.session.queue().iter().cloned().collect();
+        let queued = std::mem::replace(&mut self.head.queue, queue) != self.head.queue;
+        let left = self.session.unfinished();
+        let left = std::mem::replace(&mut self.head.left, left) != self.head.left;
         let settled = self.session.settled();
         if settled.len() > self.saved {
             let fresh = &settled[self.saved..];
@@ -666,6 +671,9 @@ impl Sheet {
                 .append(self.place, self.head.id, fresh)
                 .map(|()| self.saved = settled.len())
                 .and_then(|()| self.store.save_session(self.place, &self.head));
+            self.loss = kept.err().map(|loss| loss.to_string());
+        } else if queued || left {
+            let kept = self.store.save_session(self.place, &self.head);
             self.loss = kept.err().map(|loss| loss.to_string());
         }
         cx.emit(Noted::Changed);
@@ -791,9 +799,12 @@ impl Sheet {
 
     pub fn insert(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
         let shown = self.shown().filter(|_| !self.composing());
-        let field = match shown {
+        let field = match shown.filter(|topic| self.session.began(*topic)) {
             Some(topic) => self.editor(topic, window, cx).input.clone(),
-            None => self.compose.clone(),
+            None => {
+                self.composing = true;
+                self.compose.clone()
+            }
         };
         field.update(cx, |compose, cx| {
             compose.focus(window, cx);
@@ -889,10 +900,23 @@ impl Sheet {
         cx.notify();
     }
 
-    pub(super) fn resume(&mut self, cx: &mut Context<Self>) {
-        let ready = self.session.resume();
+    pub(super) fn retake(&mut self, topic: Uuid, cx: &mut Context<Self>) {
+        let ready = self.session.retake(topic);
         self.rise();
-        self.deliver(ready, cx);
+        self.send(ready, cx);
+        cx.notify();
+    }
+
+    pub(super) fn dismiss(&mut self, topic: Uuid, cx: &mut Context<Self>) {
+        self.session.dismiss(topic);
+        self.keep(cx);
+        cx.notify();
+    }
+
+    pub(super) fn resume(&mut self, topic: Uuid, cx: &mut Context<Self>) {
+        let ready = self.session.resume(topic);
+        self.rise();
+        self.send(ready, cx);
         cx.notify();
     }
 
