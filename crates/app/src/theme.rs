@@ -1,5 +1,6 @@
 use std::borrow::Cow;
 
+use gpui_kit::base::input::CursorBlink;
 use gpui_kit::component::{ActiveTheme as _, Theme, ThemeMode};
 use gpui_kit::*;
 
@@ -95,6 +96,10 @@ pub fn install(cx: &mut App) {
     Theme::update(cx, paint);
 }
 
+pub fn unseen() -> Hsla {
+    rgb(PENCIL).alpha(0.001).into()
+}
+
 fn paint(theme: &mut Theme) {
     theme.font_family = USER.into();
     theme.mono_font_family = CODE.into();
@@ -111,7 +116,8 @@ fn paint(theme: &mut Theme) {
     theme.border = rgb(LINE).into();
     theme.accent = rgb(HOVER).into();
     theme.accent_foreground = rgb(INK).into();
-    theme.caret = rgb(PENCIL).into();
+    theme.caret = unseen();
+    theme.cursor_blink = CursorBlink::steady();
     theme.selection = rgb(PENCIL_SOFT).into();
     theme.ring = rgb(PENCIL).into();
     theme.link = rgb(PENCIL).into();

@@ -1,5 +1,6 @@
 mod attach;
 mod avatar;
+mod caret;
 pub mod code;
 mod confirm;
 mod files;

@@ -1,12 +1,15 @@
 use std::rc::Rc;
 
 use gpui_kit::base::input::{
-    Copy, Cut, InputContextMenuCapabilities, InputState, Paste, SelectAll, TextareaState,
+    Copy, Cut, InputBaseState, InputContextMenuCapabilities, InputModeKind, Paste, SelectAll,
+    TextareaState,
 };
+use gpui_kit::component::input::InputEvent;
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
+use super::caret::{Place, caret};
 use super::{Key, keys};
 
 const CUT: [Key; 2] = [Key::Ctrl, Key::Letter("X")];
@@ -14,19 +17,21 @@ const COPY: [Key; 2] = [Key::Ctrl, Key::Letter("C")];
 const PASTE: [Key; 2] = [Key::Ctrl, Key::Letter("V")];
 const ALL: [Key; 2] = [Key::Ctrl, Key::Letter("A")];
 
-pub trait Writing: 'static {
+pub trait Writing: Focusable + EventEmitter<InputEvent> + 'static {
     fn able(&self) -> InputContextMenuCapabilities;
+    fn caret(&self) -> Option<Place>;
 }
 
-impl Writing for InputState {
+impl<M: InputModeKind> Writing for InputBaseState<M> {
     fn able(&self) -> InputContextMenuCapabilities {
         self.context_menu_capabilities()
     }
-}
 
-impl Writing for TextareaState {
-    fn able(&self) -> InputContextMenuCapabilities {
-        self.context_menu_capabilities()
+    fn caret(&self) -> Option<Place> {
+        self.prepaint_caret_geometry().map(|geometry| Place {
+            caret: geometry.cursor_bounds(),
+            field: geometry.input_bounds(),
+        })
     }
 }
 
@@ -39,11 +44,13 @@ pub fn field<W: Writing, E: IntoElement>(
     field: E,
 ) -> impl IntoElement + use<W, E> {
     let id = ("field", state.entity_id());
+    let caret = caret(state);
     let state = state.clone();
     div()
         .id(id)
         .w_full()
         .child(field)
+        .child(caret)
         .context_menu(move |menu, _, cx| {
             let able = state.read(cx).able();
             let copies = able.is_copyable();

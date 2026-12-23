@@ -1,8 +1,8 @@
-use gpui_kit::base::input::InputAccessibility;
+use gpui_kit::base::input::{InputAccessibility, InputEditorStyle};
 use gpui_kit::component::input::TextareaState;
 use gpui_kit::*;
 
-use crate::ui;
+use crate::{theme, ui};
 
 pub struct Field {
     pub label: &'static str,
@@ -34,6 +34,10 @@ impl Field {
                 InputAccessibility::new(Some(Role::MultilineTextInput))
                     .with_label(Some(self.label.into())),
             );
+            input.set_editor_style(InputEditorStyle {
+                caret: theme::unseen(),
+                ..Default::default()
+            });
             ui::silence(input);
         });
         input
