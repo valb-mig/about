@@ -37,7 +37,8 @@ flowchart LR
 │           ├── session.toml  título, pasta, trecho, ajuste, contextos ligados, fila, tópicos interrompidos, origem da subsessão e id da conversa no agente
 │           ├── log.jsonl     uma fala por linha, com o tópico e as ferramentas usadas
 │           ├── draft.md      texto escrito e não enviado
-│           ├── images/       imagens coladas
+│           ├── images/       imagens coladas e enviadas
+│           ├── pasted/       imagens coladas num texto ainda não enviado
 │           └── drafts/       respostas não enviadas, uma por tópico
 └── trash/<uuid>/             threads, sessões e contextos descartados
 ```

@@ -235,15 +235,17 @@ impl Sheet {
     }
 
     fn reply_to(&mut self, topic: Uuid, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(answer) = self.answers.get_mut(&topic) else {
+        let Some(answer) = self.answers.get(&topic) else {
             return;
         };
         let (input, field) = (answer.input.clone(), answer.top.get());
         let text = input.read(cx).value();
-        if text.trim().is_empty() {
+        if text.trim().is_empty() || !self.stow(&text, cx) {
             return;
         }
-        answer.fresh = true;
+        if let Some(answer) = self.answers.get_mut(&topic) {
+            answer.fresh = true;
+        }
         input.update(cx, |input, cx| input.set_value("", window, cx));
         let index = self.topics.iter().position(|item| item.id == topic);
         let start = index.and_then(|index| self.scroll.bounds_for_item(index + NEWEST));

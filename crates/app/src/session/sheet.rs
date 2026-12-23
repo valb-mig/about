@@ -96,6 +96,7 @@ pub struct Sheet {
     saved: usize,
     shared: Vec<PathBuf>,
     attached: Attached,
+    pasted: Vec<PathBuf>,
     told: Attached,
     pub(super) contexts: Vec<Note>,
     pub(super) editing: Option<(Uuid, Entity<TextareaState>)>,
@@ -162,6 +163,7 @@ impl Sheet {
             folder: desktop.home.clone(),
             shared: Vec::new(),
             attached: Attached::default(),
+            pasted: desktop.store.pasted(place, head.id).unwrap_or_default(),
             told: Attached::default(),
             contexts: desktop.store.contexts(place).unwrap_or_default(),
             editing: None,
@@ -452,6 +454,9 @@ impl Sheet {
         if text.trim().is_empty() {
             return;
         }
+        if !self.stow(&text, cx) {
+            return;
+        }
         let ready = self.session.write(&text, None);
         self.compose.update(cx, |compose, cx| {
             compose.set_value("", window, cx);
@@ -625,6 +630,7 @@ impl Sheet {
         self.session.leave();
         self.keep(cx);
         self.save_draft(cx);
+        self.sweep(cx);
     }
 
     pub fn save_draft(&mut self, cx: &mut Context<Self>) {
@@ -726,8 +732,9 @@ impl Sheet {
             Some(rest) => self.home.join(rest),
             None => self.folder.join(name),
         };
+        let pasted = self.pasted.iter().find(|path| path.ends_with(name));
         let known = self.attached.named(name).map(Path::to_owned);
-        [Some(path), known]
+        [Some(path), pasted.cloned(), known]
             .into_iter()
             .flatten()
             .find(|path| fits(path))
@@ -755,26 +762,71 @@ impl Sheet {
         if clipboard.text().is_some_and(|text| !text.trim().is_empty()) {
             return false;
         }
-        let mut paths = Vec::new();
+        let (mut paths, mut names) = (Vec::new(), Vec::new());
         for entry in clipboard.into_entries() {
             match entry {
                 ClipboardEntry::ExternalPaths(copied) => paths.extend_from_slice(copied.paths()),
                 ClipboardEntry::Image(image) => {
                     let kind = image.format.extension();
                     let head = self.head.id;
-                    match self.store.save_image(self.place, head, kind, &image.bytes) {
-                        Ok(path) => paths.push(path),
+                    let pasted = self.store.paste_image(self.place, head, kind, &image.bytes);
+                    match pasted {
+                        Ok(path) => {
+                            names.extend(named(&path));
+                            self.pasted.push(path);
+                        }
                         Err(loss) => self.loss = Some(loss.to_string()),
                     }
                 }
                 ClipboardEntry::String(_) => {}
             }
         }
-        let found = !paths.is_empty();
-        if found {
+        let found = !paths.is_empty() || !names.is_empty();
+        if !paths.is_empty() {
             self.bring(paths, window, cx);
         }
+        if !names.is_empty() {
+            self.cite(&names, window, cx);
+        }
         found
+    }
+
+    pub(super) fn stow(&mut self, text: &str, cx: &mut Context<Self>) -> bool {
+        let sent = self.pasted.iter().filter(|path| cites(text, path));
+        for path in sent.cloned().collect::<Vec<_>>() {
+            match self.store.keep_image(self.place, self.head.id, &path) {
+                Ok(kept) => {
+                    self.pasted.retain(|item| *item != path);
+                    self.take(vec![kept], cx);
+                }
+                Err(loss) => {
+                    self.loss = Some(loss.to_string());
+                    cx.notify();
+                    return false;
+                }
+            }
+        }
+        self.sweep(cx);
+        true
+    }
+
+    fn sweep(&mut self, cx: &App) {
+        if self.pasted.is_empty() {
+            return;
+        }
+        let answers = self.topics.iter().map(|topic| {
+            let answer = self.answers.get(&topic.id);
+            answer.map_or_else(
+                || self.draft(Some(topic.id)),
+                |answer| answer.input.read(cx).value().to_string(),
+            )
+        });
+        let written = self.compose.read(cx).value().to_string();
+        let drafts = answers.chain([written]).collect::<Vec<_>>();
+        let store = self.store.clone();
+        self.pasted.retain(|path| {
+            drafts.iter().any(|text| cites(text, path)) || store.discard_image(path).is_err()
+        });
     }
 
     pub(super) fn bring(
@@ -783,10 +835,14 @@ impl Sheet {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let names = paths.iter().filter_map(|path| path.file_name());
-        let names = names.map(|name| name.to_string_lossy().into_owned());
-        let text = format!("{} ", names.collect::<Vec<_>>().join(", "));
+        let names = paths.iter().filter_map(|path| named(path));
+        let names = names.collect::<Vec<_>>();
         self.take(paths, cx);
+        self.cite(&names, window, cx);
+    }
+
+    fn cite(&mut self, names: &[String], window: &mut Window, cx: &mut Context<Self>) {
+        let text = format!("{} ", names.join(", "));
         let answers = self.answers.values().map(|answer| &answer.input);
         let writing = answers
             .into_iter()
@@ -1011,4 +1067,13 @@ impl Sheet {
             .map(|turn| turn.text.clone())
             .collect()
     }
+}
+
+fn named(path: &Path) -> Option<String> {
+    let name = path.file_name()?;
+    Some(name.to_string_lossy().into_owned())
+}
+
+fn cites(text: &str, path: &Path) -> bool {
+    named(path).is_some_and(|name| text.contains(&name))
 }

@@ -1345,6 +1345,45 @@ fn a_pasted_image_is_attached_and_named_in_the_text(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_pasted_image_enters_the_session_only_when_sent(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    let image = Image::from_bytes(ImageFormat::Png, b"png".to_vec());
+    desk.cx.write_to_clipboard(ClipboardItem::new_image(&image));
+    desk.cx
+        .simulate_keystrokes("ctrl-v ctrl-a backspace ctrl-v");
+    assert_eq!(desk.draft(), "imagem-2.png ");
+    desk.sheet(|sheet, _| assert!(sheet.head().attached.is_empty()));
+    desk.write("veja");
+    let place = Place {
+        profile: desk.profile(),
+        thread: desk.at().thread(),
+    };
+    let session = desk.at().id();
+    desk.sheet(|sheet, _| {
+        let attached = &sheet.head().attached;
+        assert!(attached.len() == 1 && attached[0].ends_with("images/imagem-2.png"));
+        assert!(attached[0].exists());
+    });
+    let pasted = || Disk::new(&room.0).pasted(place, session).unwrap();
+    assert!(pasted().is_empty());
+    desk.say(Event::Done);
+
+    desk.click(("answer", 0usize));
+    desk.cx.simulate_keystrokes("ctrl-v");
+    desk.fresh();
+    desk.write("outro");
+    assert_eq!(pasted().len(), 1);
+    desk.sheet(|sheet, cx| sheet.leave(cx));
+    assert_eq!(pasted().len(), 1);
+
+    let mut again = open(&room, cx);
+    again.visit(Spot::Session(place.thread, session));
+    again.sheet(|sheet, cx| sheet.leave(cx));
+    assert_eq!(pasted().len(), 1);
+}
+
+#[gpui_kit::test]
 fn an_attached_image_opens_in_the_viewer(cx: &mut TestAppContext) {
     let room = Room::new();
     fs::create_dir_all(&room.0).unwrap();

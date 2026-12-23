@@ -87,6 +87,17 @@ pub fn remove(path: &Path) -> Kept<()> {
     }
 }
 
+pub fn prune(folder: Option<&Path>) {
+    if let Some(folder) = folder {
+        fs::remove_dir(folder).ok();
+    }
+}
+
+pub fn files(folder: &Path) -> Vec<PathBuf> {
+    let entries = fs::read_dir(folder).into_iter().flatten().flatten();
+    entries.map(|entry| entry.path()).collect()
+}
+
 pub fn shift(from: &Path, to: &Path) -> Kept<()> {
     if !from.exists() {
         return Ok(());

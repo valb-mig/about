@@ -18,6 +18,8 @@ const ZOOM: &str = "zoom";
 const TEXT: &str = "context.md";
 const PROPOSAL: &str = "proposal.toml";
 const DRAFT: &str = "draft.md";
+const IMAGES: &str = "images";
+const PASTED: &str = "pasted";
 
 pub struct Disk {
     root: PathBuf,
@@ -141,6 +143,14 @@ impl Store for Disk {
         file::text(&self.draft_at(place, session, topic))
     }
 
+    fn pasted(&self, place: Place, session: Uuid) -> Kept<Vec<PathBuf>> {
+        let found = file::list(&self.session(place, session).join(PASTED))?;
+        Ok(found
+            .iter()
+            .flat_map(|(_, folder)| file::files(folder))
+            .collect())
+    }
+
     fn save_profile(&self, profile: &Profile) -> Kept<()> {
         let path = self.profile(profile.id);
         file::save(&path.join("profile.md"), &profile.manner)?;
@@ -185,13 +195,26 @@ impl Store for Disk {
         }
     }
 
-    fn save_image(&self, place: Place, session: Uuid, kind: &str, bytes: &[u8]) -> Kept<PathBuf> {
-        let folder = self.session(place, session).join("images");
+    fn paste_image(&self, place: Place, session: Uuid, kind: &str, bytes: &[u8]) -> Kept<PathBuf> {
+        let folder = self.session(place, session);
+        let (images, pasted) = (folder.join(IMAGES), self.pasted(place, session)?);
+        let free = |name: &String| {
+            !images.join(name).exists() && !pasted.iter().any(|path| path.ends_with(name))
+        };
+        let own = folder.join(PASTED).join(Uuid::now_v7().to_string());
         let path = (1..)
-            .map(|index| folder.join(format!("imagem-{index}.{kind}")))
-            .find(|path| !path.exists())
-            .unwrap_or(folder);
+            .map(|index| format!("imagem-{index}.{kind}"))
+            .find(free)
+            .map_or(own.clone(), |name| own.join(name));
         file::save(&path, bytes).map(|()| path)
+    }
+
+    fn keep_image(&self, place: Place, session: Uuid, image: &Path) -> Kept<PathBuf> {
+        let name = image.file_name().unwrap_or_default();
+        let path = self.session(place, session).join(IMAGES).join(name);
+        file::shift(image, &path)?;
+        file::prune(image.parent());
+        Ok(path)
     }
 
     fn append(&self, place: Place, session: Uuid, turns: &[Turn]) -> Kept<()> {
@@ -221,6 +244,12 @@ impl Store for Disk {
 
     fn discard_context(&self, place: Place, context: Uuid) -> Kept<()> {
         self.discard(&self.context(place, context), context)
+    }
+
+    fn discard_image(&self, image: &Path) -> Kept<()> {
+        file::remove(image)?;
+        file::prune(image.parent());
+        Ok(())
     }
 
     fn discard_session(&self, place: Place, session: Uuid) -> Kept<()> {

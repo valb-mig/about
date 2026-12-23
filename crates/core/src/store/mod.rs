@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use uuid::Uuid;
 
@@ -32,6 +32,7 @@ pub trait Store {
     fn turns(&self, place: Place, session: Uuid) -> Kept<Vec<Turn>>;
 
     fn draft(&self, place: Place, session: Uuid, topic: Option<Uuid>) -> String;
+    fn pasted(&self, place: Place, session: Uuid) -> Kept<Vec<PathBuf>>;
 
     fn save_profile(&self, profile: &Profile) -> Kept<()>;
     fn save_current(&self, profile: Uuid) -> Kept<()>;
@@ -39,7 +40,8 @@ pub trait Store {
     fn save_thread(&self, profile: Uuid, thread: &Thread) -> Kept<()>;
     fn save_session(&self, place: Place, head: &Head) -> Kept<()>;
     fn save_context(&self, place: Place, context: &Context) -> Kept<()>;
-    fn save_image(&self, place: Place, session: Uuid, kind: &str, bytes: &[u8]) -> Kept<PathBuf>;
+    fn paste_image(&self, place: Place, session: Uuid, kind: &str, bytes: &[u8]) -> Kept<PathBuf>;
+    fn keep_image(&self, place: Place, session: Uuid, image: &Path) -> Kept<PathBuf>;
     fn append(&self, place: Place, session: Uuid, turns: &[Turn]) -> Kept<()>;
 
     fn save_draft(&self, place: Place, session: Uuid, topic: Option<Uuid>, text: &str) -> Kept<()>;
@@ -47,5 +49,6 @@ pub trait Store {
     fn discard_profile(&self, profile: Uuid) -> Kept<()>;
     fn discard_thread(&self, place: Place) -> Kept<()>;
     fn discard_context(&self, place: Place, context: Uuid) -> Kept<()>;
+    fn discard_image(&self, image: &Path) -> Kept<()>;
     fn discard_session(&self, place: Place, session: Uuid) -> Kept<()>;
 }
