@@ -1,0 +1,78 @@
+<p align="center"><img src="assets/logo/icon.svg" width="96" alt="Ícone do about: uma exclamação e uma interrogação que dividem o mesmo ponto"></p>
+
+<h1 align="center">about</h1>
+
+<p align="center"><a href="https://github.com/valb-mig/about/releases/latest"><img src="https://img.shields.io/github/v/release/valb-mig/about" alt="Última release"></a></p>
+
+<p align="center">App desktop para Linux que organiza sessões de agentes de IA como documentos, não como chat. Para quem pensa em várias frentes ao mesmo tempo e quer achar depois o que foi decidido. Em construção.</p>
+
+<p align="center"><img src="docs/images/session.png" width="820" alt="Uma sessão aberta: o pedido em cima, a resposta com uma tabela embaixo, e a lateral com threads, pastas e sessões"></p>
+
+## O que faz
+
+- **Threads e sessões.** Uma thread junta as sessões de um assunto, com pastas para agrupar. Pastas e arquivos anexados na thread valem para todas as sessões dela.
+- **Tópicos.** Cada assunto dentro da sessão tem o próprio campo de resposta, e a tela mostra um por vez.
+- **Contextos.** Notas curtas da thread, ligadas por sessão. O agente propõe o texto e nada vale antes de você aprovar.
+- **Subsessões.** Uma dúvida lateral abre ao lado, já sabendo o que foi dito, sem sujar a conversa principal.
+- **Perfis.** Cada um tem as próprias threads e o próprio jeito de o agente responder.
+- **Controle.** Pausar, retomar, parar e aprovar permissões. O que ficou no meio continua de onde estava.
+- **Arquivos seus.** Tudo fica em `~/.local/share/about`, em TOML, Markdown e JSONL.
+
+<p align="center"><img src="docs/images/board.png" width="820" alt="O quadro de uma thread: sessões em cartões, uma pasta com mais duas, contextos e arquivos na lateral"></p>
+
+## Instalar
+
+Requisitos:
+
+- Linux x86_64 com glibc 2.39 ou mais nova (Ubuntu 24.04, Fedora 40, Arch) e driver Vulkan.
+- [Claude Code](https://code.claude.com/docs) instalado e logado: é o agente que o about usa por enquanto.
+
+```sh
+curl -fsSL https://github.com/valb-mig/about/releases/latest/download/install.sh | bash
+```
+
+Instala em `~/.local`, sem root, com a entrada no menu do sistema. Rodar de novo atualiza.
+
+```sh
+about       # abre onde você parou
+about ./    # abre a thread desta pasta, ou cria uma
+```
+
+Para remover, apague `~/.local/bin/about`, `~/.local/lib/about`, `~/.local/share/applications/about.desktop` e `~/.local/share/icons/hicolor/scalable/apps/about.svg`. As suas sessões ficam em `~/.local/share/about`.
+
+## Desenvolvimento
+
+Precisa de [rustup](https://rustup.rs), que baixa a versão certa do Rust, de [just](https://just.systems) e, no Ubuntu, de `pkg-config libfontconfig-dev libfreetype-dev libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev`.
+
+```sh
+just dev        # roda o app
+just check      # formato e clippy
+just test       # testes
+just install    # compila e instala deste clone
+```
+
+`ABOUT_DIR=/tmp/about just dev` usa outra pasta de dados.
+
+## Arquitetura
+
+Um processo só. O core guarda as regras e não conhece interface, disco nem agente. Cada sessão ativa conversa com um processo do Claude Code.
+
+```mermaid
+flowchart LR
+  app[App<br/>GPUI] --> core[Core<br/>Rust]
+  app --> claude[Claude<br/>infra]
+  app --> disk[Disco<br/>infra]
+  claude -->|implementa Agent| core
+  disk -->|implementa Store| core
+  claude <-->|JSON por linha| cli[claude<br/>Claude Code]
+  disk -->|TOML, MD, JSONL| files[(~/.local/share/about)]
+```
+
+## Docs
+
+- [Arquitetura](docs/architecture.md)
+- [Decisões](ADR.md)
+
+## License
+
+[MIT](LICENSE). `vendor/gpui-base` é uma cópia alterada da [gpui-base](https://github.com/longbridge/gpui-kit), Apache-2.0. As fontes JetBrains Mono, Schibsted Grotesk e Source Serif 4 usam a SIL Open Font License, com o texto em `assets/fonts/`.
