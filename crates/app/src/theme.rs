@@ -30,6 +30,7 @@ pub const DIM: u32 = 0xA9B4BE;
 pub const PENCIL: u32 = 0x2450C4;
 pub const PENCIL_SOFT: u32 = 0xC9D7FA;
 pub const PENCIL_WASH: u32 = 0xE3EAFC;
+pub const KEY_EDGE: u32 = 0xC2CAD2;
 pub const KEY: u32 = 0xFFFFFF26;
 pub const KEY_LINE: u32 = 0xFFFFFF4D;
 pub const WORK: u32 = 0x8A5200;

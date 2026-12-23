@@ -6,8 +6,9 @@ use gpui_kit::*;
 use super::Glyph;
 use crate::theme;
 
-const SIDE: Rems = theme::size(20.);
-const INNER: Rems = theme::size(18.);
+const SIDE: Rems = theme::size(22.);
+const GAP: Pixels = px(4.);
+const TALL: Rems = theme::size(36.);
 
 #[derive(Clone, Copy)]
 pub enum Key {
@@ -25,7 +26,7 @@ pub fn keys(keys: &[Key]) -> Div {
         .flex()
         .flex_none()
         .items_center()
-        .gap(px(3.))
+        .gap(GAP)
         .text_color(rgb(theme::FADED))
         .children(keys.iter().copied().map(cap))
 }
@@ -41,9 +42,9 @@ fn cap(key: Key) -> Div {
         .px(px(5.))
         .rounded(px(5.))
         .border_1()
-        .border_b_2()
-        .border_color(rgb(theme::LINE))
-        .bg(rgb(theme::HOVER_SOFT))
+        .border_b(px(3.))
+        .border_color(rgb(theme::KEY_EDGE))
+        .bg(rgb(theme::PAPER))
         .text_size(theme::size(11.))
         .line_height(theme::size(11.))
         .font_medium();
@@ -61,18 +62,16 @@ fn cap(key: Key) -> Div {
 pub fn keyed(button: Button, shortcut: &[Key]) -> Button {
     let caps = shortcut.iter().copied().map(|key| {
         cap(key)
-            .h(INNER)
-            .min_w(INNER)
-            .border_b_1()
             .border_color(rgba(theme::KEY_LINE))
             .bg(rgba(theme::KEY))
     });
-    button.pr(px(6.)).child(
+    button.h(TALL).pl(px(14.)).pr(px(8.)).child(
         div()
             .flex()
             .flex_none()
             .items_center()
-            .gap(px(3.))
+            .ml(px(4.))
+            .gap(GAP)
             .children(caps),
     )
 }
