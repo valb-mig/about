@@ -92,6 +92,10 @@ impl Library {
         }
     }
 
+    pub fn save_zoom(&mut self, zoom: u16) {
+        self.keep(self.store.save_zoom(zoom));
+    }
+
     pub fn save_profile(&mut self, profile: &Profile) {
         self.renamed = true;
         self.keep(self.store.save_profile(profile));

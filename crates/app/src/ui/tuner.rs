@@ -90,7 +90,7 @@ fn modes(offer: &Offer, tuning: &Tuning, change: Change) -> impl IntoElement + u
         .children(modes.iter().enumerate().map(|(index, item)| {
             Radio::new(("mode", index)).label(mode(*item)).child(
                 div()
-                    .text_size(px(13.))
+                    .text_size(theme::size(13.))
                     .text_color(rgb(theme::FADED))
                     .child(meaning(*item)),
             )
@@ -128,11 +128,12 @@ fn strip(
 }
 
 fn part(name: &'static str) -> Div {
-    div()
-        .flex()
-        .flex_col()
-        .gap_2()
-        .child(div().text_size(px(14.)).font_semibold().child(name))
+    div().flex().flex_col().gap_2().child(
+        div()
+            .text_size(theme::size(14.))
+            .font_semibold()
+            .child(name),
+    )
 }
 
 fn title(model: &str) -> SharedString {

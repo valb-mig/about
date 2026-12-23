@@ -229,7 +229,7 @@ pub fn picture(path: &Path) -> bool {
 fn group(name: &'static str) -> Div {
     div().w_full().flex().flex_col().child(
         div()
-            .text_size(px(13.))
+            .text_size(theme::size(13.))
             .font_medium()
             .text_color(rgb(theme::FADED))
             .child(name),
@@ -246,9 +246,9 @@ fn file(path: &Path) -> Div {
         .flex()
         .items_center()
         .gap_2()
-        .min_h(px(28.))
-        .text_size(px(13.))
+        .min_h(theme::size(28.))
+        .text_size(theme::size(13.))
         .text_color(rgb(theme::GRAPHITE))
-        .child(Icon::from(glyph).size(px(16.)).flex_none())
+        .child(Icon::from(glyph).size(theme::size(16.)).flex_none())
         .child(div().flex_1().min_w_0().truncate().child(label))
 }

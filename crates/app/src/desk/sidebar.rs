@@ -171,12 +171,12 @@ impl Desk {
             .flex()
             .items_center()
             .gap(px(6.))
-            .h(px(if thread { 36. } else { 30. }))
+            .h(theme::size(if thread { 36. } else { 30. }))
             .pl(px(4.) + STEP * self.depth(spot) as f32)
             .pr_2()
             .rounded(px(6.))
             .cursor_pointer()
-            .text_size(px(if thread { 15. } else { 14. }))
+            .text_size(theme::size(if thread { 15. } else { 14. }))
             .map(|this| match spot {
                 Spot::Nowhere => this,
                 Spot::Thread(_) => this.font_semibold(),
@@ -199,9 +199,9 @@ impl Desk {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .size(px(14.))
+                    .size(theme::size(14.))
                     .text_color(rgb(theme::FADED))
-                    .children(arrow.map(|glyph| Icon::from(glyph).size(px(12.))))
+                    .children(arrow.map(|glyph| Icon::from(glyph).size(theme::size(12.))))
                     .when(arrow.is_some(), |this| {
                         this.on_click(cx.listener(move |desk, _, _, cx| {
                             cx.stop_propagation();
@@ -211,7 +211,7 @@ impl Desk {
             )
             .child(
                 Icon::from(glyph)
-                    .size(px(if thread { 17. } else { 15. }))
+                    .size(theme::size(if thread { 17. } else { 15. }))
                     .text_color(rgb(match (here, thread) {
                         (true, false) => theme::PENCIL,
                         (_, true) => theme::INK,
@@ -280,7 +280,7 @@ pub fn mark(sign: Sign) -> Option<Div> {
             .flex_none()
             .items_center()
             .gap(px(6.))
-            .text_size(px(12.))
+            .text_size(theme::size(12.))
             .font_medium()
             .text_color(rgb(color))
             .children(text)
@@ -300,7 +300,7 @@ pub fn heading(text: &'static str) -> Div {
         .px_5()
         .pt_4()
         .pb_2()
-        .text_size(px(13.))
+        .text_size(theme::size(13.))
         .font_medium()
         .text_color(rgb(theme::FADED))
         .child(text)
@@ -312,14 +312,14 @@ fn fresh(id: &'static str, label: &'static str) -> Stateful<Div> {
         .flex()
         .items_center()
         .gap_2()
-        .h(px(32.))
+        .h(theme::size(32.))
         .mt_2()
         .px_2()
         .rounded(px(6.))
         .cursor_pointer()
-        .text_size(px(14.))
+        .text_size(theme::size(14.))
         .font_medium()
         .hover(|style| style.bg(rgb(theme::HOVER)))
-        .child(Icon::from(Glyph::Plus).size(px(15.)))
+        .child(Icon::from(Glyph::Plus).size(theme::size(15.)))
         .child(label)
 }

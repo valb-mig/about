@@ -90,11 +90,11 @@ impl Desk {
                     .flex()
                     .items_center()
                     .gap_2()
-                    .text_size(px(12.))
+                    .text_size(theme::size(12.))
                     .text_color(rgb(theme::FADED))
                     .child(
                         Icon::from(Glyph::Request)
-                            .size(px(14.))
+                            .size(theme::size(14.))
                             .text_color(rgb(theme::PENCIL)),
                     )
                     .child(
@@ -116,8 +116,8 @@ impl Desk {
             )
             .child(
                 div()
-                    .text_size(px(14.))
-                    .line_height(px(19.))
+                    .text_size(theme::size(14.))
+                    .line_height(theme::size(19.))
                     .font_semibold()
                     .child(question(&request.ask.step)),
             )
@@ -127,8 +127,8 @@ impl Desk {
                     .max_h(px(110.))
                     .overflow_y_scroll()
                     .font_family(mono)
-                    .text_size(px(12.))
-                    .line_height(px(17.))
+                    .text_size(theme::size(12.))
+                    .line_height(theme::size(17.))
                     .text_color(rgb(theme::GRAPHITE))
                     .child(request.ask.detail.clone()),
             )

@@ -1,12 +1,18 @@
 use std::borrow::Cow;
 
-use gpui_kit::component::{Theme, ThemeMode};
+use gpui_kit::component::{ActiveTheme as _, Theme, ThemeMode};
 use gpui_kit::*;
 
 pub const USER: &str = "Schibsted Grotesk";
 pub const AGENT: &str = "Source Serif 4";
 
 pub const TINTS: [u32; 6] = [0x87929D, 0x1F5E57, 0x96355F, 0x8A5200, 0x5B4BB0, 0x3B6E22];
+
+const TEXT: f32 = 16.;
+const MONO: f32 = 13.;
+const PLAIN: u16 = 100;
+const LEAST: u16 = 70;
+const MOST: u16 = 160;
 
 const EMOJI: &str = "Noto Color Emoji";
 
@@ -36,6 +42,32 @@ const FONTS: [&[u8]; 8] = [
     include_bytes!("../../../assets/fonts/SourceSerif4-Bold.ttf"),
 ];
 
+struct Zoom(u16);
+
+impl Global for Zoom {}
+
+pub const fn size(side: f32) -> Rems {
+    rems(side / TEXT)
+}
+
+pub fn pixels(side: f32, cx: &App) -> Pixels {
+    size(side).to_pixels(cx.theme().font_size)
+}
+
+pub fn zoom(cx: &App) -> u16 {
+    cx.try_global::<Zoom>().map_or(PLAIN, |zoom| zoom.0)
+}
+
+pub fn resize(zoom: u16, cx: &mut App) {
+    let zoom = zoom.clamp(LEAST, MOST);
+    let scale = f32::from(zoom) / f32::from(PLAIN);
+    cx.set_global(Zoom(zoom));
+    Theme::update(cx, |theme| {
+        theme.font_size = px(TEXT * scale);
+        theme.mono_font_size = px(MONO * scale);
+    });
+}
+
 pub fn font(family: &'static str, weight: FontWeight) -> Font {
     Font {
         family: family.into(),
@@ -59,7 +91,7 @@ pub fn install(cx: &mut App) {
 
 fn paint(theme: &mut Theme) {
     theme.font_family = USER.into();
-    theme.font_size = px(16.);
+    theme.font_size = px(TEXT);
     theme.radius = px(6.);
     theme.radius_lg = px(10.);
     theme.window_radius = px(10.);

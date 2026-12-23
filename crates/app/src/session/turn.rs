@@ -21,7 +21,7 @@ pub fn user(index: usize, text: &str) -> Div {
 
 pub fn agent(face: &Face, tools: &[Step], reply: &Entity<TextViewState>) -> Div {
     entry(header(ui::agent(face), tools))
-        .child(ui::prose(TextView::new(reply).stream_fade(true), px(17.)).max_w(px(620.)))
+        .child(ui::prose(TextView::new(reply).stream_fade(true), theme::size(17.)).max_w(px(620.)))
 }
 
 pub type Asker = Rc<dyn Fn(String, &mut App)>;
@@ -70,7 +70,7 @@ pub fn entry(author: impl IntoElement) -> Div {
 pub fn written(element: Div) -> Div {
     element
         .font(theme::font(theme::USER, FontWeight::MEDIUM))
-        .text_size(px(20.))
-        .line_height(px(30.))
+        .text_size(theme::size(20.))
+        .line_height(theme::size(30.))
         .text_color(rgb(theme::INK))
 }

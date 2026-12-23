@@ -44,10 +44,10 @@ fn badge(index: usize, kit: Kit) -> impl IntoElement {
         .flex()
         .items_center()
         .gap_1()
-        .text_size(px(12.))
+        .text_size(theme::size(12.))
         .text_color(rgb(theme::FADED))
         .hover(|style| style.text_color(rgb(theme::INK)))
-        .child(Icon::from(kit.glyph).size(px(15.)))
+        .child(Icon::from(kit.glyph).size(theme::size(15.)))
         .children(kit.name)
         .when(count > 1, |this| this.child(count.to_string()))
         .tooltip(move |window, cx| {
@@ -57,7 +57,7 @@ fn badge(index: usize, kit: Kit) -> impl IntoElement {
                 let left = uses.len().saturating_sub(MOST);
                 div()
                     .max_w(px(360.))
-                    .text_size(px(13.))
+                    .text_size(theme::size(13.))
                     .child(div().font_semibold().child(title.clone()))
                     .children(named.take(MOST).map(|what| div().truncate().child(what)))
                     .when(left > 0, |this| this.child(format!("e mais {left}")))

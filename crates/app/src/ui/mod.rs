@@ -15,7 +15,7 @@ mod tuner;
 pub mod viewer;
 
 pub use attach::{Take, attach};
-pub use avatar::{agent, emblem, face, user};
+pub use avatar::{FACE, agent, emblem, face, user};
 pub use confirm::confirm;
 pub use files::{Detach, Farewell, Files, Look, picture};
 pub use glyph::Glyph;

@@ -218,7 +218,7 @@ impl Render for Viewer {
                     .flex()
                     .items_center()
                     .gap_3()
-                    .text_size(px(14.))
+                    .text_size(theme::size(14.))
                     .child(div().min_w_0().truncate().font_medium().child(name))
                     .when(many, |this| {
                         this.child(

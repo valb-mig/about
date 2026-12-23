@@ -8,7 +8,7 @@ struct Pointed(Option<SharedString>);
 
 impl Global for Pointed {}
 
-pub fn prose(text: TextView, size: Pixels) -> Div {
+pub fn prose(text: TextView, size: Rems) -> Div {
     let code = StyleRefinement::default()
         .bg(transparent_black())
         .text_color(rgb(theme::INK));

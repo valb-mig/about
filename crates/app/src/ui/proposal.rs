@@ -62,7 +62,7 @@ pub fn proposal(
                 changes(&context.text, proposed)
             } else {
                 let id = ElementId::NamedInteger("proposed".into(), context.id.as_u64_pair().1);
-                prose(TextView::markdown(id, proposed.clone()), px(16.))
+                prose(TextView::markdown(id, proposed.clone()), theme::size(16.))
             }
             .into_any_element(),
             buttons
@@ -80,7 +80,12 @@ pub fn proposal(
             .border_1()
             .border_color(rgb(theme::PENCIL))
             .bg(rgb(theme::PAPER))
-            .child(div().text_size(px(16.)).font_semibold().child(title))
+            .child(
+                div()
+                    .text_size(theme::size(16.))
+                    .font_semibold()
+                    .child(title),
+            )
             .child(body)
             .child(buttons.child(act("refuse", "Recusar", Verdict::Refuse).ghost())),
     )
@@ -112,8 +117,8 @@ fn changes(old: &str, new: &str) -> Div {
         .rounded(px(6.))
         .bg(rgb(theme::DESK))
         .font(theme::font(theme::AGENT, FontWeight::NORMAL))
-        .text_size(px(16.))
-        .line_height(px(25.))
+        .text_size(theme::size(16.))
+        .line_height(theme::size(25.))
         .text_color(rgb(theme::GRAPHITE))
         .children(lines.collect::<Vec<_>>())
 }

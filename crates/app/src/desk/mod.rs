@@ -41,14 +41,16 @@ use scope::Scope;
 use spot::Spot;
 
 const CONTEXT: &str = "Desk";
+const BAR: f32 = 34.;
 const SIDEBAR: Pixels = px(296.);
+const NOTCH: i16 = 10;
 const NARROW: Pixels = px(860.);
 const UNTITLED: &str = "Sem título";
 const FOLD: [Key; 2] = [Key::Ctrl, Key::Letter("B")];
 const NEW: &str = "Sessão nova";
 const BRANCH: &str = "Subsessão nova";
 
-actions!(desk, [NewSession, NewThread, ToggleSidebar]);
+actions!(desk, [NewSession, NewThread, ToggleSidebar, Grow, Shrink]);
 
 pub fn bind(cx: &mut App) {
     viewer::bind(cx);
@@ -56,6 +58,10 @@ pub fn bind(cx: &mut App) {
         KeyBinding::new("ctrl-n", NewSession, Some(CONTEXT)),
         KeyBinding::new("ctrl-shift-n", NewThread, Some(CONTEXT)),
         KeyBinding::new("ctrl-b", ToggleSidebar, Some(CONTEXT)),
+        KeyBinding::new("ctrl-+", Grow, Some(CONTEXT)),
+        KeyBinding::new("ctrl-_", Shrink, Some(CONTEXT)),
+        KeyBinding::new("ctrl-shift-add", Grow, Some(CONTEXT)),
+        KeyBinding::new("ctrl-shift-subtract", Shrink, Some(CONTEXT)),
     ]);
 }
 
@@ -98,6 +104,9 @@ impl Desk {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        if let Some(zoom) = desktop.store.zoom() {
+            theme::resize(zoom, cx);
+        }
         let mut library = Library::open(desktop.store.clone(), None);
         let thread = match folder {
             Some(folder) => Some(library.thread_at(folder)),
@@ -344,7 +353,7 @@ impl Desk {
             .flex_col()
             .items_center()
             .gap_4()
-            .text_size(px(15.))
+            .text_size(theme::size(15.))
             .text_color(rgb(theme::FADED))
             .child("Nenhuma thread neste perfil.")
             .child(button);
@@ -626,6 +635,15 @@ impl Desk {
         cx.notify();
     }
 
+    fn zoom(&mut self, notch: i16, cx: &mut Context<Self>) {
+        let before = theme::zoom(cx);
+        theme::resize(before.saturating_add_signed(notch), cx);
+        let now = theme::zoom(cx);
+        if now != before {
+            self.library.save_zoom(now);
+        }
+    }
+
     fn folder(&self, cx: &mut Context<Self>) -> Stateful<Div> {
         let color = match self.sidebar || self.requests(cx).is_empty() {
             true => theme::FADED,
@@ -667,7 +685,7 @@ impl Desk {
                 .flex()
                 .items_center()
                 .gap(px(6.))
-                .child(Icon::from(glyph).size(px(14.)))
+                .child(Icon::from(glyph).size(theme::size(14.)))
                 .child(text)
         };
         let split = || div().text_color(rgb(theme::LINE)).child("/");
@@ -676,7 +694,7 @@ impl Desk {
             .items_center()
             .gap_2()
             .overflow_hidden()
-            .text_size(px(13.))
+            .text_size(theme::size(13.))
             .text_color(rgb(theme::FADED))
             .map(|this| match &self.form {
                 Some((form, _)) => this.child(form.read(cx).title().to_owned()),
@@ -737,13 +755,14 @@ impl Render for Desk {
             window.set_window_title(&title);
             self.title = title;
         }
+        let bar = theme::pixels(BAR, cx).max(TITLE_BAR_HEIGHT);
         let view = window.viewport_size();
         let frame = window_paddings(window);
         let width = view.width - frame.left - frame.right;
         let sidebar = self.sidebar && width >= NARROW;
         self.room = size(
             width - if sidebar { SIDEBAR } else { px(0.) },
-            view.height - frame.top - frame.bottom - TITLE_BAR_HEIGHT,
+            view.height - frame.top - frame.bottom - bar,
         );
         let corners = window_corner_radii(window, cx);
         let form = self.form.as_ref().map(|(form, _)| form.clone());
@@ -792,6 +811,8 @@ impl Render for Desk {
             .on_action(cx.listener(|desk, _: &ToggleSidebar, _, cx| {
                 desk.fold(cx);
             }))
+            .on_action(cx.listener(|desk, _: &Grow, _, cx| desk.zoom(NOTCH, cx)))
+            .on_action(cx.listener(|desk, _: &Shrink, _, cx| desk.zoom(-NOTCH, cx)))
             .relative()
             .flex()
             .size_full()
@@ -813,7 +834,7 @@ impl Render for Desk {
                     .min_w_0()
                     .h_full()
                     .child(
-                        TitleBar::new().child(
+                        TitleBar::new().h(bar).child(
                             div()
                                 .flex()
                                 .flex_1()
@@ -831,7 +852,7 @@ impl Render for Desk {
                             .px_4()
                             .py_2()
                             .bg(rgb(theme::WORK_SOFT))
-                            .text_size(px(13.))
+                            .text_size(theme::size(13.))
                             .child(loss)
                     }))
                     .child(div().flex_1().min_h_0().children(content)),

@@ -182,8 +182,8 @@ impl Render for Form {
                 .p(EDGE)
                 .child(
                     div()
-                        .text_size(px(30.))
-                        .line_height(px(36.))
+                        .text_size(theme::size(30.))
+                        .line_height(theme::size(36.))
                         .font_bold()
                         .child(self.title().to_owned()),
                 )
@@ -201,7 +201,7 @@ impl Render for Form {
                         "Agente",
                         Some("Como as sessões novas começam. Dá para mudar em cada uma."),
                     )
-                    .child(ui::tuner(&self.face, &self.offer, &tuning, change).max_w(px(372.))),
+                    .child(ui::tuner(&self.face, &self.offer, &tuning, change).max_w(theme::size(372.))),
                 )
                 .when(self.offer.rules, |this| {
                     this.child(
@@ -235,10 +235,15 @@ fn field(name: &'static str, help: Option<&'static str>) -> Div {
         .flex()
         .flex_col()
         .gap_2()
-        .child(div().text_size(px(14.)).font_semibold().child(name))
+        .child(
+            div()
+                .text_size(theme::size(14.))
+                .font_semibold()
+                .child(name),
+        )
         .children(help.map(|help| {
             div()
-                .text_size(px(13.))
+                .text_size(theme::size(13.))
                 .text_color(rgb(theme::FADED))
                 .child(help)
         }))

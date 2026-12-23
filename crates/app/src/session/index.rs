@@ -107,8 +107,8 @@ impl Sheet {
                 .mx(px(-8.))
                 .rounded(px(6.))
                 .cursor_pointer()
-                .text_size(px(14.))
-                .line_height(px(20.))
+                .text_size(theme::size(14.))
+                .line_height(theme::size(20.))
                 .text_color(rgb(theme::GRAPHITE))
                 .when(entry.here, |this| {
                     this.bg(rgb(theme::DESK))
@@ -131,9 +131,9 @@ impl Sheet {
                     .flex()
                     .items_center()
                     .justify_between()
-                    .h(px(28.))
+                    .h(theme::size(28.))
                     .pb_1()
-                    .text_size(px(17.))
+                    .text_size(theme::size(17.))
                     .font_semibold()
                     .child("Tópicos")
                     .children(adder),

@@ -5,7 +5,7 @@ use gpui_kit::*;
 use super::Glyph;
 use crate::theme;
 
-const SIDE: Pixels = px(20.);
+const SIDE: Rems = theme::size(20.);
 
 #[derive(Clone, Copy)]
 pub enum Key {
@@ -37,13 +37,13 @@ fn cap(key: Key) -> Div {
         .border_b_2()
         .border_color(rgb(theme::LINE))
         .bg(rgb(theme::HOVER_SOFT))
-        .text_size(px(11.))
-        .line_height(px(11.))
+        .text_size(theme::size(11.))
+        .line_height(theme::size(11.))
         .font_medium()
         .text_color(rgb(theme::FADED));
     match key {
         Key::Ctrl => cap.child("Ctrl"),
-        Key::Enter => cap.child(Icon::from(Glyph::Enter).size(px(12.))),
+        Key::Enter => cap.child(Icon::from(Glyph::Enter).size(theme::size(12.))),
         Key::Letter(letter) => cap.child(letter),
     }
 }

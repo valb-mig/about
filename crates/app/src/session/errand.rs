@@ -42,8 +42,8 @@ impl Sheet {
             .flex()
             .items_center()
             .gap_2()
-            .min_h(px(28.))
-            .text_size(px(14.))
+            .min_h(theme::size(28.))
+            .text_size(theme::size(14.))
             .when(reads, |this| {
                 this.cursor_pointer()
                     .hover(|style| style.text_color(rgb(theme::PENCIL)))
@@ -56,7 +56,7 @@ impl Sheet {
             })
             .child(
                 Icon::from(Glyph::Branch)
-                    .size(px(15.))
+                    .size(theme::size(15.))
                     .text_color(rgb(theme::FADED)),
             )
             .child(div().font_medium().child(errand.title.clone()))
@@ -85,7 +85,7 @@ impl Sheet {
             .children(asks.collect::<Vec<_>>())
             .children(report.filter(|_| open).map(|text| {
                 let id = ElementId::NamedInteger("errand-report".into(), index as u64);
-                ui::prose(TextView::markdown(id, text), px(16.))
+                ui::prose(TextView::markdown(id, text), theme::size(16.))
                     .ml(px(7.))
                     .pl_4()
                     .border_l_1()

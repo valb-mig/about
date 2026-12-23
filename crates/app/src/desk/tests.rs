@@ -24,6 +24,7 @@ use super::scope::Scope;
 use super::spot::Spot;
 use super::{Desk, bind};
 use crate::session::{self, Desktop, Sheet};
+use crate::theme;
 
 #[derive(Default)]
 struct Log {
@@ -1735,4 +1736,29 @@ fn a_profile_may_have_no_threads(cx: &mut TestAppContext) {
     desk.click("first-thread");
     assert_eq!(desk.names(), ["Sem título"]);
     assert!(desk.shows("send"));
+}
+
+#[gpui_kit::test]
+fn the_text_grows_and_shrinks_and_stays_so_next_time(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    let tall = |desk: &mut Bench| {
+        desk.cx.update(|window, cx| {
+            window.render_frame(cx);
+            window.find("new-thread").bounds().size.height
+        })
+    };
+    let plain = tall(&mut desk);
+    let near = |tall: Pixels, scale: f32| (tall - plain * scale).abs() < px(1.);
+    desk.cx.simulate_keystrokes("ctrl-+ ctrl-+");
+    assert!(near(tall(&mut desk), 1.2));
+    assert_eq!(Disk::new(&room.0).zoom(), Some(120));
+    desk.cx.simulate_keystrokes("ctrl-_ ctrl-_ ctrl-_");
+    assert!(near(tall(&mut desk), 0.9));
+    desk.cx.simulate_keystrokes(&["ctrl-_"; 9].join(" "));
+    assert_eq!(Disk::new(&room.0).zoom(), Some(70));
+
+    cx.update(|cx| theme::resize(100, cx));
+    let mut again = open(&room, cx);
+    assert!(near(tall(&mut again), 0.7));
 }

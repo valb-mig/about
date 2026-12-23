@@ -8,14 +8,15 @@ use gpui_kit::*;
 
 use crate::theme;
 
-const SIZE: Pixels = px(28.);
+pub const FACE: f32 = 28.;
+const SIZE: Rems = theme::size(FACE);
 
 fn author(avatar: impl IntoElement, name: impl Into<SharedString>) -> Div {
     div()
         .flex()
         .items_center()
         .gap_2()
-        .text_size(px(14.))
+        .text_size(theme::size(14.))
         .font_semibold()
         .child(avatar)
         .child(name.into())
@@ -47,7 +48,7 @@ pub fn agent(face: &Face) -> Div {
 pub fn emblem(face: &Face) -> Icon {
     Icon::empty()
         .data(face.icon)
-        .size(px(16.))
+        .size(theme::size(16.))
         .text_color(rgb(face.tint))
 }
 

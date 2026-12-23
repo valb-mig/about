@@ -25,6 +25,7 @@ use uuid::Uuid;
 use super::field::Field;
 use super::topic::{Answer, blank};
 use super::trail::Trail;
+use crate::theme;
 use crate::ui::{self, Verdict};
 
 pub const CONTEXT: &str = "Sheet";
@@ -37,7 +38,7 @@ const OVERDRAW: Pixels = px(600.);
 const BLANK: &str = "Escreva o que você quer pensar ou construir";
 const APART: &str = "Pergunte à parte";
 const MORE: &str = "Abrir um tópico novo";
-pub const ROW: Pixels = px(30.);
+pub const ROW: f32 = 30.;
 
 actions!(sheet, [Stop]);
 
@@ -75,6 +76,7 @@ pub struct Sheet {
     pub(super) folder: PathBuf,
     pub(super) compose: Entity<TextareaState>,
     pub(super) room: Size<Pixels>,
+    zoom: u16,
     pub(super) scroll: ListState,
     pub(super) topics: Vec<Topic>,
     pub(super) chosen: Option<Uuid>,
@@ -175,6 +177,7 @@ impl Sheet {
             compose,
             rows: (0, 0),
             room: Size::default(),
+            zoom: theme::zoom(cx),
             trail: Trail::over(&scroll),
             scroll,
             topics: Vec::new(),
@@ -895,12 +898,16 @@ impl Sheet {
 
     pub fn fit(&mut self, room: Size<Pixels>, cx: &mut Context<Self>) {
         self.room = room;
+        let zoom = theme::zoom(cx);
+        if std::mem::replace(&mut self.zoom, zoom) != zoom {
+            self.scroll.remeasure();
+        }
         let least = if self.session.turns().is_empty() {
             BLANK_ROWS
         } else {
             ROWS
         };
-        let most = ((room.height / 2. / ROW) as usize).max(least);
+        let most = ((room.height / 2. / theme::pixels(ROW, cx)) as usize).max(least);
         if self.rows != (least, most) {
             self.rows = (least, most);
             self.compose

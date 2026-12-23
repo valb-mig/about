@@ -102,8 +102,8 @@ impl Desk {
                         div()
                             .flex_1()
                             .min_w_0()
-                            .text_size(px(22.))
-                            .line_height(px(30.))
+                            .text_size(theme::size(22.))
+                            .line_height(theme::size(30.))
                             .font_bold()
                             .child(context.name.clone()),
                     )
@@ -120,7 +120,7 @@ impl Desk {
             )
             .child(
                 div()
-                    .text_size(px(14.))
+                    .text_size(theme::size(14.))
                     .text_color(rgb(theme::FADED))
                     .child(self.users(shelf, context.id)),
             )
@@ -151,7 +151,7 @@ impl Desk {
             .gap_4()
             .child(ui::prose(
                 TextView::markdown(ElementId::Uuid(id), text.clone()),
-                px(17.),
+                theme::size(17.),
             ))
             .child(
                 div()

@@ -25,11 +25,12 @@ const FULL: Pixels = px(1256.);
 const EDGE: Pixels = px(32.);
 const TOP: Pixels = px(32.);
 const INDEX: Pixels = px(200.);
-const STATUS: Pixels = px(36.);
+const STATUS: Rems = theme::size(36.);
 pub const SHARED: &str =
     "Será removido de todas as sessões desta thread. O original não será apagado do computador.";
 const OWN: &str = "Será removido desta sessão. O original não será apagado do computador.";
 const CITED: &str = "Será removido só desta lista. A conversa não muda, e o original não será apagado do computador.";
+const TUNER: f32 = 372.;
 const TIGHT: Pixels = px(600.);
 pub const SEND: [Key; 2] = [Key::Ctrl, Key::Enter];
 
@@ -55,7 +56,7 @@ impl Sheet {
         let why = self.session.fault().or(self.loss.as_deref())?;
         Some(
             div()
-                .text_size(px(14.))
+                .text_size(theme::size(14.))
                 .text_color(rgb(theme::WORK))
                 .child(why.to_owned()),
         )
@@ -266,7 +267,7 @@ impl Sheet {
                     .flex()
                     .flex_col()
                     .gap_4()
-                    .w(px(372.))
+                    .w(theme::pixels(TUNER, cx).min(sheet.room.width - EDGE))
                     .child(ui::tuner(
                         &sheet.agent.face(),
                         &sheet.agent.offer(),
@@ -305,16 +306,17 @@ impl Sheet {
     fn details(&self, cx: &mut Context<Self>) -> Div {
         let (detach, around, mine) = (self.detacher(cx), self.around(), self.mine());
         let part = |name: String| {
-            div()
-                .flex()
-                .flex_col()
-                .gap_1()
-                .child(div().text_size(px(17.)).font_semibold().child(name))
+            div().flex().flex_col().gap_1().child(
+                div()
+                    .text_size(theme::size(17.))
+                    .font_semibold()
+                    .child(name),
+            )
         };
         let settled = self.contexts.iter().filter(|context| context.settled());
         let contexts = settled.map(|context| {
             let id = context.id;
-            div().min_h(px(28.)).flex().items_center().child(
+            div().min_h(theme::size(28.)).flex().items_center().child(
                 Checkbox::new(ElementId::Uuid(id))
                     .label(context.name.clone())
                     .checked(self.uses(id))
@@ -476,7 +478,7 @@ impl Render for Sheet {
 
 pub fn note(text: impl Into<SharedString>) -> Div {
     div()
-        .text_size(px(13.))
+        .text_size(theme::size(13.))
         .text_color(rgb(theme::FADED))
         .child(text.into())
 }

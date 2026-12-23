@@ -24,6 +24,7 @@ flowchart LR
 ```
 ~/.local/share/about/
 ├── current                   último perfil usado
+├── zoom                      tamanho do texto, em porcentagem
 ├── profiles/<uuid>/
 │   ├── profile.toml          nome, cor, ajuste do agente e regras globais
 │   ├── profile.md            como o agente deve responder

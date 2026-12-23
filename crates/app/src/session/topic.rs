@@ -15,10 +15,10 @@ use super::field::Field;
 use super::sheet::{NEWEST, Noted, Sheet};
 use super::turn::{self, Asker};
 use super::view::SEND;
+use crate::theme;
 use crate::ui::{self, Files, Judge};
 
 const ROWS: (usize, usize) = (1, 10);
-const FACE: Pixels = px(28.);
 const GAP: Pixels = px(8.);
 
 pub struct Answer {
@@ -118,7 +118,7 @@ impl Sheet {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let (id, first) = (topic.id, topic.turns[0]);
-        let width = self.column() - FACE - GAP;
+        let width = self.column() - theme::pixels(ui::FACE, cx) - GAP;
         let label = match self.session.state() {
             State::Idle | State::Paused => "Responder",
             _ => "Responder em seguida",
@@ -159,8 +159,8 @@ impl Sheet {
                     .child(
                         turn::written(div())
                             .w(width)
-                            .text_size(px(18.))
-                            .line_height(px(28.))
+                            .text_size(theme::size(18.))
+                            .line_height(theme::size(28.))
                             .child(Textarea::new(&input)),
                     )
                     .when(ready, |this| {

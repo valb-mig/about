@@ -14,6 +14,7 @@ use uuid::Uuid;
 use record::{HeadRecord, ProfileRecord, ProposalRecord, ThreadRecord, TurnRecord};
 
 const CURRENT: &str = "current";
+const ZOOM: &str = "zoom";
 const TEXT: &str = "context.md";
 const PROPOSAL: &str = "proposal.toml";
 const DRAFT: &str = "draft.md";
@@ -84,6 +85,10 @@ impl Store for Disk {
         Uuid::parse_str(file::text(&self.root.join(CURRENT)).trim()).ok()
     }
 
+    fn zoom(&self) -> Option<u16> {
+        file::text(&self.root.join(ZOOM)).trim().parse().ok()
+    }
+
     fn threads(&self, profile: Uuid) -> Kept<Vec<Thread>> {
         let found = file::list(&self.profile(profile).join("threads"))?;
         Ok(found
@@ -144,6 +149,10 @@ impl Store for Disk {
 
     fn save_current(&self, profile: Uuid) -> Kept<()> {
         file::save(&self.root.join(CURRENT), format!("{profile}\n"))
+    }
+
+    fn save_zoom(&self, zoom: u16) -> Kept<()> {
+        file::save(&self.root.join(ZOOM), format!("{zoom}\n"))
     }
 
     fn save_thread(&self, profile: Uuid, thread: &Thread) -> Kept<()> {

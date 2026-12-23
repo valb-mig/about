@@ -76,10 +76,10 @@ impl Desk {
                         .flex()
                         .items_center()
                         .gap_2()
-                        .text_size(px(14.))
+                        .text_size(theme::size(14.))
                         .font_medium()
                         .text_color(rgb(theme::FADED))
-                        .child(Icon::from(Glyph::Folder).size(px(16.)))
+                        .child(Icon::from(Glyph::Folder).size(theme::size(16.)))
                         .child(folder.name.clone()),
                 )
                 .child(self.cards(thread, &inside, card, cx))
@@ -110,14 +110,14 @@ impl Desk {
                                         .flex_1()
                                         .child(
                                             div()
-                                                .text_size(px(30.))
+                                                .text_size(theme::size(30.))
                                                 .font_bold()
-                                                .line_height(px(36.))
+                                                .line_height(theme::size(36.))
                                                 .child(self.label(Spot::Thread(thread))),
                                         )
                                         .child(
                                             div()
-                                                .text_size(px(14.))
+                                                .text_size(theme::size(14.))
                                                 .text_color(rgb(theme::FADED))
                                                 .child(match count {
                                                     1 => "1 sessão".to_owned(),
@@ -171,8 +171,8 @@ impl Desk {
             };
             div()
                 .font(theme::font(family, FontWeight::NORMAL))
-                .text_size(px(15.))
-                .line_height(px(22.))
+                .text_size(theme::size(15.))
+                .line_height(theme::size(22.))
                 .text_color(rgb(theme::GRAPHITE))
                 .line_clamp(5)
                 .text_ellipsis()
@@ -214,12 +214,12 @@ impl Desk {
                     .flex()
                     .items_start()
                     .gap_2()
-                    .text_size(px(16.))
-                    .line_height(px(21.))
+                    .text_size(theme::size(16.))
+                    .line_height(theme::size(21.))
                     .font_semibold()
                     .child(
                         Icon::from(Glyph::Session)
-                            .size(px(16.))
+                            .size(theme::size(16.))
                             .mt(px(3.))
                             .text_color(rgb(theme::FADED)),
                     )
@@ -238,7 +238,7 @@ impl Desk {
                     .justify_between()
                     .mt_auto()
                     .pt_2()
-                    .text_size(px(13.))
+                    .text_size(theme::size(13.))
                     .text_color(rgb(theme::FADED))
                     .child(foot)
                     .children(mark(sign)),
@@ -267,13 +267,13 @@ impl Desk {
                 .items_center()
                 .gap_3()
                 .w_full()
-                .min_h(px(32.))
+                .min_h(theme::size(32.))
                 .px_2()
                 .mx(px(-8.))
                 .rounded(px(6.))
                 .cursor_pointer()
                 .hover(|style| style.bg(rgb(theme::HOVER_SOFT)))
-                .text_size(px(15.))
+                .text_size(theme::size(15.))
                 .child(
                     div()
                         .flex_1()
@@ -284,7 +284,7 @@ impl Desk {
                 .when(context.proposal.is_some(), |this| {
                     this.child(
                         div()
-                            .text_size(px(13.))
+                            .text_size(theme::size(13.))
                             .font_medium()
                             .text_color(rgb(theme::PENCIL))
                             .child("para aprovar"),
@@ -334,10 +334,15 @@ fn section(name: &'static str, about: &'static str) -> Div {
         .flex_col()
         .items_start()
         .gap_1()
-        .child(div().text_size(px(17.)).font_semibold().child(name))
         .child(
             div()
-                .text_size(px(13.))
+                .text_size(theme::size(17.))
+                .font_semibold()
+                .child(name),
+        )
+        .child(
+            div()
+                .text_size(theme::size(13.))
                 .text_color(rgb(theme::FADED))
                 .child(about),
         )

@@ -115,6 +115,7 @@ fn everything_comes_back_as_it_was() {
     let disk = room.disk();
     disk.save_profile(&profile).unwrap();
     disk.save_current(profile.id).unwrap();
+    disk.save_zoom(120).unwrap();
     disk.save_thread(profile.id, &thread).unwrap();
     disk.save_session(place, &head).unwrap();
     disk.append(place, head.id, &turns[..1]).unwrap();
@@ -123,6 +124,7 @@ fn everything_comes_back_as_it_was() {
     let disk = room.disk();
     assert_eq!(disk.profiles().unwrap(), [profile.clone()]);
     assert_eq!(disk.current(), Some(profile.id));
+    assert_eq!(disk.zoom(), Some(120));
     assert_eq!(disk.threads(profile.id).unwrap(), [thread]);
     assert_eq!(disk.sessions(place).unwrap(), [head.clone()]);
     assert_eq!(disk.turns(place, head.id).unwrap(), turns);

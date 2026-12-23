@@ -11,7 +11,7 @@ use crate::session::Sheet;
 use crate::theme;
 use crate::ui::{self, Glyph};
 
-const HEADER: Pixels = px(90.);
+const HEADER: f32 = 90.;
 
 impl Desk {
     pub fn parent(&self, spot: Spot) -> Option<Spot> {
@@ -53,7 +53,7 @@ impl Desk {
             main.update(cx, |sheet, cx| sheet.fit(size(left, room.height), cx));
         }
         let width = if split { PANEL } else { room.width };
-        let height = room.height - HEADER;
+        let height = room.height - theme::pixels(HEADER, cx);
         branch.update(cx, |sheet, cx| sheet.fit(size(width, height), cx));
         Some(
             div()
@@ -100,8 +100,8 @@ impl Desk {
                             .flex_1()
                             .min_w_0()
                             .line_clamp(2)
-                            .text_size(px(17.))
-                            .line_height(px(24.))
+                            .text_size(theme::size(17.))
+                            .line_height(theme::size(24.))
                             .font_semibold()
                             .child(self.label(spot)),
                     )
@@ -121,8 +121,8 @@ impl Desk {
                     .border_l_2()
                     .border_color(rgb(theme::PENCIL_SOFT))
                     .font(theme::font(theme::AGENT, FontWeight::NORMAL))
-                    .text_size(px(15.))
-                    .line_height(px(22.))
+                    .text_size(theme::size(15.))
+                    .line_height(theme::size(22.))
                     .text_color(rgb(theme::GRAPHITE))
                     .line_clamp(3)
                     .text_ellipsis()

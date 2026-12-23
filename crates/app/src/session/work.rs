@@ -12,7 +12,7 @@ use crate::{theme, ui};
 pub fn line(text: impl Into<SharedString>) -> Div {
     div()
         .truncate()
-        .text_size(px(14.))
+        .text_size(theme::size(14.))
         .text_color(rgb(theme::FADED))
         .child(text.into())
 }
@@ -53,7 +53,7 @@ fn body(ask: &Ask, cx: &App) -> Div {
         .child(
             div()
                 .font_semibold()
-                .text_size(px(16.))
+                .text_size(theme::size(16.))
                 .child(question(&ask.step)),
         )
         .child(match ask.step {
@@ -63,12 +63,12 @@ fn body(ask: &Ask, cx: &App) -> Div {
                 .overflow_y_scroll()
                 .child(ui::prose(
                     TextView::markdown("plan-text", ask.detail.clone()),
-                    px(16.),
+                    theme::size(16.),
                 ))
                 .into_any_element(),
             _ => div()
                 .font_family(cx.theme().mono_font_family.clone())
-                .text_size(px(13.))
+                .text_size(theme::size(13.))
                 .text_color(rgb(theme::GRAPHITE))
                 .child(ask.detail.clone())
                 .into_any_element(),

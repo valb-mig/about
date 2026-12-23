@@ -24,7 +24,7 @@ impl Desk {
                     Button::new("persona")
                         .ghost()
                         .w_full()
-                        .h(px(48.))
+                        .h(theme::size(48.))
                         .justify_start()
                         .child(
                             div()
@@ -38,12 +38,12 @@ impl Desk {
                                     div()
                                         .max_w(px(110.))
                                         .truncate()
-                                        .text_size(px(13.))
+                                        .text_size(theme::size(13.))
                                         .font_normal()
                                         .text_color(rgb(theme::FADED))
                                         .child(self.library.profile.name.clone()),
                                 )
-                                .child(Icon::from(Glyph::Switch).size(px(14.))),
+                                .child(Icon::from(Glyph::Switch).size(theme::size(14.))),
                         ),
                 )
                 .content(move |_, _, cx| Self::personas(&desk, cx)),
@@ -71,7 +71,7 @@ impl Desk {
             })
             .collect::<Vec<_>>();
         let extra = |id: &'static str, glyph: Glyph, label: &str, act: Act| {
-            let lead = Icon::from(glyph).size(px(16.)).into_any_element();
+            let lead = Icon::from(glyph).size(theme::size(16.)).into_any_element();
             (id.into(), lead, label.to_owned(), false, act)
         };
         rows.push(extra(
@@ -94,17 +94,23 @@ impl Desk {
                 .flex()
                 .items_center()
                 .gap_2()
-                .h(px(36.))
+                .h(theme::size(36.))
                 .px_2()
                 .rounded(px(6.))
                 .cursor_pointer()
-                .text_size(px(14.))
+                .text_size(theme::size(14.))
                 .when(chosen, |this| this.bg(rgb(theme::DESK)).font_semibold())
                 .hover(|style| style.bg(rgb(theme::HOVER)))
-                .child(div().w(px(16.)).flex().justify_center().child(lead))
+                .child(
+                    div()
+                        .w(theme::size(16.))
+                        .flex()
+                        .justify_center()
+                        .child(lead),
+                )
                 .child(div().flex_1().min_w_0().truncate().child(label))
                 .when(chosen, |this| {
-                    this.child(Icon::from(Glyph::Check).size(px(15.)))
+                    this.child(Icon::from(Glyph::Check).size(theme::size(15.)))
                 })
                 .on_click(cx.listener(move |popover, _, window, cx| {
                     popover.dismiss(window, cx);
