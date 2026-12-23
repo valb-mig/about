@@ -551,8 +551,10 @@ impl Sheet {
                     self.head.known.clear();
                     self.remember();
                 }
-                Event::Text(_) | Event::Done if self.fresh.is_some() => {
+                Event::Failed(_) => {}
+                _ if self.fresh.is_some() => {
                     self.head.agent = self.fresh.take();
+                    self.kept(cx);
                 }
                 _ => {}
             }

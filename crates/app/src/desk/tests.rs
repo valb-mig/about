@@ -504,6 +504,32 @@ fn a_new_mode_counts_from_the_next_message(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_reply_stopped_before_any_text_keeps_the_conversation(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("um");
+    desk.say(Event::Step(Step::Read("nota.txt".into())));
+    desk.click("stop");
+    desk.say(Event::Stopped);
+    let first = desk.fake.0.borrow().briefs[0].session;
+    let place = Place {
+        profile: desk.profile(),
+        thread: desk.at().thread(),
+    };
+    let saved = Disk::new(&room.0).sessions(place).unwrap();
+    assert_eq!(saved[0].agent, Some(first));
+
+    desk.click("agent-button");
+    desk.click(("mode", 0usize));
+    desk.cx.simulate_keystrokes("escape");
+    desk.write("dois");
+    let briefs = desk.fake.0.borrow().briefs.clone();
+    assert_eq!(briefs.len(), 2);
+    assert_eq!(briefs[1].start, Start::Resume);
+    assert_eq!(briefs[1].session, first);
+}
+
+#[gpui_kit::test]
 fn an_approved_plan_leaves_the_planning_mode(cx: &mut TestAppContext) {
     let room = Room::new();
     let mut desk = open(&room, cx);
