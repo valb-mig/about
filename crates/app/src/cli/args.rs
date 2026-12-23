@@ -1,6 +1,7 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
+use about_infra::os;
 use clap::{ArgGroup, Parser};
 
 const SERVE: &str = "mcp";
@@ -166,12 +167,18 @@ fn folder(what: &OsString) -> Result<Option<PathBuf>, String> {
     let path = Path::new(what);
     let shown = path.display();
     if path.is_dir() {
-        let path = path.canonicalize();
+        let path = os::real(path);
         return path.map(Some).map_err(|error| format!("{shown}: {error}"));
     }
     let text = what.to_string_lossy();
+    let text = match cfg!(windows) {
+        true => text.replace('\\', "/"),
+        false => text.into_owned(),
+    };
     let named = ["/", "./", "../", "~"].iter();
-    let named = named.clone().any(|start| text.starts_with(start)) || text.ends_with('/');
+    let named = named.clone().any(|start| text.starts_with(start))
+        || text.ends_with('/')
+        || path.is_absolute();
     if path.exists() || (named && !text.contains(char::is_whitespace)) {
         return Err(format!("não é uma pasta: {shown}"));
     }
@@ -180,6 +187,7 @@ fn folder(what: &OsString) -> Result<Option<PathBuf>, String> {
 
 #[cfg(test)]
 mod tests {
+    use about_infra::os;
     use clap::{CommandFactory as _, Parser as _};
 
     use super::{Aim, Args, Mail, Task};
@@ -231,7 +239,7 @@ mod tests {
 
     #[test]
     fn a_text_is_told_from_a_folder() {
-        let here = std::env::current_dir().unwrap().canonicalize().unwrap();
+        let here = os::real(&std::env::current_dir().unwrap()).unwrap();
         assert_eq!(task(&["./"]), Ok(Task::Open(Some(here))));
         assert!(task(&["./sumiu"]).is_err());
         assert!(task(&["Cargo.toml"]).is_err());
@@ -244,7 +252,7 @@ mod tests {
 
     #[test]
     fn what_makes_no_sense_is_refused() {
-        let lines: [&[&str]; 14] = [
+        let lines: [&[&str]; 16] = [
             &["mcp", "--wait"],
             &["-s", "1"],
             &["-m", "oi"],
@@ -259,6 +267,8 @@ mod tests {
             &["./", "--agent", "claude"],
             &["-t", "1", "--model", "haiku"],
             &["--from", "ci"],
+            &["--force"],
+            &["-l", "--quit"],
         ];
         for line in lines {
             assert!(task(line).is_err(), "{line:?}");

@@ -1,13 +1,14 @@
 use std::path::{Path, PathBuf};
 
 const SCHEME: &str = "file://";
-const ESCAPES: [(char, &str); 6] = [
+const ESCAPES: [(char, &str); 7] = [
     ('%', "%25"),
     (' ', "%20"),
     ('<', "%3C"),
     ('>', "%3E"),
     ('(', "%28"),
     (')', "%29"),
+    ('\\', "%5C"),
 ];
 const ENDS: &[char] = &['.', ',', ';', ':', '!', '?', ')', ']', '"', '\''];
 
@@ -25,7 +26,8 @@ pub fn target(url: &str) -> Option<PathBuf> {
     let path = ESCAPES.iter().rev().fold(path, |path, (plain, code)| {
         path.replace(code, &plain.to_string())
     });
-    Some(PathBuf::from(path))
+    let drive = path.strip_prefix('/').filter(|path| drive(path));
+    Some(PathBuf::from(drive.unwrap_or(&path)))
 }
 
 pub fn linked(text: &str, find: impl Fn(&str) -> Option<PathBuf>) -> String {
@@ -41,7 +43,7 @@ pub fn linked(text: &str, find: impl Fn(&str) -> Option<PathBuf>) -> String {
             continue;
         }
         let fenced = index >= 2 && parts[index - 1].is_empty() && parts[index - 2].is_empty();
-        let named = part.contains(['/', '.']) && !part.contains('\n');
+        let named = part.contains(['/', '\\', '.']) && !part.contains('\n');
         let loose = !fenced && named && !parts[index - 1].ends_with('[');
         let found = if loose { find(spot(part)) } else { None };
         match found {
@@ -54,16 +56,30 @@ pub fn linked(text: &str, find: impl Fn(&str) -> Option<PathBuf>) -> String {
 
 fn bare(text: &str, find: &impl Fn(&str) -> Option<PathBuf>) -> String {
     let words = text.split_inclusive(char::is_whitespace).map(|word| {
-        if !word.starts_with('/') && !word.starts_with("~/") {
+        if !word.starts_with(['/', '~']) && !drive(word) {
             return word.to_owned();
         }
         let name = word.trim_end().trim_end_matches(ENDS);
         match find(name).filter(|_| name.len() > 2) {
-            Some(path) => format!("[{name}]({}){}", link(&path), &word[name.len()..]),
+            Some(path) => {
+                let shown = name.replace('\\', "\\\\");
+                format!("[{shown}]({}){}", link(&path), &word[name.len()..])
+            }
             None => word.to_owned(),
         }
     });
     words.collect()
+}
+
+fn drive(text: &str) -> bool {
+    let mut letters = text.chars();
+    letters
+        .next()
+        .is_some_and(|letter| letter.is_ascii_alphabetic())
+        && letters.next() == Some(':')
+        && letters
+            .next()
+            .is_some_and(|mark| mark == '/' || mark == '\\')
 }
 
 fn spot(name: &str) -> &str {

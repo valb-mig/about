@@ -17,6 +17,10 @@ pub fn unpack(bytes: Vec<u8>) -> PathBuf {
     OsString::from_vec(bytes).into()
 }
 
+pub fn real(path: &Path) -> io::Result<PathBuf> {
+    path.canonicalize()
+}
+
 pub fn seal(builder: &mut DirBuilder) {
     builder.mode(0o700);
 }

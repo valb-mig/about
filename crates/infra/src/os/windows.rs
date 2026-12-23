@@ -22,6 +22,10 @@ pub fn unpack(bytes: Vec<u8>) -> PathBuf {
     String::from_utf8_lossy(&bytes).into_owned().into()
 }
 
+pub fn real(path: &Path) -> io::Result<PathBuf> {
+    std::path::absolute(path)
+}
+
 pub fn seal(_: &mut DirBuilder) {}
 
 pub fn data() -> PathBuf {

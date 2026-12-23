@@ -1422,7 +1422,10 @@ fn a_pasted_image_is_attached_and_named_in_the_text(cx: &mut TestAppContext) {
     desk.write("agora");
     assert_eq!(desk.turns(), ["olha imagem-1.png agora"]);
     let sent = desk.sent()[0].clone();
-    assert!(sent.contains("/images/imagem-1.png"), "{sent}");
+    assert!(
+        sent.replace('\\', "/").contains("/images/imagem-1.png"),
+        "{sent}"
+    );
     desk.say(Event::Done);
     desk.click(("answer", 0usize));
     desk.cx.simulate_keystrokes("ctrl-v");
