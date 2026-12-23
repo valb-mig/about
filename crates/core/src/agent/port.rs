@@ -1,21 +1,19 @@
 use std::path::PathBuf;
 
-use uuid::Uuid;
-
 use super::{Event, Face, Offer, Tuning};
 
 pub type Sink = Box<dyn Fn(Event) + Send>;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Start {
     New,
     Resume,
-    Fork(Uuid),
+    Fork(String),
 }
 
 #[derive(Clone, Debug)]
 pub struct Brief {
-    pub session: Uuid,
+    pub session: String,
     pub start: Start,
     pub folder: PathBuf,
     pub reach: Vec<PathBuf>,

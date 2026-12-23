@@ -3,10 +3,16 @@ use std::path::PathBuf;
 use about_core::agent::{Effort, Mode, Step, Tuning};
 use about_core::context::{Context, Known, Proposal};
 use about_core::profile::Profile;
-use about_core::session::{Head, Origin, Queued, Turn, Voice};
+use about_core::session::{Head, Link, Origin, Queued, Turn, Voice};
 use about_core::thread::{Folder, Thread};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
+
+use crate::claude;
+
+fn first() -> String {
+    claude::ID.to_owned()
+}
 
 #[derive(Deserialize, Serialize)]
 pub struct ProfileRecord {
@@ -46,7 +52,9 @@ pub struct HeadRecord {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     contexts: Vec<Uuid>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    agent: Option<Uuid>,
+    agent: Option<String>,
+    #[serde(default = "first")]
+    by: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     folder: Option<Uuid>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -77,7 +85,9 @@ struct OriginRecord {
     #[serde(default)]
     passage: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    agent: Option<Uuid>,
+    agent: Option<String>,
+    #[serde(default = "first")]
+    by: String,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -187,9 +197,9 @@ impl HeadRecord {
                 session: origin.session,
                 topic: origin.topic,
                 passage: origin.passage,
-                agent: origin.agent,
+                link: link(origin.agent, origin.by),
             }),
-            agent: self.agent,
+            link: link(self.agent, self.by),
             tuning: self.tuning.map(Into::into),
             updated: self.updated,
             excerpt: self
@@ -216,7 +226,8 @@ impl From<&Head> for HeadRecord {
                 .collect(),
             attached: head.attached.clone(),
             hidden: head.hidden.clone(),
-            agent: head.agent,
+            agent: head.link.as_ref().map(|link| link.id.clone()),
+            by: by(head.link.as_ref()),
             tuning: head.tuning.as_ref().map(Into::into),
             updated: head.updated,
             folder: head.folder,
@@ -224,7 +235,8 @@ impl From<&Head> for HeadRecord {
                 session: origin.session,
                 topic: origin.topic,
                 passage: origin.passage.clone(),
-                agent: origin.agent,
+                agent: origin.link.as_ref().map(|link| link.id.clone()),
+                by: by(origin.link.as_ref()),
             }),
             excerpt: head.excerpt.as_ref().map(|(voice, text)| ExcerptRecord {
                 voice: (*voice).into(),
@@ -234,16 +246,25 @@ impl From<&Head> for HeadRecord {
     }
 }
 
+fn link(id: Option<String>, agent: String) -> Option<Link> {
+    id.map(|id| Link { agent, id })
+}
+
+fn by(link: Option<&Link>) -> String {
+    link.map_or_else(first, |link| link.agent.clone())
+}
+
 impl TurnRecord {
     pub fn restore(self, last: Option<Uuid>, own: Uuid) -> Turn {
         let voice = Voice::from(self.voice);
+        let author = (voice == Voice::Agent).then(first);
         let follows = last.filter(|_| voice == Voice::Agent);
         Turn {
             topic: self.topic.or(follows).unwrap_or(own),
             voice,
             text: self.text,
             at: self.at,
-            agent: self.agent,
+            agent: self.agent.or(author),
             tools: self.tools.into_iter().map(Step::from).collect(),
         }
     }
@@ -282,6 +303,8 @@ impl From<Voice> for VoiceRecord {
 
 #[derive(Deserialize, Serialize)]
 struct TuningRecord {
+    #[serde(default = "first")]
+    agent: String,
     model: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     effort: Option<EffortRecord>,
@@ -291,6 +314,7 @@ struct TuningRecord {
 impl From<TuningRecord> for Tuning {
     fn from(record: TuningRecord) -> Self {
         Self {
+            agent: record.agent,
             model: record.model,
             effort: record.effort.map(Into::into),
             mode: record.mode.into(),
@@ -301,6 +325,7 @@ impl From<TuningRecord> for Tuning {
 impl From<&Tuning> for TuningRecord {
     fn from(tuning: &Tuning) -> Self {
         Self {
+            agent: tuning.agent.clone(),
             model: tuning.model.clone(),
             effort: tuning.effort.map(Into::into),
             mode: tuning.mode.into(),

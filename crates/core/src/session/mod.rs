@@ -1,5 +1,6 @@
 mod errand;
 mod head;
+mod link;
 mod origin;
 mod recall;
 mod topic;
@@ -13,6 +14,7 @@ use crate::agent::{Ask, End, Event, Kind, News, Step};
 
 pub use errand::Errand;
 pub use head::Head;
+pub use link::Link;
 pub use origin::Origin;
 pub use recall::recall;
 pub use topic::{Topic, topics};
@@ -49,6 +51,7 @@ pub struct Session {
     waking: Option<Uuid>,
     left: Vec<Uuid>,
     tools: Vec<Step>,
+    agent: Option<String>,
 }
 
 impl Session {
@@ -66,6 +69,14 @@ impl Session {
             Some((last, rest)) if !self.idle() && last.voice == Voice::Agent => rest,
             _ => &self.turns,
         }
+    }
+
+    pub fn agent(&self) -> Option<&str> {
+        self.agent.as_deref()
+    }
+
+    pub fn lead(&mut self, agent: &str) {
+        self.agent = Some(agent.to_owned());
     }
 
     pub fn turns(&self) -> &[Turn] {
@@ -388,6 +399,7 @@ impl Session {
             let topic = topic.unwrap_or_else(Uuid::now_v7);
             let mut turn = Turn::new(topic, Voice::Agent, String::new());
             turn.tools = std::mem::take(&mut self.tools);
+            turn.agent.clone_from(&self.agent);
             self.turns.push(turn);
         }
         let last = self.turns.len() - 1;

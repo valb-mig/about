@@ -1,6 +1,6 @@
 # Arquitetura
 
-O about é um processo só. O core guarda as regras e não conhece interface, disco nem Claude.
+O about é um processo só. O core guarda as regras e não conhece interface, disco nem agente.
 
 ```mermaid
 flowchart LR
@@ -59,7 +59,9 @@ Uma sessão reaberta continua a conversa pelo id guardado em `session.toml`. Se 
 
 ## Ajuste do agente
 
-Modelo, esforço e modo valem a partir da próxima mensagem: antes de mandar o texto, a folha compara o ajuste pedido com o do processo aberto (`Brief::suits`) e, se mudou, reabre a conversa pelo id. O jeito de responder do perfil só vale para sessões novas, porque o Claude grava as instruções no começo da conversa.
+Agente, modelo, esforço e modo valem a partir da próxima mensagem: antes de mandar o texto, a folha compara o ajuste pedido com o do processo aberto (`Brief::suits`) e, se mudou, reabre a conversa pelo id. O jeito de responder do perfil só vale para sessões novas, porque o Claude grava as instruções no começo da conversa.
+
+O perfil guarda o agente padrão das sessões novas, e cada sessão pode trocar. A conversa guardada diz de qual agente é (`Link`): quando a mensagem vai para outro, ele começa uma conversa nova e recebe o que já foi dito, como numa conversa perdida. Cada resposta guarda quem a escreveu. Trocar e voltar sem mandar nada não perde a conversa.
 
 Aprovar um plano tira a sessão do modo "Só planeja", e o plano fica no texto.
 
@@ -125,4 +127,4 @@ Um push na branch `release` publica a versão do `Cargo.toml` pelo `.github/work
 
 ## Outra IA
 
-Uma nova IA implementa `Agent` e `Talk` em `infra` e declara quem é em `Face` (nome, ícone e cores) e o que tem em `Offer` (modelos, esforços, modos e se carrega regras globais). O core e a folha não mudam.
+Uma nova IA implementa `Agent` e `Talk` em `infra` e declara quem é em `Face` (id, nome, ícone e cores) e o que tem em `Offer` (modelos, esforços, modos e se carrega regras globais). Depois entra na lista de `infra/src/crew.rs`, o único lugar que diz quais agentes existem: o perfil e a sessão leem dela (`Crew`). O core e a interface não mudam.

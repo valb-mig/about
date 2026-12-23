@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use uuid::Uuid;
 
-use super::{Origin, Queued, Turn, Voice};
+use super::{Link, Origin, Queued, Turn, Voice};
 use crate::agent::Tuning;
 use crate::context::Known;
 
@@ -15,7 +15,7 @@ pub struct Head {
     pub title: String,
     pub folder: Option<Uuid>,
     pub origin: Option<Origin>,
-    pub agent: Option<Uuid>,
+    pub link: Option<Link>,
     pub tuning: Option<Tuning>,
     pub attached: Vec<PathBuf>,
     pub hidden: Vec<PathBuf>,
@@ -34,7 +34,7 @@ impl Head {
             title: String::new(),
             folder,
             origin: None,
-            agent: None,
+            link: None,
             tuning: None,
             attached: Vec::new(),
             hidden: Vec::new(),

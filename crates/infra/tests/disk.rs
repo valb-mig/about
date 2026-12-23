@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use about_core::agent::{Effort, Mode, Step, Tuning};
 use about_core::context::{Context, Known, Proposal};
 use about_core::profile::Profile;
-use about_core::session::{Head, Origin, Queued, Turn, Voice};
+use about_core::session::{Head, Link, Origin, Queued, Turn, Voice};
 use about_core::store::{Place, Store};
 use about_core::thread::Thread;
 use about_infra::disk::Disk;
@@ -70,6 +70,7 @@ fn everything_comes_back_as_it_was() {
     let mut profile = Profile::new("Desenvolvimento", 1);
     profile.inherit = true;
     profile.tuning = Some(Tuning {
+        agent: "outro".into(),
         model: "opus".into(),
         effort: Some(Effort::Extra),
         mode: Mode::Edit,
@@ -98,11 +99,16 @@ fn everything_comes_back_as_it_was() {
             topic: Uuid::now_v7(),
         },
     ];
+    let link = Link {
+        agent: "outro".into(),
+        id: "ses_1".into(),
+    };
+    head.link = Some(link.clone());
     head.origin = Some(Origin {
         session: folder,
         topic: folder,
         passage: "uma conferência\npor minuto".into(),
-        agent: Some(folder),
+        link: Some(link.clone()),
     });
     head.known.push(Known {
         id: folder,
@@ -112,6 +118,7 @@ fn everything_comes_back_as_it_was() {
         turn(Voice::User, "Pix:\n\"já\" ❤️"),
         turn(Voice::Agent, "ok"),
     ];
+    turns[1].agent = Some("outro".into());
     turns[1].tools = vec![
         Step::Read("a.md".into()),
         Step::Peers,
@@ -263,4 +270,29 @@ fn a_context_keeps_its_text_and_what_was_proposed() {
     assert_eq!(disk.contexts(place).unwrap(), [context.clone()]);
     disk.discard_context(place, context.id).unwrap();
     assert!(disk.contexts(place).unwrap().is_empty());
+}
+
+#[test]
+fn what_was_written_before_agents_could_be_chosen_belongs_to_the_first() {
+    let room = Room::new();
+    let (place, session, talk) = (place(), Uuid::now_v7(), Uuid::now_v7());
+    let log = room.log(place, session);
+    fs::create_dir_all(log.parent().unwrap()).unwrap();
+    let head = format!(
+        "title = \"um\"\nagent = \"{talk}\"\n\n[tuning]\nmodel = \"opus\"\nmode = \"ask\"\n"
+    );
+    fs::write(log.with_file_name("session.toml"), head).unwrap();
+    let lines = "{\"voice\":\"user\",\"text\":\"um\"}\n{\"voice\":\"agent\",\"text\":\"dois\"}\n";
+    fs::write(&log, lines).unwrap();
+
+    let head = room.disk().sessions(place).unwrap().remove(0);
+    let link = Link {
+        agent: "claude".into(),
+        id: talk.to_string(),
+    };
+    assert_eq!(head.link, Some(link));
+    assert_eq!(head.tuning.unwrap().agent, "claude");
+    let turns = room.disk().turns(place, session).unwrap();
+    let agents = turns.iter().map(|turn| turn.agent.as_deref());
+    assert_eq!(agents.collect::<Vec<_>>(), [None, Some("claude")]);
 }

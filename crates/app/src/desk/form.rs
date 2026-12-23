@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use about_core::agent::{Agent, Face, Offer};
+use about_core::agent::Crew;
 use about_core::profile::Profile;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
@@ -26,8 +26,7 @@ impl EventEmitter<Verdict> for Form {}
 
 pub struct Form {
     profile: Profile,
-    face: Face,
-    offer: Offer,
+    crew: Crew,
     fresh: bool,
     spare: bool,
     name: Entity<InputState>,
@@ -38,7 +37,7 @@ pub struct Form {
 impl Form {
     pub fn new(
         profile: Profile,
-        agent: &dyn Agent,
+        crew: Crew,
         fresh: bool,
         spare: bool,
         window: &mut Window,
@@ -65,8 +64,7 @@ impl Form {
         });
         Self {
             profile,
-            face: agent.face(),
-            offer: agent.offer(),
+            crew,
             fresh,
             spare,
             name,
@@ -125,7 +123,8 @@ impl Form {
 impl Render for Form {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let blank = self.name.read(cx).value().trim().is_empty();
-        let tuning = self.offer.fit(self.profile.tuning.as_ref());
+        let tuning = self.crew.fit(self.profile.tuning.as_ref());
+        let rules = self.crew.named(&tuning.agent).offer().rules;
         let form = cx.entity();
         let change: Change = Rc::new(move |tuning, _, cx| {
             form.update(cx, |form, cx| {
@@ -191,19 +190,19 @@ impl Render for Form {
                 .child(field("Cor", None).child(self.tints(cx)))
                 .child(
                     field(
+                        "Agente padrão",
+                        Some("Como as sessões novas começam. Dá para mudar em cada uma."),
+                    )
+                    .child(ui::tuner(&self.crew, &tuning, change).max_w(theme::size(372.))),
+                )
+                .child(
+                    field(
                         "Como o agente deve responder",
                         Some("Toda sessão deste perfil lê isto. Mudanças valem para sessões novas."),
                     )
                     .child(ui::field(&self.manner, Textarea::new(&self.manner).context_menu(|menu, _, _| menu))),
                 )
-                .child(
-                    field(
-                        "Agente",
-                        Some("Como as sessões novas começam. Dá para mudar em cada uma."),
-                    )
-                    .child(ui::tuner(&self.face, &self.offer, &tuning, change).max_w(theme::size(372.))),
-                )
-                .when(self.offer.rules, |this| {
+                .when(rules, |this| {
                     this.child(
                         field(
                             "Regras globais",

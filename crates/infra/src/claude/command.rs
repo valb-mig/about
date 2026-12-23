@@ -45,13 +45,13 @@ pub fn build(brief: &Brief) -> Command {
 }
 
 fn start(brief: &Brief) -> Vec<String> {
-    let own = brief.session.to_string();
-    match brief.start {
+    let own = brief.session.clone();
+    match &brief.start {
         Start::New => vec!["--session-id".into(), own],
         Start::Resume => vec!["--resume".into(), own],
         Start::Fork(from) => vec![
             "--resume".into(),
-            from.to_string(),
+            from.clone(),
             "--fork-session".into(),
             "--session-id".into(),
             own,

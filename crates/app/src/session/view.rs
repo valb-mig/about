@@ -177,9 +177,12 @@ impl Sheet {
         Some(if speaking {
             div().pt_4().child(doing)
         } else {
-            turn::entry(header(ui::agent(&self.agent.face()), self.session.tools()))
-                .pt_8()
-                .child(doing)
+            turn::entry(header(
+                ui::agent(&self.face(self.session.agent())),
+                self.session.tools(),
+            ))
+            .pt_8()
+            .child(doing)
         })
     }
 
@@ -306,7 +309,7 @@ impl Sheet {
                         .flex()
                         .items_center()
                         .gap_2()
-                        .child(ui::emblem(&self.agent.face()))
+                        .child(ui::emblem(&self.agent().face()))
                         .child(ui::summary(&self.tuning))
                         .child(
                             div()
@@ -327,12 +330,7 @@ impl Sheet {
                     .flex_col()
                     .gap_4()
                     .w(theme::pixels(TUNER, cx).min(sheet.room.width - EDGE))
-                    .child(ui::tuner(
-                        &sheet.agent.face(),
-                        &sheet.agent.offer(),
-                        &sheet.tuning,
-                        change,
-                    ))
+                    .child(ui::tuner(&sheet.crew, &sheet.tuning, change))
                     .child(note("Vale a partir da próxima mensagem."))
             })
     }

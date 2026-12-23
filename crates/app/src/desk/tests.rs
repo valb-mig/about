@@ -5,8 +5,8 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use about_core::agent::{
-    Agent, Ask, Brief, Call, End, Event, Face, Fault, Kind, Mode, News, Offer, Sink, Start, Step,
-    Talk, Tool,
+    Agent, Ask, Brief, Call, Crew, End, Event, Face, Fault, Kind, Mode, News, Offer, Sink, Start,
+    Step, Talk, Tool,
 };
 use about_core::context::Context as Note;
 use about_core::store::{Place, Store as _};
@@ -38,11 +38,12 @@ struct Log {
 }
 
 #[derive(Clone, Default)]
-struct Fake(Rc<RefCell<Log>>);
+struct Fake(Rc<RefCell<Log>>, &'static str);
 
 impl Agent for Fake {
     fn face(&self) -> Face {
         Face {
+            id: self.1,
             name: "Fake",
             icon: b"",
             tint: 0,
@@ -52,7 +53,7 @@ impl Agent for Fake {
 
     fn offer(&self) -> Offer {
         Offer {
-            models: vec!["one".into()],
+            models: vec!["one".into(), "two".into()],
             efforts: Vec::new(),
             modes: vec![Mode::Plan, Mode::Ask],
             rules: false,
@@ -255,11 +256,14 @@ fn open<'a>(room: &Room, cx: &'a mut TestAppContext) -> Bench<'a> {
         bind(cx);
         session::bind(cx);
     });
-    let fake = Fake::default();
+    let fake = Fake(Rc::default(), "fake");
     let mut made = None;
     let (_, cx) = cx.add_window_view(|window, cx| {
         let desktop = Desktop {
-            agent: Rc::new(fake.clone()),
+            crew: Crew::new(
+                Rc::new(fake.clone()),
+                vec![Rc::new(Fake(fake.0.clone(), "other"))],
+            ),
             store: Rc::new(Disk::new(&room.0)),
             home: PathBuf::from("/"),
         };
@@ -583,13 +587,14 @@ fn a_reply_stopped_before_any_text_keeps_the_conversation(cx: &mut TestAppContex
     desk.say(Event::Step(Step::Read("nota.txt".into())));
     desk.click("stop");
     desk.say(Event::Stopped);
-    let first = desk.fake.0.borrow().briefs[0].session;
+    let first = desk.fake.0.borrow().briefs[0].session.clone();
     let place = Place {
         profile: desk.profile(),
         thread: desk.at().thread(),
     };
     let saved = Disk::new(&room.0).sessions(place).unwrap();
-    assert_eq!(saved[0].agent, Some(first));
+    let link = saved[0].link.clone().unwrap();
+    assert_eq!((link.agent.as_str(), &link.id), ("fake", &first));
 
     desk.click("agent-button");
     desk.click(("mode", 0usize));
@@ -1272,7 +1277,7 @@ fn a_branch_copies_the_conversation_and_leaves_it_alone(cx: &mut TestAppContext)
     assert_ne!(desk.at(), parent);
     desk.write("e se não avisar?");
     let briefs = desk.fake.0.borrow().briefs.clone();
-    assert_eq!(briefs[1].start, Start::Fork(briefs[0].session));
+    assert_eq!(briefs[1].start, Start::Fork(briefs[0].session.clone()));
     let sent = desk.sent()[1].clone();
     assert!(sent.contains("subsessão temporária"), "{sent}");
     let rails = desk.cx.update(|window, _| window.find_all("rail").len());

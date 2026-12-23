@@ -3,7 +3,7 @@ use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
 
 use about_core::agent::{Agent, Brief, Effort, Event, Mode, Start, Tool, Tuning};
-use about_infra::claude::Claude;
+use about_infra::claude::{Claude, ID};
 use uuid::Uuid;
 
 fn next(events: &Receiver<Event>, wanted: fn(&Event) -> bool) -> (Event, String) {
@@ -31,12 +31,13 @@ fn a_real_conversation_streams_asks_and_stops() {
     std::fs::create_dir(&folder).unwrap();
     std::fs::write(folder.join("nota.txt"), "o número é 42").unwrap();
     let brief = Brief {
-        session: Uuid::now_v7(),
+        session: Uuid::now_v7().to_string(),
         start: Start::New,
         folder: folder.clone(),
         reach: Vec::new(),
         guarded: true,
         tuning: Tuning {
+            agent: ID.into(),
             model: "haiku".into(),
             effort: None,
             mode: Mode::Ask,
@@ -72,12 +73,13 @@ fn a_real_conversation_streams_asks_and_stops() {
 #[ignore = "talks to the installed Claude Code"]
 fn a_conversation_claude_forgot_is_reported_as_lost() {
     let brief = Brief {
-        session: Uuid::now_v7(),
+        session: Uuid::now_v7().to_string(),
         start: Start::Resume,
         folder: temp_dir(),
         reach: Vec::new(),
         guarded: false,
         tuning: Tuning {
+            agent: ID.into(),
             model: "haiku".into(),
             effort: None,
             mode: Mode::Ask,
@@ -98,12 +100,13 @@ fn a_conversation_claude_forgot_is_reported_as_lost() {
 #[ignore = "talks to the installed Claude Code"]
 fn a_reopened_conversation_remembers() {
     let mut brief = Brief {
-        session: Uuid::now_v7(),
+        session: Uuid::now_v7().to_string(),
         start: Start::New,
         folder: temp_dir(),
         reach: Vec::new(),
         guarded: false,
         tuning: Tuning {
+            agent: ID.into(),
             model: "haiku".into(),
             effort: None,
             mode: Mode::Ask,
@@ -123,6 +126,7 @@ fn a_reopened_conversation_remembers() {
     ask(&brief, "A palavra combinada é abacate. Diga ok.");
     brief.start = Start::Resume;
     brief.tuning = Tuning {
+        agent: ID.into(),
         model: "sonnet".into(),
         effort: Some(Effort::Low),
         mode: Mode::Plan,
@@ -136,12 +140,13 @@ fn a_reopened_conversation_remembers() {
 #[ignore = "talks to the installed Claude Code"]
 fn the_agent_asks_about_the_other_sessions() {
     let brief = Brief {
-        session: Uuid::now_v7(),
+        session: Uuid::now_v7().to_string(),
         start: Start::New,
         folder: temp_dir(),
         reach: Vec::new(),
         guarded: false,
         tuning: Tuning {
+            agent: ID.into(),
             model: "haiku".into(),
             effort: None,
             mode: Mode::Ask,
@@ -171,12 +176,13 @@ fn the_agent_asks_about_the_other_sessions() {
 #[ignore = "talks to the installed Claude Code"]
 fn the_agent_writes_a_context() {
     let brief = Brief {
-        session: Uuid::now_v7(),
+        session: Uuid::now_v7().to_string(),
         start: Start::New,
         folder: temp_dir(),
         reach: Vec::new(),
         guarded: false,
         tuning: Tuning {
+            agent: ID.into(),
             model: "haiku".into(),
             effort: None,
             mode: Mode::Ask,
@@ -211,12 +217,13 @@ fn the_agent_writes_a_context() {
 #[ignore = "talks to the installed Claude Code"]
 fn a_branch_remembers_and_leaves_the_original_alone() {
     let main = Brief {
-        session: Uuid::now_v7(),
+        session: Uuid::now_v7().to_string(),
         start: Start::New,
         folder: temp_dir(),
         reach: Vec::new(),
         guarded: false,
         tuning: Tuning {
+            agent: ID.into(),
             model: "haiku".into(),
             effort: None,
             mode: Mode::Ask,
@@ -238,8 +245,8 @@ fn a_branch_remembers_and_leaves_the_original_alone() {
     talk.send("Escreva 300 palavras sobre café.").unwrap();
     next(&events, |event| matches!(event, Event::Text(_)));
     let (mut branch, heard) = open(&Brief {
-        session: Uuid::now_v7(),
-        start: Start::Fork(main.session),
+        session: Uuid::now_v7().to_string(),
+        start: Start::Fork(main.session.clone()),
         ..main.clone()
     });
     branch

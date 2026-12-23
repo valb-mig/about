@@ -129,3 +129,11 @@ A lista de sessões do próprio Claude Code (`ListAgents`) também fica escondid
 **Decision.** `ui/caret.rs` desenha o cursor por cima do campo, dentro de `ui::field`, sem mudar a cópia da `gpui-base`. Ele tem 2 px, desliza por 80 ms na mesma linha e pula direto quando troca de linha ou vai longe. A letra aparece na hora, sem animação. Ele pisca com transição e para, aceso, depois de 9,6 s sem uso. É uma exceção ao ADR-015, e o movimento reduzido desliga tudo. O cursor do kit fica quase transparente (`theme::unseen`), porque transparência total é lida como cor não definida.
 
 **Consequences.** Todo campo novo precisa passar por `ui::field`, senão fica sem cursor visível. Cada tecla pede alguns quadros a mais, então o que roda ao desenhar o campo precisa ser barato: a busca de imagens citadas passou a descartar cedo as palavras sem ponto. `prepaint_caret_geometry` não aparece na documentação do kit e pode mudar numa atualização.
+
+## ADR-018: O agente é uma escolha do perfil e da sessão
+
+**Context.** O core já não conhecia o Claude, mas o app nascia com um agente só, e nem o perfil nem a sessão diziam qual.
+
+**Decision.** O agente faz parte do ajuste (`Tuning`), junto de modelo, esforço e modo. `Crew` é a lista dos que existem, montada em `infra/src/crew.rs`. A conversa guarda de quem é, e trocar no meio da sessão abre uma conversa nova no outro agente com o que já foi dito.
+
+**Consequences.** Um agente novo aparece no perfil, na sessão e no terminal sem mudar o app. Trocar no meio custa reler a conversa, e o novo agente recebe só o texto, limitado aos últimos 60 mil bytes, não o que o anterior leu ou rodou. O que foi gravado antes desta escolha é do Claude, o único que existia.

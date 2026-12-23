@@ -1,44 +1,28 @@
 use std::rc::Rc;
 
-use about_core::agent::{Effort, Face, Mode, Offer, Tuning};
+use about_core::agent::{Crew, Effort, Mode, Offer, Tuning};
 use gpui_kit::component::radio::{Radio, RadioGroup};
 use gpui_kit::component::tab::{Tab, TabBar};
-use gpui_kit::component::{Sizable as _, StyledExt as _};
+use gpui_kit::component::{Icon, Sizable as _, StyledExt as _};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
-use super::agent;
+use super::{Glyph, emblem};
 use crate::theme;
+
+const FEW: usize = 5;
 
 pub type Change = Rc<dyn Fn(Tuning, &mut Window, &mut App)>;
 
-pub fn tuner(face: &Face, offer: &Offer, tuning: &Tuning, change: Change) -> Div {
-    let models = offer.models.clone();
+pub fn tuner(crew: &Crew, tuning: &Tuning, change: Change) -> Div {
+    let offer = &crew.named(&tuning.agent).offer();
     let efforts = offer.efforts.clone();
     div()
         .flex()
         .flex_col()
         .gap_4()
-        .child(agent(face))
-        .child(part("Modelo").child(strip(
-            "model",
-            offer.models.iter().map(|model| title(model)).collect(),
-            offer.models.iter().position(|model| *model == tuning.model),
-            {
-                let (tuning, change) = (tuning.clone(), change.clone());
-                move |index, window, cx| {
-                    let model = models[index].clone();
-                    change(
-                        Tuning {
-                            model,
-                            ..tuning.clone()
-                        },
-                        window,
-                        cx,
-                    )
-                }
-            },
-        )))
+        .child(agents(crew, tuning, change.clone()))
+        .child(part("Modelo").child(models(offer, tuning, change.clone())))
         .when(!efforts.is_empty(), |this| {
             let (tuning, change) = (tuning.clone(), change.clone());
             this.child(
@@ -63,6 +47,95 @@ pub fn tuner(face: &Face, offer: &Offer, tuning: &Tuning, change: Change) -> Div
             )
         })
         .child(part("Modo").child(modes(offer, tuning, change)))
+}
+
+fn agents(crew: &Crew, tuning: &Tuning, change: Change) -> Div {
+    let chips = crew.all().map(|agent| {
+        let face = agent.face();
+        let here = face.id == tuning.agent;
+        let (crew, tuning, change) = (crew.clone(), tuning.clone(), change.clone());
+        div()
+            .id(face.id)
+            .test_support()
+            .flex()
+            .items_center()
+            .gap_2()
+            .h(theme::size(32.))
+            .px_3()
+            .rounded(px(8.))
+            .border_1()
+            .cursor_pointer()
+            .text_size(theme::size(14.))
+            .font_semibold()
+            .border_color(rgb(if here { face.tint } else { theme::LINE }))
+            .when(here, |this| this.bg(rgb(face.wash)))
+            .when(!here, |this| {
+                this.hover(|style| style.bg(rgb(theme::HOVER)))
+            })
+            .child(emblem(&face))
+            .child(face.name)
+            .on_click(move |_, window, cx| {
+                change(crew.swap(&tuning, face.id), window, cx);
+            })
+    });
+    div()
+        .flex()
+        .flex_wrap()
+        .gap_2()
+        .children(chips.collect::<Vec<_>>())
+}
+
+fn models(offer: &Offer, tuning: &Tuning, change: Change) -> AnyElement {
+    let models = offer.models.clone();
+    let here = models.iter().position(|model| *model == tuning.model);
+    let tuning = tuning.clone();
+    let pick = {
+        let models = models.clone();
+        move |index: usize, window: &mut Window, cx: &mut App| {
+            let model = models[index].clone();
+            let tuning = tuning.clone();
+            change(Tuning { model, ..tuning }, window, cx);
+        }
+    };
+    if models.len() <= FEW {
+        let labels = models.iter().map(|model| title(model)).collect();
+        return strip("model", labels, here, pick).into_any_element();
+    }
+    let pick = Rc::new(pick);
+    let rows = models.into_iter().enumerate().map(|(index, model)| {
+        let (pick, chosen) = (pick.clone(), here == Some(index));
+        div()
+            .id(("model", index))
+            .test_support()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap_2()
+            .h(theme::size(28.))
+            .px_2()
+            .rounded(px(6.))
+            .cursor_pointer()
+            .text_size(theme::size(13.))
+            .when(chosen, |this| this.bg(rgb(theme::DESK)).font_semibold())
+            .hover(|style| style.bg(rgb(theme::HOVER)))
+            .child(div().flex_1().min_w_0().truncate().child(model))
+            .when(chosen, |this| {
+                this.child(Icon::from(Glyph::Check).size(theme::size(14.)))
+            })
+            .on_click(move |_, window, cx| pick(index, window, cx))
+    });
+    div()
+        .id("models")
+        .flex()
+        .flex_col()
+        .max_h(theme::size(168.))
+        .p_1()
+        .overflow_y_scroll()
+        .border_1()
+        .border_color(rgb(theme::LINE))
+        .rounded(px(8.))
+        .children(rows.collect::<Vec<_>>())
+        .into_any_element()
 }
 
 pub fn summary(tuning: &Tuning) -> String {
@@ -137,7 +210,7 @@ fn part(name: &'static str) -> Div {
 }
 
 fn title(model: &str) -> SharedString {
-    let mut letters = model.chars();
+    let mut letters = model.rsplit('/').next().unwrap_or(model).chars();
     letters
         .next()
         .map(|first| first.to_uppercase().chain(letters).collect::<String>())

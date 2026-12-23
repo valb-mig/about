@@ -1,6 +1,6 @@
 use uuid::Uuid;
 
-use super::Head;
+use super::{Head, Link};
 
 const INTRO: &str = "[about] Esta é uma subsessão temporária, com uma cópia da conversa principal, que segue em outro lugar. Não continue o trabalho dela: só responda aqui.";
 
@@ -9,7 +9,7 @@ pub struct Origin {
     pub session: Uuid,
     pub topic: Uuid,
     pub passage: String,
-    pub agent: Option<Uuid>,
+    pub link: Option<Link>,
 }
 
 impl Origin {
@@ -36,7 +36,7 @@ impl Head {
                 session: self.id,
                 topic,
                 passage: passage.trim().to_owned(),
-                agent: Some(self.agent?),
+                link: Some(self.link.clone()?),
             }),
             ..Self::new(None)
         })

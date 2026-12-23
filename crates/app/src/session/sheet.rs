@@ -5,14 +5,16 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use about_core::agent::{
-    Agent, Ask, Brief, Call, Event, Fault, Mode, News, Start, Step, Talk, Tuning,
+    Agent, Ask, Brief, Call, Crew, Event, Face, Fault, Mode, News, Start, Step, Talk, Tuning,
 };
 use about_core::attached::{Attached, add};
 use about_core::context::{Context as Note, brief};
 use about_core::image::{captioned, mentions};
 use about_core::place::linked;
 use about_core::profile::Profile;
-use about_core::session::{Errand, Head, Origin, Session, State, Topic, Voice, recall, topics};
+use about_core::session::{
+    Errand, Head, Link, Origin, Session, State, Topic, Voice, recall, topics,
+};
 use about_core::store::{Place, Store};
 use about_core::thread::Thread;
 use gpui_kit::base::async_util::unbounded;
@@ -64,7 +66,7 @@ impl EventEmitter<Noted> for Sheet {}
 
 #[derive(Clone)]
 pub struct Desktop {
-    pub agent: Rc<dyn Agent>,
+    pub crew: Crew,
     pub store: Rc<dyn Store>,
     pub home: PathBuf,
 }
@@ -73,7 +75,7 @@ pub struct Sheet {
     pub(super) session: Session,
     pub(super) replies: Vec<Option<Entity<TextViewState>>>,
     pub(super) pictures: Vec<Vec<PathBuf>>,
-    pub(super) agent: Rc<dyn Agent>,
+    pub(super) crew: Crew,
     pub(super) folder: PathBuf,
     pub(super) compose: Entity<TextareaState>,
     pub(super) room: Size<Pixels>,
@@ -105,7 +107,7 @@ pub struct Sheet {
     news: Vec<String>,
     talk: Option<Box<dyn Talk>>,
     listen: Option<Task<()>>,
-    fresh: Option<Uuid>,
+    fresh: Option<String>,
     jotting: Option<Task<()>>,
     pub(super) tuning: Tuning,
     manner: String,
@@ -130,8 +132,7 @@ impl Sheet {
             thread: thread.id,
         };
         let tuning = desktop
-            .agent
-            .offer()
+            .crew
             .fit(head.tuning.as_ref().or(profile.tuning.as_ref()));
         let (turns, loss) = match desktop.store.turns(place, head.id) {
             Ok(turns) => (turns, None),
@@ -159,7 +160,7 @@ impl Sheet {
             manner: profile.manner.clone(),
             inherit: profile.inherit,
             opened: None,
-            agent: desktop.agent.clone(),
+            crew: desktop.crew.clone(),
             store: desktop.store.clone(),
             home: desktop.home.clone(),
             folder: desktop.home.clone(),
@@ -285,6 +286,14 @@ impl Sheet {
 
     pub fn errands(&self) -> &[Errand] {
         self.session.errands()
+    }
+
+    pub(super) fn agent(&self) -> &Rc<dyn Agent> {
+        self.crew.named(&self.tuning.agent)
+    }
+
+    pub(super) fn face(&self, agent: Option<&str>) -> Face {
+        self.crew.named(agent.unwrap_or_default()).face()
     }
 
     pub fn head(&self) -> &Head {
@@ -482,6 +491,7 @@ impl Sheet {
 
     fn deliver(&mut self, text: Option<String>, cx: &mut Context<Self>) {
         let Some(text) = text else { return };
+        let text = self.hand_over(text);
         let (notes, known) = brief(&self.contexts, &self.head.contexts, &self.head.known);
         let mut parts = std::mem::take(&mut self.news);
         if self.session.turns().len() == 1 {
@@ -504,15 +514,16 @@ impl Sheet {
     }
 
     fn reach(&mut self, cx: &mut Context<Self>) -> Result<&mut Box<dyn Talk>, Fault> {
-        let known = self.head.agent;
-        let origin = self.head.origin.as_ref().and_then(|origin| origin.agent);
+        let known = self.head.link.as_ref().map(|link| link.id.clone());
+        let origin = self.head.origin.as_ref();
+        let origin = origin.and_then(|origin| Some(origin.link.as_ref()?.id.clone()));
         let brief = Brief {
-            session: known.unwrap_or_else(Uuid::now_v7),
-            start: match (known, origin) {
+            start: match (&known, origin) {
                 (Some(_), _) => Start::Resume,
                 (None, Some(from)) => Start::Fork(from),
                 (None, None) => Start::New,
             },
+            session: known.clone().unwrap_or_else(|| Uuid::now_v7().to_string()),
             folder: self.folder.clone(),
             reach: self.attached.reach(),
             guarded: self.folder == self.home,
@@ -533,8 +544,9 @@ impl Sheet {
             let sink = Box::new(move |event| {
                 sender.try_send(event).ok();
             });
-            self.talk = Some(self.agent.open(&brief, sink)?);
-            self.fresh = known.is_none().then_some(brief.session);
+            self.talk = Some(self.agent().open(&brief, sink)?);
+            self.session.lead(&brief.tuning.agent);
+            self.fresh = known.is_none().then(|| brief.session.clone());
             self.opened = Some(brief);
             self.listen = Some(cx.spawn(async move |sheet, cx| {
                 while let Ok(first) = events.recv().await {
@@ -564,14 +576,14 @@ impl Sheet {
             match event {
                 Event::Closed => self.talk = None,
                 Event::Lost => {
-                    (self.talk, self.head.agent) = (None, None);
-                    self.told = Attached::default();
-                    self.head.known.clear();
-                    self.remember();
+                    self.talk = None;
+                    self.forget();
                 }
                 Event::Failed(_) => {}
                 _ if self.fresh.is_some() => {
-                    self.head.agent = self.fresh.take();
+                    let agent = self.session.agent().unwrap_or_default().to_owned();
+                    let link = self.fresh.take().map(|id| Link { agent, id });
+                    self.head.link = link;
                     self.kept(cx);
                 }
                 _ => {}
@@ -601,11 +613,37 @@ impl Sheet {
         cx.notify();
     }
 
+    fn hand_over(&mut self, text: String) -> String {
+        let foreign = |link: &Link| link.agent != self.tuning.agent;
+        if self.head.link.as_ref().is_some_and(foreign) {
+            self.forget();
+            let turns = self.session.turns();
+            let past = match turns.split_last() {
+                Some((last, past)) if last.voice == Voice::User => past,
+                _ => turns,
+            };
+            return recall(past, &text);
+        }
+        let origin = self.head.origin.as_ref();
+        let origin = origin.and_then(|origin| origin.link.as_ref());
+        if self.head.link.is_none() && origin.is_some_and(foreign) {
+            self.remember();
+        }
+        text
+    }
+
+    fn forget(&mut self) {
+        self.head.link = None;
+        self.told = Attached::default();
+        self.head.known.clear();
+        self.remember();
+    }
+
     fn remember(&mut self) {
         let Some(origin) = &mut self.head.origin else {
             return;
         };
-        origin.agent = None;
+        origin.link = None;
         let past = self.store.turns(self.place, origin.session);
         let past = past.unwrap_or_default();
         if !past.is_empty() {
@@ -614,7 +652,7 @@ impl Sheet {
     }
 
     pub fn branches(&self) -> bool {
-        self.head.agent.is_some() && self.head.origin.is_none()
+        self.head.link.is_some() && self.head.origin.is_none()
     }
 
     pub(super) fn draft(&self, topic: Option<Uuid>) -> String {

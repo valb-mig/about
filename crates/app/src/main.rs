@@ -12,7 +12,7 @@ use std::rc::Rc;
 use gpui_kit::base::async_util::unbounded;
 use gpui_kit::component::set_locale;
 
-use about_infra::claude::Claude;
+use about_infra::crew;
 use about_infra::disk::{Disk, Entry};
 use desk::Desk;
 use session::Desktop;
@@ -50,7 +50,7 @@ fn main() {
             .detach();
             shell::open(cx, move |window, cx| {
                 let desktop = Desktop {
-                    agent: Rc::new(Claude),
+                    crew: crew(),
                     store: Rc::new(disk),
                     home: env::home_dir().unwrap_or_default(),
                 };

@@ -17,6 +17,7 @@ pub enum Mode {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Tuning {
+    pub agent: String,
     pub model: String,
     pub effort: Option<Effort>,
     pub mode: Mode,
@@ -37,6 +38,7 @@ impl Offer {
             return standard;
         };
         Tuning {
+            agent: tuning.agent.clone(),
             model: if self.models.contains(&tuning.model) {
                 tuning.model.clone()
             } else {
@@ -54,12 +56,13 @@ impl Offer {
         }
     }
 
-    pub fn standard(&self) -> Tuning {
+    fn standard(&self) -> Tuning {
         let effort = [Effort::High]
             .into_iter()
             .find(|effort| self.efforts.contains(effort))
             .or_else(|| self.efforts.first().copied());
         Tuning {
+            agent: String::new(),
             model: self.models.first().cloned().unwrap_or_default(),
             effort,
             mode: Mode::Ask,

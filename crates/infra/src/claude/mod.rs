@@ -7,11 +7,14 @@ use about_core::agent::{Agent, Brief, Effort, Face, Fault, Mode, Offer, Sink, Ta
 
 pub use reader::Reader;
 
+pub const ID: &str = "claude";
+
 pub struct Claude;
 
 impl Agent for Claude {
     fn face(&self) -> Face {
         Face {
+            id: ID,
             name: "Claude",
             icon: include_bytes!("../../../../assets/icons/claude.svg"),
             tint: 0xC15F3C,

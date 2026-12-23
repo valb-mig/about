@@ -44,13 +44,15 @@ impl Sheet {
         let answer = self.answer_field(&topic, window, cx);
         let first = topic.turns[0];
         let asker = self.asker(topic.id, cx);
-        let face = self.agent.face();
         let look = self.looker(cx);
         let fresh = self.fresh_from;
         let entries = topic.turns.iter().map(|index| {
             let turn = &self.session.turns()[*index];
             let body = match &self.replies[*index] {
-                Some(reply) => turn::agent(&face, &turn.tools, reply).pt_8(),
+                Some(reply) => {
+                    let face = self.face(turn.agent.as_deref());
+                    turn::agent(&face, &turn.tools, reply).pt_8()
+                }
                 None => turn::user(*index, &turn.text).when(*index != first, |this| this.pt_10()),
             };
             let pictures = &self.pictures[*index];

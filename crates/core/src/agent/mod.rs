@@ -1,3 +1,4 @@
+mod crew;
 mod errand;
 mod event;
 mod face;
@@ -5,6 +6,7 @@ mod port;
 mod step;
 mod tuning;
 
+pub use crew::{Crew, Unknown};
 pub use errand::{End, Kind, News};
 pub use event::{Ask, Call, Event, Tool};
 pub use face::Face;
