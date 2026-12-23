@@ -1,5 +1,5 @@
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, StyledExt as _};
+use gpui_kit::component::{Icon, Sizable as _, StyledExt as _};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
@@ -67,7 +67,6 @@ impl Desk {
         let spot = Spot::Session(place.thread, session);
         let (allow, deny) = replies(&request.ask.step);
         let key = SharedString::from(request.ask.id.clone());
-        let mono = cx.theme().mono_font_family.clone();
         let button = |id: &'static str, label: &'static str, allow: bool| {
             let (sheet, request) = (sheet.clone(), request.clone());
             Button::new(id)
@@ -124,12 +123,7 @@ impl Desk {
             .child(ui::scroller(
                 ElementId::Name(key),
                 theme::size(110.),
-                div()
-                    .font_family(mono)
-                    .text_size(theme::size(12.))
-                    .line_height(theme::size(17.))
-                    .text_color(rgb(theme::GRAPHITE))
-                    .child(request.ask.detail.clone()),
+                ui::code::raw(request.ask.detail.clone(), theme::size(12.)),
             ))
             .child(
                 div()

@@ -78,7 +78,7 @@ impl Sheet {
             let reply = cx.listener(move |sheet: &mut Self, allow: &bool, _, cx| {
                 sheet.attend(&errand, &id, *allow, cx)
             });
-            work::asking(&ask, ("errand", index), reply, cx).mt_2()
+            work::asking(&ask, ("errand", index), reply).mt_2()
         });
         div()
             .pt_4()

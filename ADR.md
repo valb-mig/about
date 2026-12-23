@@ -54,7 +54,7 @@ A lista de sessões do próprio Claude Code (`ListAgents`) também fica escondid
 
 **Context.** O GPUI no Linux usa só o peso padrão de uma fonte variável, e o negrito sumia.
 
-**Decision.** Embutir Schibsted Grotesk e Source Serif 4 em arquivos de peso fixo, gerados das fontes variáveis do Google Fonts com o `instancer` do fontTools. As duas têm licença OFL, guardada ao lado delas.
+**Decision.** Embutir Schibsted Grotesk, Source Serif 4 e JetBrains Mono em arquivos de peso fixo, gerados das fontes variáveis do Google Fonts com o `instancer` do fontTools. As três têm licença OFL, guardada ao lado delas.
 
 **Consequences.** Um peso novo pede um arquivo novo.
 

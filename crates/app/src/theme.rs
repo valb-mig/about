@@ -5,6 +5,7 @@ use gpui_kit::*;
 
 pub const USER: &str = "Schibsted Grotesk";
 pub const AGENT: &str = "Source Serif 4";
+pub const CODE: &str = "JetBrains Mono";
 
 pub const TINTS: [u32; 6] = [0x87929D, 0x1F5E57, 0x96355F, 0x8A5200, 0x5B4BB0, 0x3B6E22];
 
@@ -34,7 +35,9 @@ pub const WORK: u32 = 0x8A5200;
 pub const WORK_SOFT: u32 = 0xFBF0DA;
 pub const WORK_FIRM: u32 = 0xF4DFB6;
 
-const FONTS: [&[u8]; 8] = [
+const FONTS: [&[u8]; 10] = [
+    include_bytes!("../../../assets/fonts/JetBrainsMono-Regular.ttf"),
+    include_bytes!("../../../assets/fonts/JetBrainsMono-Bold.ttf"),
     include_bytes!("../../../assets/fonts/SchibstedGrotesk-Regular.ttf"),
     include_bytes!("../../../assets/fonts/SchibstedGrotesk-Medium.ttf"),
     include_bytes!("../../../assets/fonts/SchibstedGrotesk-SemiBold.ttf"),
@@ -94,6 +97,7 @@ pub fn install(cx: &mut App) {
 
 fn paint(theme: &mut Theme) {
     theme.font_family = USER.into();
+    theme.mono_font_family = CODE.into();
     theme.font_size = px(TEXT);
     theme.radius = px(6.);
     theme.radius_lg = px(10.);

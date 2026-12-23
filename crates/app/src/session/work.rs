@@ -1,9 +1,9 @@
 use std::rc::Rc;
 
 use about_core::agent::{Ask, Step};
+use gpui_kit::component::StyledExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::text::TextView;
-use gpui_kit::component::{ActiveTheme as _, StyledExt as _};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
@@ -24,7 +24,6 @@ pub fn asking(
     ask: &Ask,
     scope: impl Into<ElementId>,
     reply: impl Fn(&bool, &mut Window, &mut App) + 'static,
-    cx: &App,
 ) -> Div {
     let (allow, deny) = replies(&ask.step);
     let reply = Rc::new(reply);
@@ -34,7 +33,7 @@ pub fn asking(
             .label(label)
             .on_click(move |_, window, cx| reply(&allow, window, cx))
     };
-    body(ask, cx).child(
+    body(ask).child(
         div()
             .id(scope)
             .flex()
@@ -44,7 +43,7 @@ pub fn asking(
     )
 }
 
-fn body(ask: &Ask, cx: &App) -> Div {
+fn body(ask: &Ask) -> Div {
     let id = SharedString::from(format!("detail-{}", ask.id));
     div()
         .flex()
@@ -72,12 +71,7 @@ fn body(ask: &Ask, cx: &App) -> Div {
             _ => ui::scroller(
                 id,
                 DETAIL,
-                div()
-                    .font_family(cx.theme().mono_font_family.clone())
-                    .text_size(theme::size(13.))
-                    .line_height(theme::size(19.))
-                    .text_color(rgb(theme::GRAPHITE))
-                    .child(ask.detail.clone()),
+                ui::code::raw(ask.detail.clone(), theme::size(13.)),
             ),
         })
 }

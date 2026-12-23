@@ -188,7 +188,7 @@ impl Sheet {
         let id = ask.id.clone();
         let reply =
             cx.listener(move |sheet: &mut Self, allow: &bool, _, cx| sheet.answer(&id, *allow, cx));
-        Some(work::asking(ask, "ask", reply, cx))
+        Some(work::asking(ask, "ask", reply))
     }
 
     pub(super) fn waiting(&self, topic: Uuid, cx: &mut Context<Self>) -> Option<Div> {
