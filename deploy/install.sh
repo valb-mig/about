@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+repo=valb-mig/about
+pack=about-linux-x86_64.tar.gz
+prefix=$HOME/.local
+bin=$prefix/bin/about
+app=$prefix/lib/about/about
+entry=$prefix/share/applications/about.desktop
+icon=$prefix/share/icons/hicolor/scalable/apps/about.svg
+here=$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+need() {
+  for tool in "$@"; do
+    command -v "$tool" >/dev/null || { echo "about: falta $tool" >&2; exit 1; }
+  done
+}
+
+need tar setsid
+[ "$(uname -sm)" = "Linux x86_64" ] || { echo "about: só há versão para Linux x86_64" >&2; exit 1; }
+
+if [ -f "$here/pack.sh" ] && [ -f "$here/../Cargo.toml" ]; then
+  root=$(cd "$here/.." && pwd)
+  need just
+  just --justfile "$root/justfile" build
+  "$root/deploy/pack.sh"
+  tar -xzf "$root/release/$pack" -C "$work" --strip-components=1
+else
+  need curl
+  curl -fsSL "https://github.com/$repo/releases/latest/download/$pack" | tar -xz -C "$work" --strip-components=1
+fi
+
+install -Dm755 "$work/about" "$app"
+install -Dm755 "$work/app.sh" "$bin"
+sed "s#__BIN__#$bin#" "$work/about.desktop" | install -Dm644 /dev/stdin "$entry"
+install -Dm644 "$work/about.svg" "$icon"
+if command -v update-desktop-database >/dev/null; then
+  update-desktop-database "$(dirname "$entry")" || true
+fi
+
+echo "about instalado em $bin"
+missing=$(ldd "$app" 2>&1 | grep 'not found' || true)
+[ -z "$missing" ] || printf 'about: falta no sistema:\n%s\n' "$missing" >&2
+command -v claude >/dev/null || [ -x "$prefix/bin/claude" ] || echo "about: instale o Claude Code para conversar com o agente" >&2
+case ":$PATH:" in
+  *":$prefix/bin:"*) ;;
+  *) echo "about: ponha $prefix/bin no PATH para usar o comando about" >&2 ;;
+esac

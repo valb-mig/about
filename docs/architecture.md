@@ -104,6 +104,21 @@ O `Fleet` é compartilhado e guarda as folhas abertas, com a janela dona de cada
 
 Cada janela tem a sua `Library`. Quando uma grava, avisa as outras pelo `Fleet`, e elas leem aquela thread de novo do disco.
 
+## Instalação
+
+`deploy/install.sh` instala tudo em `~/.local`, sem root: baixa a última release ou, dentro de um clone, compila com `just build`.
+
+| Arquivo | O que é |
+| --- | --- |
+| `bin/about` | O comando (`deploy/app.sh`): confere a pasta e solta o app do terminal |
+| `lib/about/about` | O binário |
+| `share/applications/about.desktop` | A entrada no menu do sistema |
+| `share/icons/hicolor/scalable/apps/about.svg` | O ícone (`assets/logo/icon.svg`) |
+
+`about` abre onde você parou. `about ./` abre a thread que tem aquela pasta anexada, ou cria uma com o nome dela.
+
+Um push na branch `release` publica a versão do `Cargo.toml` pelo `.github/workflows/release.yml`.
+
 ## Outra IA
 
 Uma nova IA implementa `Agent` e `Talk` em `infra` e declara quem é em `Face` (nome, ícone e cores) e o que tem em `Offer` (modelos, esforços, modos e se carrega regras globais). O core e a folha não mudam.

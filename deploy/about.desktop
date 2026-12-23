@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=about
+GenericName=Sessões de agentes de IA
+Comment=Sessões de agentes de IA como documentos
+Exec=__BIN__
+Icon=about
+Terminal=false
+Categories=Development;
+Keywords=agente;ia;sessão;thread;
+StartupNotify=true
+StartupWMClass=about

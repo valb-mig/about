@@ -10,5 +10,11 @@ check:
 test:
     cargo test --workspace
 
+build:
+    cargo build --release --locked -p about
+
+install:
+    deploy/install.sh
+
 sweep:
     cargo sweep --time 14
