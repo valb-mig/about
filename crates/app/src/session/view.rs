@@ -19,6 +19,7 @@ use crate::theme;
 use crate::ui::{self, Change, Detach, Farewell, Files, Glyph, Key, Look, Take};
 
 const COLUMN: Pixels = px(720.);
+const WIDEST: Pixels = px(960.);
 const MARGIN: Pixels = px(240.);
 const GAP: Pixels = px(48.);
 const FULL: Pixels = px(1256.);
@@ -75,22 +76,32 @@ impl Sheet {
     }
 
     pub(super) fn column(&self) -> Pixels {
-        COLUMN.min(self.room.width - EDGE * 2.)
+        WIDEST.min(self.room.width - EDGE * 2. - self.before() - self.after())
     }
 
     fn tight(&self) -> bool {
         self.column() < TIGHT
     }
 
-    fn left(&self) -> Pixels {
-        let content = if self.indexed() {
-            return (self.room.width - FULL) / 2. + INDEX + GAP;
-        } else if self.wide() {
-            COLUMN + GAP + MARGIN
+    fn before(&self) -> Pixels {
+        if self.indexed() {
+            INDEX + GAP
         } else {
-            self.column()
-        };
-        (self.room.width - content) / 2.
+            Pixels::ZERO
+        }
+    }
+
+    fn after(&self) -> Pixels {
+        if self.wide() {
+            GAP + MARGIN
+        } else {
+            Pixels::ZERO
+        }
+    }
+
+    fn left(&self) -> Pixels {
+        let before = self.before();
+        before + (self.room.width - before - self.column() - self.after()) / 2.
     }
 
     fn doing(&self, cx: &mut Context<Self>) -> Option<Div> {
@@ -494,7 +505,7 @@ impl Render for Sheet {
                     )
                     .when(self.indexed() && self.started(), |this| {
                         this.child(
-                            ui::margin("index", left - GAP - INDEX, INDEX)
+                            ui::margin("index", EDGE, INDEX)
                                 .child(self.index_column(cx).pt(TOP + px(4.)).pb_8()),
                         )
                     })
@@ -503,7 +514,7 @@ impl Render for Sheet {
                     })
                     .when(self.wide(), |this| {
                         this.child(
-                            ui::margin("margin", left + COLUMN + GAP, MARGIN)
+                            ui::margin("margin", left + column + GAP, MARGIN)
                                 .child(self.details(cx).pt(TOP + px(4.)).pb_8()),
                         )
                     }),
