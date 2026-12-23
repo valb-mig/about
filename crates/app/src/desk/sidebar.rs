@@ -11,7 +11,7 @@ use super::spot::Spot;
 use super::{Desk, SESSION, SIDEBAR, Sign, THREAD};
 use crate::library::Shelf;
 use crate::theme;
-use crate::ui::{self, Glyph, Key, breathe, keys};
+use crate::ui::{self, Glyph, Key, breathe};
 
 const STEP: Pixels = px(18.);
 
@@ -314,7 +314,6 @@ pub fn heading(text: &'static str) -> Div {
 fn fresh(id: &'static str, label: &'static str, shortcut: &'static [Key]) -> Stateful<Div> {
     div()
         .id(id)
-        .group(id)
         .flex()
         .items_center()
         .gap_2()
@@ -328,10 +327,5 @@ fn fresh(id: &'static str, label: &'static str, shortcut: &'static [Key]) -> Sta
         .hover(|style| style.bg(rgb(theme::HOVER)))
         .child(Icon::from(Glyph::Plus).size(theme::size(15.)))
         .child(label)
-        .child(
-            keys(shortcut)
-                .ml_auto()
-                .invisible()
-                .group_hover(id, |style| style.visible()),
-        )
+        .tooltip(ui::hint(label, shortcut))
 }

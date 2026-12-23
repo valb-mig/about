@@ -128,6 +128,7 @@ impl Desk {
             .child(
                 div()
                     .flex()
+                    .flex_wrap()
                     .gap_1()
                     .child(button("request-allow", allow, true).primary())
                     .child(button("request-deny", deny, false).ghost()),
