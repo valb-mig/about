@@ -857,7 +857,8 @@ impl Render for Desk {
                                 .gap_3()
                                 .pr_2()
                                 .when(width >= NARROW, |this| this.child(self.folder(cx)))
-                                .child(div().flex_1().min_w_0().child(self.trail(cx))),
+                                .child(div().flex_1().min_w_0().child(self.trail(cx)))
+                                .children(self.brancher(cx)),
                         ),
                     )
                     .children(loss.map(|loss| {

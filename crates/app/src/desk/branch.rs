@@ -1,5 +1,5 @@
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::{Icon, StyledExt as _};
+use gpui_kit::component::{Icon, Sizable as _, StyledExt as _};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use uuid::Uuid;
@@ -21,6 +21,29 @@ impl Desk {
         let origin = self.library.head(thread, session)?.origin.as_ref()?;
         self.library.head(thread, origin.session)?;
         Some(Spot::Session(thread, origin.session))
+    }
+
+    pub fn brancher(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let main = self.parent(self.at).unwrap_or(self.at);
+        if self.form.is_some() || self.away(main.id(), cx) {
+            return None;
+        }
+        let sheet = self.known(main.id(), cx)?;
+        sheet.read(cx).branches().then(|| {
+            div()
+                .flex_none()
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .child(
+                    Button::new("branch")
+                        .ghost()
+                        .small()
+                        .icon(Icon::from(Glyph::Branch).text_color(rgb(theme::FADED)))
+                        .tooltip("Abrir subsessão")
+                        .on_click(move |_, window, cx| {
+                            sheet.update(cx, |sheet, cx| sheet.branch(window, cx))
+                        }),
+                )
+        })
     }
 
     pub fn open_branch(

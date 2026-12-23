@@ -255,19 +255,6 @@ impl Sheet {
                     .gap_3()
                     .py_3()
                     .child(div().ml(px(-10.)).child(ui::attach(self.tight(), take)))
-                    .when(self.branches(), |this| {
-                        this.child(
-                            Button::new("branch")
-                                .ghost()
-                                .icon(Icon::from(Glyph::Branch))
-                                .tooltip("Abrir subsessão")
-                                .on_click(cx.listener(|sheet, _, window, cx| {
-                                    sheet.tuck(window, cx);
-                                    let topic = sheet.topic_now();
-                                    cx.emit(Noted::Branch(topic, String::new()))
-                                })),
-                        )
-                    })
                     .when(!self.wide() && self.head().origin.is_none(), |this| {
                         this.child(self.summary(cx))
                     })

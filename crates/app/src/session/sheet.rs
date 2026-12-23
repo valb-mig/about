@@ -605,7 +605,7 @@ impl Sheet {
         }
     }
 
-    pub(super) fn branches(&self) -> bool {
+    pub fn branches(&self) -> bool {
         self.head.agent.is_some() && self.head.origin.is_none()
     }
 
@@ -826,10 +826,11 @@ impl Sheet {
         self.stop(cx);
     }
 
-    pub(super) fn tuck(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn branch(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if blank(&self.compose, cx) {
             self.compose(false, window, cx);
         }
+        cx.emit(Noted::Branch(self.topic_now(), String::new()));
     }
 
     pub(super) fn stop(&mut self, cx: &mut Context<Self>) {

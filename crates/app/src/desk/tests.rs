@@ -1169,9 +1169,25 @@ fn branched<'a>(room: &Room, cx: &'a mut TestAppContext) -> (Bench<'a>, Spot) {
     desk.say(Event::Text("O banco avisa.".into()));
     desk.say(Event::Done);
     let parent = desk.at();
-    desk.fresh();
     desk.click("branch");
     (desk, parent)
+}
+
+#[gpui_kit::test]
+fn the_title_bar_opens_a_branch_of_the_session(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    assert!(!desk.shows("branch"));
+    desk.write("quero Pix");
+    desk.say(Event::Text("O banco avisa.".into()));
+    desk.say(Event::Done);
+    let parent = desk.at();
+    assert!(desk.top("branch") < px(40.));
+    desk.click("branch");
+    assert_ne!(desk.at(), parent);
+    desk.click("close");
+    desk.visit(Spot::Thread(parent.thread()));
+    assert!(!desk.shows("branch"));
 }
 
 #[gpui_kit::test]
@@ -1210,7 +1226,6 @@ fn an_unused_branch_leaves_nothing_and_a_session_takes_its_branches(cx: &mut Tes
     assert_eq!(heads(&mut desk), (2, 1));
     desk.click("close");
     assert_eq!((desk.at(), heads(&mut desk)), (parent, (1, 1)));
-    desk.fresh();
     desk.click("branch");
     desk.write("fica");
     let branch = desk.at();
@@ -1220,7 +1235,6 @@ fn an_unused_branch_leaves_nothing_and_a_session_takes_its_branches(cx: &mut Tes
     });
     assert_eq!((desk.at(), heads(&mut desk)), (parent, (1, 1)));
     assert_ne!(branch, parent);
-    desk.fresh();
     desk.click("branch");
     desk.write("vai junto");
     desk.cx.update(|window, cx| {
