@@ -1,10 +1,7 @@
-use std::env;
-use std::io;
-use std::process::{Command, Stdio};
-
 use about_core::agent::Crew;
 use about_core::post::{Echo, Post, Target};
 use about_infra::disk::{Disk, Line};
+use about_infra::os;
 
 use super::args::{Aim, Mail};
 use super::{caller, json, roster};
@@ -51,7 +48,7 @@ pub fn post(disk: &Disk, crew: &Crew, mail: Mail) -> Result<Sent, String> {
         fresh: mail.fresh,
         wait: mail.wait,
     };
-    let line = disk.post(&post, wake);
+    let line = disk.post(&post, || os::launch(None));
     let mut line = line.map_err(|error| error.to_string())?;
     match line.next() {
         Some(Echo::Sent(place, session)) => Ok(Sent {
@@ -82,11 +79,4 @@ fn aim(disk: &Disk, aim: Aim) -> Result<Target, String> {
         }
         Aim::Caller(name) => Target::Caller(name.unwrap_or_else(caller::name)),
     })
-}
-
-fn wake() -> io::Result<()> {
-    let mut command = Command::new("setsid");
-    command.arg("-f").arg(env::current_exe()?);
-    let quiet = command.stdin(Stdio::null()).stdout(Stdio::null());
-    quiet.stderr(Stdio::null()).status().map(|_| ())
 }

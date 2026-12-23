@@ -18,6 +18,7 @@ impl Desk {
     pub fn accept(fleet: &Entity<Fleet>, visit: Visit, cx: &mut App) {
         let (post, reply) = match visit {
             Visit::Open(folder) => return Self::receive(fleet, folder, cx),
+            Visit::Quit(force, reply) => return Self::retire(fleet, force, &reply, cx),
             Visit::Post(post, reply) => (post, reply),
         };
         let Some(deck) = fleet.read(cx).host() else {

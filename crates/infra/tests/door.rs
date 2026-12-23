@@ -2,7 +2,6 @@ use std::env::temp_dir;
 use std::fs;
 use std::io::{Error, Read as _, Write as _};
 use std::net::Shutdown;
-use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::channel;
 use std::thread;
@@ -11,6 +10,7 @@ use std::time::Duration;
 use about_core::post::{Echo, Post, Target};
 use about_core::store::Place;
 use about_infra::disk::{Disk, Entry, Visit};
+use about_infra::os::{UnixListener, UnixStream};
 use uuid::Uuid;
 
 struct Room(PathBuf);
@@ -168,4 +168,25 @@ fn an_older_command_still_opens_its_folder() {
     drop(old);
     let folder = calls.recv_timeout(Duration::from_secs(5)).unwrap();
     assert_eq!(folder.as_deref(), Some(Path::new("/srv/mesa")));
+}
+
+#[test]
+fn quitting_waits_for_the_app_and_can_be_refused() {
+    let room = Room::new();
+    let disk = Disk::new(&room.0);
+    assert_eq!(disk.quit(false).unwrap(), None);
+    let Entry::First(door) = disk.knock(None) else {
+        panic!("someone was already there");
+    };
+    let (sender, calls) = channel();
+    door.answer(move |visit| {
+        if let Visit::Quit(force, reply) = visit {
+            sender.send(force).unwrap();
+            if !force {
+                reply(Echo::Lost("trabalhando".into()));
+            }
+        }
+    });
+    assert_eq!(disk.quit(false).unwrap().as_deref(), Some("trabalhando"));
+    assert!(!calls.recv_timeout(Duration::from_secs(5)).unwrap());
 }

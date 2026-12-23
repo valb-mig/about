@@ -7,6 +7,8 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use uuid::Uuid;
 
+use crate::os;
+
 pub fn list(folder: &Path) -> Kept<Vec<(Uuid, PathBuf)>> {
     let entries = match fs::read_dir(folder) {
         Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
@@ -123,8 +125,7 @@ pub fn parent(path: &Path) -> io::Result<()> {
     };
     let mut builder = DirBuilder::new();
     builder.recursive(true);
-    #[cfg(unix)]
-    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    os::seal(&mut builder);
     builder.create(folder)
 }
 

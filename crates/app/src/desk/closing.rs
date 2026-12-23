@@ -1,3 +1,4 @@
+use about_core::post::{Echo, Reply};
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::*;
 
@@ -20,6 +21,15 @@ impl Desk {
     pub fn closes(fleet: &Entity<Fleet>, window: &mut Window, cx: &mut App) -> bool {
         let last = fleet.read(cx).decks().len() < 2;
         !last || !warn(fleet, |window, _| window.remove_window(), window, cx)
+    }
+
+    pub fn retire(fleet: &Entity<Fleet>, force: bool, reply: &Reply, cx: &mut App) {
+        let names = busy(fleet, cx);
+        if names.is_empty() || force {
+            cx.quit();
+        } else {
+            reply(Echo::Lost(words(&names).1));
+        }
     }
 
     pub fn quits(fleet: &Entity<Fleet>, cx: &mut App) {
@@ -57,22 +67,26 @@ fn warn(
     window: &mut Window,
     cx: &mut App,
 ) -> bool {
-    let sheets = fleet.read(cx).sheets().into_iter();
-    let busy = sheets.filter(|sheet| sheet.read(cx).busy());
-    let mut names = busy
-        .map(|sheet| match sheet.read(cx).head().title.as_str() {
-            "" => format!("\"{NEW}\""),
-            title => format!("\"{title}\""),
-        })
-        .collect::<Vec<_>>();
+    let names = busy(fleet, cx);
     if names.is_empty() {
         return false;
     }
-    names.sort();
     let (title, text) = words(&names);
     window.close_all_dialogs(cx);
     ui::ask(title, text, "Fechar mesmo assim", leave, window, cx);
     true
+}
+
+fn busy(fleet: &Entity<Fleet>, cx: &App) -> Vec<String> {
+    let sheets = fleet.read(cx).sheets().into_iter();
+    let busy = sheets.filter(|sheet| sheet.read(cx).busy());
+    let names = busy.map(|sheet| match sheet.read(cx).head().title.as_str() {
+        "" => format!("\"{NEW}\""),
+        title => format!("\"{title}\""),
+    });
+    let mut names = names.collect::<Vec<_>>();
+    names.sort();
+    names
 }
 
 fn words(names: &[String]) -> (String, String) {

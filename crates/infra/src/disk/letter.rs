@@ -4,6 +4,13 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 #[derive(Deserialize, Serialize)]
+#[serde(untagged)]
+pub enum LetterRecord {
+    Quit { quit: bool },
+    Post(PostRecord),
+}
+
+#[derive(Deserialize, Serialize)]
 pub struct PostRecord {
     to: TargetRecord,
     text: String,

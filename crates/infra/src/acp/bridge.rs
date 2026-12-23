@@ -1,10 +1,7 @@
 use std::collections::HashMap;
-use std::env;
 use std::io::{self, BufRead as _, BufReader, Write as _};
 use std::net::Shutdown;
-use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
-use std::process;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
@@ -15,6 +12,7 @@ use uuid::Uuid;
 
 use super::{Reader, wire};
 use crate::disk::parent;
+use crate::os::{self, UnixListener, UnixStream};
 use crate::pipe::Line;
 use crate::tools::{self, Served};
 
@@ -28,11 +26,7 @@ pub struct Bridge {
 
 impl Bridge {
     pub fn build() -> io::Result<(Self, UnixListener)> {
-        let room = env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from);
-        let room = room.filter(|room| room.is_dir());
-        let folder = room
-            .unwrap_or_else(env::temp_dir)
-            .join(format!("about-{}", Uuid::now_v7()));
+        let folder = os::room().join(format!("about-{}", Uuid::now_v7()));
         let path = folder.join("tools");
         parent(&path)?;
         let listener = UnixListener::bind(&path)?;
@@ -47,7 +41,7 @@ impl Bridge {
     pub fn server(&self) -> Value {
         json!({
             "name": tools::NAME,
-            "command": format!("/proc/{}/exe", process::id()),
+            "command": os::own(),
             "args": ["--bridge", self.path],
             "env": [],
         })

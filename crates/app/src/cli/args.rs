@@ -84,6 +84,12 @@ pub struct Args {
     #[arg(long, hide = true, exclusive = true)]
     pub bridge: Option<PathBuf>,
 
+    #[arg(long, hide = true, conflicts_with_all = ["what", "list", "thread", "bridge"])]
+    pub quit: bool,
+
+    #[arg(long, hide = true, requires = "quit")]
+    pub force: bool,
+
     #[arg(long, help = "Responde em JSON")]
     pub json: bool,
 }

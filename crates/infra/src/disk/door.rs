@@ -1,23 +1,24 @@
-use std::ffi::OsString;
 use std::fs::{File, OpenOptions, TryLockError, remove_file};
 use std::io::{self, BufRead as _, BufReader, ErrorKind, Read as _, Write as _};
 use std::net::Shutdown;
-use std::os::unix::ffi::{OsStrExt as _, OsStringExt as _};
-use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use about_core::post::{Echo, Post, Reply};
+use serde::Serialize;
 
 use super::file;
-use super::letter::{EchoRecord, PostRecord};
+use super::letter::{EchoRecord, LetterRecord, PostRecord};
+use crate::os::{self, UnixListener, UnixStream};
 
 const PAUSE: Duration = Duration::from_millis(50);
 const PATIENCE: Duration = Duration::from_secs(1);
 const GREETING: Duration = Duration::from_secs(3);
 const STARTUP: Duration = Duration::from_secs(15);
 const HEARD: u8 = 1;
+const FAREWELL: Duration = Duration::from_secs(10);
+const STUCK: &str = "o about não fechou a tempo";
 const OLD: &str = "o about aberto não respondeu; se ele foi atualizado, feche e abra de novo";
 
 pub enum Entry {
@@ -29,6 +30,7 @@ pub enum Entry {
 pub enum Visit {
     Open(Option<PathBuf>),
     Post(Post, Reply),
+    Quit(bool, Reply),
 }
 
 pub struct Door {
@@ -92,7 +94,7 @@ pub fn post(root: &Path, post: &Post, wake: impl FnOnce() -> io::Result<()>) -> 
     let mut wake = Some(wake);
     loop {
         match UnixStream::connect(&bell) {
-            Ok(host) => return dictate(host, post),
+            Ok(host) => return dictate(host, &PostRecord::from(post)),
             Err(_) if start.elapsed() < STARTUP => {}
             Err(_) => return Err(io::Error::new(ErrorKind::TimedOut, OLD)),
         }
@@ -101,6 +103,25 @@ pub fn post(root: &Path, post: &Post, wake: impl FnOnce() -> io::Result<()>) -> 
         }
         thread::sleep(PAUSE);
     }
+}
+
+pub fn quit(root: &Path, force: bool) -> io::Result<Option<String>> {
+    if free(root) {
+        return Ok(None);
+    }
+    let host = UnixStream::connect(root.join("socket"))?;
+    let mut line = dictate(host, &LetterRecord::Quit { quit: force })?;
+    if let Some(Echo::Lost(why)) = line.next() {
+        return Ok(Some(why));
+    }
+    let start = Instant::now();
+    while start.elapsed() < FAREWELL {
+        if free(root) {
+            return Ok(None);
+        }
+        thread::sleep(PAUSE);
+    }
+    Err(io::Error::new(ErrorKind::TimedOut, STUCK))
 }
 
 fn latch(root: &Path) -> io::Result<File> {
@@ -117,17 +138,17 @@ fn free(root: &Path) -> bool {
 fn ring(bell: &Path, folder: Option<&Path>) -> io::Result<()> {
     let mut host = UnixStream::connect(bell)?;
     host.set_read_timeout(Some(PATIENCE))?;
-    let folder = folder.map_or(&[][..], |folder| folder.as_os_str().as_bytes());
-    host.write_all(folder)?;
+    let folder = folder.map(os::pack).unwrap_or_default();
+    host.write_all(&folder)?;
     host.shutdown(Shutdown::Write)?;
     host.read_exact(&mut [0])
 }
 
-fn dictate(mut host: UnixStream, post: &Post) -> io::Result<Line> {
+fn dictate(mut host: UnixStream, letter: &impl Serialize) -> io::Result<Line> {
     host.set_read_timeout(Some(GREETING))?;
     host.read_exact(&mut [0])
         .map_err(|error| io::Error::new(error.kind(), OLD))?;
-    host.write_all(&serde_json::to_vec(&PostRecord::from(post))?)?;
+    host.write_all(&serde_json::to_vec(letter)?)?;
     host.shutdown(Shutdown::Write)?;
     host.set_read_timeout(Some(STARTUP))?;
     Ok(Line(BufReader::new(host)))
@@ -140,10 +161,12 @@ fn hear(mut guest: UnixStream) -> io::Result<Visit> {
     let mut said = Vec::new();
     guest.read_to_end(&mut said)?;
     if said.starts_with(b"{") {
-        let record: PostRecord = serde_json::from_slice(&said)?;
-        return Ok(Visit::Post(record.into(), reply(guest)));
+        return Ok(match serde_json::from_slice(&said)? {
+            LetterRecord::Quit { quit } => Visit::Quit(quit, reply(guest)),
+            LetterRecord::Post(post) => Visit::Post(post.into(), reply(guest)),
+        });
     }
-    let folder = PathBuf::from(OsString::from_vec(said));
+    let folder = os::unpack(said);
     Ok(Visit::Open(
         Some(folder).filter(|folder| !folder.as_os_str().is_empty()),
     ))

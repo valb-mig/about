@@ -1,1 +1,4 @@
 vendor/** linguist-vendored
+*.ps1 text eol=lf
+*.iss text eol=lf
+*.rs text eol=lf

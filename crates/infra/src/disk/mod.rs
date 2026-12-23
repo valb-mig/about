@@ -17,6 +17,8 @@ use about_core::thread::Thread;
 use about_core::tone::Tone;
 use uuid::Uuid;
 
+use crate::os;
+
 pub use door::{Door, Entry, Line, Visit};
 pub use file::parent;
 use record::{HeadRecord, ProfileRecord, ProposalRecord, ThreadRecord, TurnRecord};
@@ -43,11 +45,7 @@ impl Disk {
 
     pub fn user() -> Self {
         let own = env::var_os("ABOUT_DIR").map(PathBuf::from);
-        let data = env::var_os("XDG_DATA_HOME")
-            .map(PathBuf::from)
-            .filter(|path| path.is_absolute())
-            .unwrap_or_else(|| env::home_dir().unwrap_or_default().join(".local/share"));
-        Self::new(own.unwrap_or_else(|| data.join("about")))
+        Self::new(own.unwrap_or_else(|| os::data().join("about")))
     }
 
     pub fn knock(&self, folder: Option<&Path>) -> Entry {
@@ -56,6 +54,10 @@ impl Disk {
 
     pub fn post(&self, post: &Post, wake: impl FnOnce() -> io::Result<()>) -> io::Result<Line> {
         door::post(&self.root, post, wake)
+    }
+
+    pub fn quit(&self, force: bool) -> io::Result<Option<String>> {
+        door::quit(&self.root, force)
     }
 
     pub fn roster(&self) -> Kept<Vec<(usize, Profile, Thread)>> {
