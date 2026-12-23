@@ -1444,6 +1444,65 @@ fn a_session_goes_on_in_its_own_window_and_comes_back(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn closing_warns_while_a_session_is_working(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("um");
+    assert!(!desk.cx.simulate_close());
+    desk.cx.run_until_parked();
+    assert!(desk.shows("ok"));
+    desk.click("cancel");
+    assert!(!desk.shows("ok"));
+    desk.cx.simulate_keystrokes("ctrl-q");
+    desk.cx.simulate_keystrokes("ctrl-q");
+    desk.cx.run_until_parked();
+    assert!(desk.shows("ok"));
+    desk.click("cancel");
+    assert!(!desk.shows("ok"));
+    desk.say(ask());
+    assert!(!desk.cx.simulate_close());
+    desk.cx.run_until_parked();
+    desk.click("cancel");
+    desk.click("allow");
+    desk.say(errand(News::Began("Comparar bancos".into())));
+    desk.say(Event::Done);
+    assert!(!desk.cx.simulate_close());
+    desk.cx.run_until_parked();
+    desk.click("cancel");
+    desk.say(errand(News::Ended(End::Stopped)));
+    assert!(desk.cx.simulate_close());
+    desk.cx.simulate_keystrokes("ctrl-q");
+    desk.cx.run_until_parked();
+    assert!(!desk.shows("ok"));
+}
+
+#[gpui_kit::test]
+fn a_warned_window_closes_when_confirmed(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("um");
+    let place = Place {
+        profile: desk.profile(),
+        thread: desk.at().thread(),
+    };
+    let (_, mut other) = desk.part(desk.desk.read_with(desk.cx, |desk, _| desk.at));
+    assert!(other.simulate_close());
+    other.update(|window, _| window.remove_window());
+    desk.cx.run_until_parked();
+    assert!(!desk.cx.simulate_close());
+    desk.cx.run_until_parked();
+    let before = desk.cx.windows().len();
+    desk.cx.update(|window, cx| {
+        window.render_frame(cx);
+        window.click("ok", cx);
+    });
+    desk.cx.run_until_parked();
+    assert_eq!(desk.cx.windows().len(), before - 1);
+    let saved = Disk::new(&room.0).sessions(place).unwrap().remove(0);
+    assert_eq!(saved.left.len(), 1);
+}
+
+#[gpui_kit::test]
 fn windows_of_the_same_thread_follow_each_other(cx: &mut TestAppContext) {
     let room = Room::new();
     let mut desk = open(&room, cx);

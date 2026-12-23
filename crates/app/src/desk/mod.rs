@@ -1,6 +1,7 @@
 mod apart;
 mod board;
 mod branch;
+mod closing;
 mod context;
 mod fleet;
 mod form;
@@ -50,11 +51,15 @@ const FOLD: [Key; 2] = [Key::Ctrl, Key::Letter("B")];
 const NEW: &str = "Sessão nova";
 const BRANCH: &str = "Subsessão nova";
 
-actions!(desk, [NewSession, NewThread, ToggleSidebar, Grow, Shrink]);
+actions!(
+    desk,
+    [NewSession, NewThread, ToggleSidebar, Grow, Shrink, Quit]
+);
 
 pub fn bind(cx: &mut App) {
     viewer::bind(cx);
     cx.bind_keys([
+        KeyBinding::new("ctrl-q", Quit, None),
         KeyBinding::new("ctrl-n", NewSession, Some(CONTEXT)),
         KeyBinding::new("ctrl-shift-n", NewThread, Some(CONTEXT)),
         KeyBinding::new("ctrl-b", ToggleSidebar, Some(CONTEXT)),
@@ -113,6 +118,7 @@ impl Desk {
             None => library.recent(),
         };
         let fleet = cx.new(|_| Fleet::default());
+        Self::quits(&fleet, cx);
         let at = thread.map_or(Spot::Nowhere, Spot::Thread);
         let mut desk = Self::build(desktop, fleet, library, Scope::Whole, at, window, cx);
         let shelf = thread.and_then(|thread| desk.library.shelf(thread));
@@ -142,6 +148,7 @@ impl Desk {
         };
         let me = cx.entity_id();
         fleet.update(cx, |fleet, _| fleet.enlist(me, deck));
+        Self::guard(&fleet, window, cx);
         cx.observe(&fleet, |_, _, cx| cx.notify()).detach();
         cx.subscribe_in(&fleet, window, Self::heard).detach();
         cx.observe_self(Self::spread).detach();
@@ -792,6 +799,12 @@ impl Render for Desk {
             ),
         };
         let viewer = self.viewer.as_ref().map(|(viewer, _)| viewer.clone());
+        let fleet = self.fleet.clone();
+        let closer = move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
+            if Self::closes(&fleet, window, cx) {
+                window.remove_window();
+            }
+        };
         let loss = self.library.loss.clone();
         div()
             .key_context(CONTEXT)
@@ -834,7 +847,7 @@ impl Render for Desk {
                     .min_w_0()
                     .h_full()
                     .child(
-                        TitleBar::new().h(bar).child(
+                        TitleBar::new().h(bar).on_close_window(closer).child(
                             div()
                                 .flex()
                                 .flex_1()

@@ -92,6 +92,8 @@ Pausar interrompe o turno e guarda onde parou; retomar pede para o agente contin
 
 Fechar o app, ou o agente cair, no meio de um pedido deixa o tópico pendente: ele aparece como "interrompido", com os botões de retomar e dispensar. Pausar e escrever em outro tópico faz o mesmo. A mensagem seguinte em outro tópico avisa o agente para não misturar os dois. A fila também é guardada e volta parada. Parar é uma escolha do usuário e não deixa nada pendente.
 
+Fechar a última janela, ou sair com Ctrl+Q, pede confirmação enquanto alguma sessão trabalha, espera permissão ou tem agente de fundo (`desk/closing.rs`). Fechar uma janela entre várias não pergunta: a sessão dela continua em outra.
+
 Tópico pendente fica na lista de tópicos, com fundo âmbar e o motivo: "na fila" (vai sozinho), "pendente" (a fila está parada), "pausado" ou "interrompido". A mensagem que vai abrir um tópico já nasce com o id dele, então entra na lista antes de ser enviada: abrir mostra o texto, as imagens e, com o agente parado, "Enviar agora", que manda aquela primeiro.
 
 ## Janelas

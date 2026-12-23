@@ -273,6 +273,11 @@ impl Sheet {
         self.session.state()
     }
 
+    pub fn busy(&self) -> bool {
+        let working = matches!(self.state(), State::Working(_) | State::Waiting(_));
+        working || self.errands().iter().any(Errand::running)
+    }
+
     pub fn errands(&self) -> &[Errand] {
         self.session.errands()
     }

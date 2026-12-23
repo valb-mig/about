@@ -16,7 +16,7 @@ pub mod viewer;
 
 pub use attach::{Take, attach};
 pub use avatar::{FACE, agent, emblem, face, user};
-pub use confirm::confirm;
+pub use confirm::{ask, confirm};
 pub use files::{Detach, Farewell, Files, Look, picture};
 pub use glyph::Glyph;
 pub use keys::{Key, hint, keys};

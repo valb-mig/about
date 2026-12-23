@@ -48,6 +48,10 @@ impl Fleet {
         berths.map(|berth| berth.sheet.clone()).collect()
     }
 
+    pub fn decks(&self) -> Vec<Deck> {
+        self.decks.values().cloned().collect()
+    }
+
     pub fn owns(&self, desk: EntityId, session: Uuid) -> bool {
         let berth = self.berths.get(&session);
         berth.is_some_and(|berth| berth.owner == desk)

@@ -10,14 +10,11 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use gpui_kit::component::set_locale;
-use gpui_kit::*;
 
 use about_infra::claude::Claude;
 use about_infra::disk::Disk;
 use desk::Desk;
 use session::Desktop;
-
-actions!(about, [Quit]);
 
 fn main() {
     let folder = env::args_os()
@@ -34,8 +31,6 @@ fn main() {
             theme::install(cx);
             desk::bind(cx);
             session::bind(cx);
-            cx.bind_keys([KeyBinding::new("ctrl-q", Quit, None)]);
-            cx.on_action(|_: &Quit, cx| cx.quit());
             cx.on_window_closed(|cx, _| {
                 if cx.windows().is_empty() {
                     cx.quit();
