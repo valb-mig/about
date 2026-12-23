@@ -9,6 +9,9 @@ use gpui_kit::*;
 
 use crate::{theme, ui};
 
+const PLAN: Pixels = px(420.);
+const DETAIL: Rems = theme::size(200.);
+
 pub fn line(text: impl Into<SharedString>) -> Div {
     div()
         .truncate()
@@ -42,6 +45,7 @@ pub fn asking(
 }
 
 fn body(ask: &Ask, cx: &App) -> Div {
+    let id = SharedString::from(format!("detail-{}", ask.id));
     div()
         .flex()
         .flex_col()
@@ -57,21 +61,24 @@ fn body(ask: &Ask, cx: &App) -> Div {
                 .child(question(&ask.step)),
         )
         .child(match ask.step {
-            Step::Plan => div()
-                .id("plan")
-                .max_h(px(420.))
-                .overflow_y_scroll()
-                .child(ui::prose(
+            Step::Plan => ui::scroller(
+                id,
+                PLAN,
+                ui::prose(
                     TextView::markdown("plan-text", ask.detail.clone()),
                     theme::size(16.),
-                ))
-                .into_any_element(),
-            _ => div()
-                .font_family(cx.theme().mono_font_family.clone())
-                .text_size(theme::size(13.))
-                .text_color(rgb(theme::GRAPHITE))
-                .child(ask.detail.clone())
-                .into_any_element(),
+                ),
+            ),
+            _ => ui::scroller(
+                id,
+                DETAIL,
+                div()
+                    .font_family(cx.theme().mono_font_family.clone())
+                    .text_size(theme::size(13.))
+                    .line_height(theme::size(19.))
+                    .text_color(rgb(theme::GRAPHITE))
+                    .child(ask.detail.clone()),
+            ),
         })
 }
 

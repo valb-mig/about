@@ -754,6 +754,45 @@ fn a_permission_shows_below_the_reply_even_when_it_is_long(cx: &mut TestAppConte
 }
 
 #[gpui_kit::test]
+fn a_long_command_scrolls_inside_its_permission(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("um");
+    desk.say(Event::Text("linha\n\n".repeat(60)));
+    desk.say(Event::Ask(Ask {
+        id: "a1".into(),
+        step: Step::Run("Editar".into()),
+        detail: "sed -i arquivo\n".repeat(200),
+    }));
+    desk.frames(3);
+    let detail = ElementId::Name("detail-a1".into());
+    let place = |desk: &mut Bench| {
+        desk.cx.update(|window, cx| {
+            window.render_frame(cx);
+            window.find(detail.clone()).bounds()
+        })
+    };
+    let before = place(&mut desk);
+    assert!(before.size.height <= px(200.), "{before:?}");
+    let allow = desk.top("allow");
+    assert!(allow > before.bottom() && allow < desk.top("agent-button"));
+    let scroll = |desk: &mut Bench, by: f32| {
+        desk.cx.update(|window, cx| {
+            window.render_frame(cx);
+            let delta = ScrollDelta::Pixels(point(px(0.), px(by)));
+            window.scroll(detail.clone(), delta, cx);
+        });
+        desk.frames(2);
+    };
+    scroll(&mut desk, 100.);
+    assert!(place(&mut desk).top() > before.top());
+    scroll(&mut desk, -100.);
+    let middle = place(&mut desk);
+    scroll(&mut desk, -100.);
+    assert_eq!(place(&mut desk), middle);
+}
+
+#[gpui_kit::test]
 fn a_permission_does_not_pull_who_reads_old_text(cx: &mut TestAppContext) {
     let room = Room::new();
     let mut desk = open(&room, cx);

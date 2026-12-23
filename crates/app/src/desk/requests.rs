@@ -121,17 +121,16 @@ impl Desk {
                     .font_semibold()
                     .child(question(&request.ask.step)),
             )
-            .child(
+            .child(ui::scroller(
+                ElementId::Name(key),
+                theme::size(110.),
                 div()
-                    .id(ElementId::Name(key))
-                    .max_h(px(110.))
-                    .overflow_y_scroll()
                     .font_family(mono)
                     .text_size(theme::size(12.))
                     .line_height(theme::size(17.))
                     .text_color(rgb(theme::GRAPHITE))
                     .child(request.ask.detail.clone()),
-            )
+            ))
             .child(
                 div()
                     .flex()
