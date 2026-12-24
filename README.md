@@ -4,7 +4,7 @@
 
 <p align="center"><a href="https://github.com/valb-mig/about/releases/latest"><img src="https://img.shields.io/github/v/release/valb-mig/about" alt="Última release"></a></p>
 
-<p align="center">App desktop para Linux que organiza sessões de agentes de IA como documentos, não como chat. Para quem pensa em várias frentes ao mesmo tempo e quer achar depois o que foi decidido. Em construção.</p>
+<p align="center">App desktop para Linux e Windows que organiza sessões de agentes de IA como documentos, não como chat. Para quem pensa em várias frentes ao mesmo tempo e quer achar depois o que foi decidido. Em construção.</p>
 
 <p align="center"><img src="docs/images/session.png" width="820" alt="Uma sessão aberta: o pedido em cima, a resposta com uma tabela embaixo, e a lateral com threads, pastas e sessões"></p>
 
