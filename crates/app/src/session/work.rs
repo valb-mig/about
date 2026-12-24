@@ -1,7 +1,6 @@
 use std::rc::Rc;
 
 use about_core::agent::{Ask, Step};
-use gpui_kit::component::StyledExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::text::TextView;
 use gpui_kit::prelude::*;
@@ -45,35 +44,21 @@ pub fn asking(
 
 fn body(ask: &Ask) -> Div {
     let id = SharedString::from(format!("detail-{}", ask.id));
-    div()
-        .flex()
-        .flex_col()
-        .gap_3()
-        .p_4()
-        .rounded(px(10.))
-        .border_1()
-        .border_color(rgb(theme::palette().pencil))
-        .child(
-            div()
-                .font_semibold()
-                .text_size(theme::size(16.))
-                .child(question(&ask.step)),
-        )
-        .child(match ask.step {
-            Step::Plan => ui::scroller(
-                id,
-                PLAN,
-                ui::prose(
-                    TextView::markdown("plan-text", ask.detail.clone()),
-                    theme::size(16.),
-                ),
+    ui::card(question(&ask.step)).child(match ask.step {
+        Step::Plan => ui::scroller(
+            id,
+            PLAN,
+            ui::prose(
+                TextView::markdown("plan-text", ask.detail.clone()),
+                theme::size(16.),
             ),
-            _ => ui::scroller(
-                id,
-                DETAIL,
-                ui::code::raw(ask.detail.clone(), theme::size(13.)),
-            ),
-        })
+        ),
+        _ => ui::scroller(
+            id,
+            DETAIL,
+            ui::code::raw(ask.detail.clone(), theme::size(13.)),
+        ),
+    })
 }
 
 pub fn replies(step: &Step) -> (&'static str, &'static str) {

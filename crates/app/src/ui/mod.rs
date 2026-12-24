@@ -1,5 +1,6 @@
 mod attach;
 mod avatar;
+mod card;
 mod caret;
 pub mod code;
 mod confirm;
@@ -22,6 +23,7 @@ pub mod viewer;
 
 pub use attach::{Take, attach};
 pub use avatar::{FACE, agent, emblem, face, user};
+pub use card::card;
 pub use confirm::{ask, confirm};
 pub use controls::controls;
 pub use files::{Detach, Farewell, Files, Look, picture};
