@@ -29,7 +29,7 @@ pub fn attach(tight: bool, take: Take) -> impl IntoElement {
     })
 }
 
-fn pick(folders: bool, take: Take, cx: &mut App) {
+pub fn pick(folders: bool, take: Take, cx: &mut App) {
     let paths = cx.prompt_for_paths(PathPromptOptions {
         files: !folders,
         directories: folders,

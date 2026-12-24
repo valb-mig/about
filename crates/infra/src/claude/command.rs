@@ -4,14 +4,14 @@ use about_core::agent::{Brief, Effort, Mode, Start};
 use serde_json::json;
 
 use super::wire;
-use crate::program;
+use crate::{os, program};
 
 pub const PROGRAM: &str = "claude";
 
 const HIDDEN: &str = "AskUserQuestion,ListAgents";
 
 pub fn build(brief: &Brief) -> Command {
-    let mut command = Command::new(program::find(PROGRAM, &[".local/bin"]));
+    let mut command = os::command(program::find(PROGRAM, &[".local/bin"]));
     command
         .current_dir(&brief.folder)
         .args(["-p", "--verbose", "--include-partial-messages"])

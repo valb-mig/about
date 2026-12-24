@@ -1,7 +1,5 @@
-use std::env;
-use std::path::PathBuf;
-
 use about_core::agent::Face;
+use about_infra::os;
 use gpui_kit::component::{Icon, StyledExt as _};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
@@ -27,7 +25,7 @@ pub fn user() -> Div {
 }
 
 pub fn face() -> Div {
-    let photo = photo();
+    let photo = os::photo();
     let initial = name().chars().take(1).collect::<String>().to_uppercase();
     circle(theme::palette().ink)
         .text_color(rgb(theme::palette().paper))
@@ -45,7 +43,7 @@ pub fn face() -> Div {
 }
 
 fn name() -> String {
-    env::var("USER").unwrap_or_else(|_| "você".to_owned())
+    os::user().unwrap_or_else(|| "você".to_owned())
 }
 
 pub fn agent(face: &Face) -> Div {
@@ -72,12 +70,4 @@ fn circle(color: u32) -> Div {
         .rounded_full()
         .overflow_hidden()
         .bg(rgb(color))
-}
-
-fn photo() -> Option<PathBuf> {
-    let home = env::home_dir()?;
-    [".face", ".face.icon"]
-        .map(|name| home.join(name))
-        .into_iter()
-        .find(|path| path.is_file())
 }

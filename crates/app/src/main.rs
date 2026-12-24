@@ -15,6 +15,7 @@ use gpui_kit::component::set_locale;
 
 use about_infra::crew;
 use about_infra::disk::{Disk, Entry};
+use about_infra::os;
 use cli::Next;
 use desk::Desk;
 use session::Desktop;
@@ -26,6 +27,12 @@ fn main() -> ExitCode {
         Next::Open(folder) => folder,
         Next::Exit(code) => return code,
     };
+    if os::terminal() {
+        return match os::launch(folder.as_deref()) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(_) => ExitCode::FAILURE,
+        };
+    }
     let (sender, calls) = unbounded();
     match disk.knock(folder.as_deref()) {
         Entry::Passed => return ExitCode::SUCCESS,

@@ -198,7 +198,7 @@ impl Reader {
     fn stream(&mut self, event: Stream) -> Option<Event> {
         match event {
             Stream::ContentBlockStart {
-                content_block: Block::Text {},
+                content_block: Block::Text { .. },
             } if self.spoke => Some(Event::Text("\n\n".to_owned())),
             Stream::ContentBlockDelta {
                 delta: Delta::TextDelta { text },
@@ -218,7 +218,7 @@ fn steps(message: Message) -> impl Iterator<Item = Step> {
     })
 }
 
-fn step(tool: &str, input: &Value) -> Step {
+pub fn step(tool: &str, input: &Value) -> Step {
     match tool {
         "Read" => Step::Read(file(input)),
         "Edit" | "Write" | "NotebookEdit" => Step::Edit(file(input)),

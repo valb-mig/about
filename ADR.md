@@ -20,7 +20,7 @@
 
 **Context.** O Claude Code carrega o `CLAUDE.md`, os hooks e os servidores MCP do usuário. Isso faria todos os perfis responderem do mesmo jeito.
 
-**Decision.** Abrir o processo com `--setting-sources ""` e `--strict-mcp-config`. Na Home, onde o agente roda quando nada está anexado, ler, procurar e rodar comandos sempre pedem permissão.
+**Decision.** Abrir o processo com `--setting-sources ""` e `--strict-mcp-config`. Na Home, onde o agente roda quando nada está anexado, ler, procurar e rodar comandos pedem permissão (o ADR-025 abre uma exceção).
 
 A lista de sessões do próprio Claude Code (`ListAgents`) também fica escondida, porque mostraria conversas de fora do perfil, e a memória automática dele fica desligada: ela é por pasta, valeria para todos os perfis e concorreria com os contextos da thread.
 
@@ -177,3 +177,27 @@ A lista de sessões do próprio Claude Code (`ListAgents`) também fica escondid
 **Decision.** A janela abre com fundo transparente e pede ao sistema para borrar o que está atrás. Só a lateral deixa passar: o resto pinta a própria folha, opaca. Item ativo, passagem do mouse e divisória da lateral são translúcidos, para acompanhar o fundo. Os textos pequenos dela usam `graphite`, não `faded`. O quanto ela deixa passar é uma escolha do app, de 0 a 50%, gravada em `glass`; sem escolha, 7%.
 
 **Consequences.** O borrão é do compositor: funciona no Hyprland com `blur` ligado e onde houver `ext-background-effect` ou o do KDE. Onde não houver, a lateral fica só translúcida, e por isso o padrão é bem fechado e dá para zerar. O app não controla a força do borrão. Uma tela nova precisa pintar o próprio fundo ou viver dentro da coluna do conteúdo. `shell.rs` monta o `Root` direto, porque `gpui_kit::open_window` pinta a janela inteira.
+
+## ADR-023: Windows com a mesma base e dois executáveis
+
+**Context.** O app só existia no Linux. O kit já roda no Windows, mas a comunicação entre processos, as pastas e o lançamento usavam o que é do Linux. No Windows, um executável também é de janela ou de terminal, nunca os dois: o de janela não escreve no terminal, e o de terminal abre um console atrás do app.
+
+**Decision.** `infra/src/os` junta tudo o que muda entre os sistemas, com um arquivo para cada um e os mesmos nomes nos dois. Os sockets continuam, pela `uds_windows`, que já vinha com o kit. O pacote leva o mesmo binário duas vezes: `about.exe`, marcado como janela por `deploy/pack.ps1`, e `bin/about.exe`, de terminal, que chama o outro para abrir o app. A barra é a do about, com os botões no tamanho do Windows (`ui/controls.rs`). O instalador é em Inno Setup, desenhado no script, com as imagens da v5 do mocha. `about --quit` pede para o app fechar e recusa se houver agente trabalhando; o instalador e o desinstalador usam isso.
+
+**Consequences.** Chamada direta ao sistema fora de `os` não compila no outro. O instalador e o zip carregam o binário duas vezes, e a compressão quase apaga a diferença. As imagens do instalador têm o fundo pintado, porque o Inno troca transparência por preto: mudar a cor do fundo pede gerar de novo. O lançamento só sai com Linux e Windows passando.
+
+## ADR-024: Conversa importada é um fork
+
+**Context.** O usuário tem conversas do Claude Code feitas fora do about e quer continuá-las numa thread. Usar o mesmo id faria o about e o terminal escreverem na mesma conversa.
+
+**Decision.** Importar copia o histórico para o `log.jsonl` e guarda o id original só como origem (`seed`). O primeiro envio abre um fork. O histórico vem do arquivo que o Claude grava em `~/.claude/projects`, lido pelo port `Archive`, que cada agente oferece se tiver. A lista de conversas passa por cima do isolamento do ADR-003 porque é o usuário que escolhe, e o agente não a vê.
+
+**Consequences.** A original fica intacta e as duas seguem separadas. O formato do arquivo não é documentado e pode mudar entre versões do Claude Code: uma linha que não dá para ler custa só ela mesma, e um teste ignorado por padrão lê todas as conversas da máquina. O opencode ainda não oferece as dele. A sessão importada segue as regras do perfil, então sem "Usar as minhas regras globais" ela continua sem o `CLAUDE.md` e os servidores MCP de antes.
+
+## ADR-025: A Home avisa em vez de sempre perguntar
+
+**Context.** Sem pasta anexada, a sessão roda na Home, e a regra do ADR-003 pedia permissão até em "Decide sozinho". Quem escolhia esse modo não entendia por que o agente continuava perguntando.
+
+**Decision.** A sessão que está na Home mostra um aviso, com "Anexar pasta" e "Fechar". Fechar, ou enviar pela janela com o aviso à vista, aceita o risco, e isso fica gravado na sessão (`warned`). Depois disso, em "Decide sozinho" a regra da Home não vale mais. Nos outros modos ela continua.
+
+**Consequences.** Em "Decide sozinho", o agente pode ler e rodar comandos em toda a Home, onde ficam senhas e chaves, só com o julgamento do próprio modo. Mensagem de fora, pelo terminal ou pelo MCP, não aceita o aviso: a sessão segue perguntando até alguém abri-la no app. Uma subsessão herda a escolha da sessão de onde saiu.

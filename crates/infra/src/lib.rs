@@ -4,6 +4,7 @@ mod crew;
 pub mod disk;
 pub mod mcp;
 pub mod opencode;
+pub mod os;
 mod pipe;
 mod program;
 mod rpc;

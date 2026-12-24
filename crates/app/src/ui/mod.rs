@@ -1,8 +1,10 @@
 mod attach;
 mod avatar;
+mod card;
 mod caret;
 pub mod code;
 mod confirm;
+mod controls;
 mod files;
 mod glyph;
 mod keys;
@@ -19,9 +21,11 @@ mod time;
 mod tuner;
 pub mod viewer;
 
-pub use attach::{Take, attach};
+pub use attach::{Take, attach, pick};
 pub use avatar::{FACE, agent, emblem, face, user};
+pub use card::card;
 pub use confirm::{ask, confirm};
+pub use controls::controls;
 pub use files::{Detach, Farewell, Files, Look, picture};
 pub use glyph::Glyph;
 pub use keys::{Key, hint, hinted, keyed, keys};

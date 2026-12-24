@@ -6,9 +6,12 @@ mod closing;
 mod context;
 mod fleet;
 mod form;
+mod import;
 mod menu;
+mod page;
 mod panel;
 mod persona;
+mod picker;
 mod post;
 mod requests;
 mod scope;
@@ -38,7 +41,7 @@ use crate::theme;
 use crate::ui::{self, Glyph, Key, Viewer, ago, viewer};
 
 use fleet::{Deck, Fleet};
-use form::Form;
+use page::Page;
 use panel::Panel;
 use scope::Scope;
 use spot::Spot;
@@ -96,7 +99,7 @@ pub struct Desk {
     title: String,
     folded: HashSet<Uuid>,
     naming: Option<Naming>,
-    form: Option<(Entity<Form>, Subscription)>,
+    page: Option<(Page, Subscription)>,
     panel: Option<Panel>,
     viewer: Option<(Entity<Viewer>, Subscription)>,
     stood: HashMap<Uuid, Spot>,
@@ -176,7 +179,7 @@ impl Desk {
             title: String::new(),
             folded,
             naming: None,
-            form: None,
+            page: None,
             panel: None,
             viewer: None,
             stood: HashMap::new(),
@@ -203,7 +206,7 @@ impl Desk {
             Self::send(deck, Some(spot), cx);
         }
         let shown = shown.filter(|_| other.is_none());
-        self.form = None;
+        self.page = None;
         self.panel = None;
         self.leave(Some(spot), cx);
         self.at = spot;
@@ -715,12 +718,12 @@ impl Desk {
             .overflow_hidden()
             .text_size(theme::size(13.))
             .text_color(rgb(theme::palette().faded))
-            .map(|this| match &self.form {
-                Some((form, _)) => this.child(form.read(cx).title().to_owned()),
+            .map(|this| match &self.page {
+                Some((page, _)) => this.child(page.title(cx)),
                 None => this,
             })
             .when(
-                self.form.is_none() && self.scope.wide() && self.at != Spot::Nowhere,
+                self.page.is_none() && self.scope.wide() && self.at != Spot::Nowhere,
                 |this| {
                     this.child(
                         part(Glyph::Thread, self.label(thread))
@@ -737,7 +740,7 @@ impl Desk {
                     })
                 },
             )
-            .when(self.form.is_none(), |this| {
+            .when(self.page.is_none(), |this| {
                 this.when_some(self.parent(self.at), |this, parent| {
                     this.when(self.scope.wide(), |this| this.child(split()))
                         .child(
@@ -785,9 +788,9 @@ impl Render for Desk {
             view.height - frame.top - frame.bottom - bar,
         );
         let corners = window_corner_radii(window, cx);
-        let form = self.form.as_ref().map(|(form, _)| form.clone());
+        let page = self.page.as_ref().map(|(page, _)| page.body());
         let content = match self.at {
-            _ if form.is_some() => form.map(IntoElement::into_any_element),
+            _ if page.is_some() => page,
             spot if self.away(self.parent(spot).unwrap_or(spot).id(), cx) => {
                 Some(self.elsewhere(cx).into_any_element())
             }
@@ -863,19 +866,35 @@ impl Render for Desk {
                     .rounded_r(corners.top_right)
                     .when(!sidebar, |this| this.rounded_l(corners.top_left))
                     .child(
-                        TitleBar::new().h(bar).on_close_window(closer).child(
-                            div()
-                                .flex()
-                                .flex_1()
-                                .min_w_0()
-                                .items_center()
-                                .justify_between()
-                                .gap_3()
-                                .pr_2()
-                                .when(width >= NARROW, |this| this.child(self.folder(cx)))
-                                .child(div().flex_1().min_w_0().child(self.trail(cx)))
-                                .children(self.brancher(cx)),
-                        ),
+                        div()
+                            .flex()
+                            .flex_none()
+                            .child(
+                                div().flex_1().min_w_0().child(
+                                    TitleBar::new()
+                                        .h(bar)
+                                        .window_controls(!cfg!(windows))
+                                        .on_close_window(closer)
+                                        .child(
+                                            div()
+                                                .flex()
+                                                .flex_1()
+                                                .min_w_0()
+                                                .items_center()
+                                                .justify_between()
+                                                .gap_3()
+                                                .pr_2()
+                                                .when(width >= NARROW, |this| {
+                                                    this.child(self.folder(cx))
+                                                })
+                                                .child(
+                                                    div().flex_1().min_w_0().child(self.trail(cx)),
+                                                )
+                                                .children(self.brancher(cx)),
+                                        ),
+                                ),
+                            )
+                            .when(cfg!(windows), |this| this.child(ui::controls(bar, window))),
                     )
                     .children(loss.map(|loss| {
                         div()

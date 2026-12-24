@@ -14,9 +14,10 @@
 - **Tópicos.** Cada assunto dentro da sessão tem o próprio campo de resposta, e a tela mostra um por vez.
 - **Contextos.** Notas curtas da thread, ligadas por sessão. O agente propõe o texto e nada vale antes de você aprovar.
 - **Subsessões.** Uma dúvida lateral abre ao lado, já sabendo o que foi dito, sem sujar a conversa principal.
+- **Importar conversas.** O que você já conversou com o Claude Code fora do about vira sessão da thread, com o histórico, e segue numa cópia. A original não muda.
 - **Perfis.** Cada um tem as próprias threads e o próprio jeito de o agente responder.
 - **Controle.** Pausar, retomar, parar e aprovar permissões. O que ficou no meio continua de onde estava.
-- **Arquivos seus.** Tudo fica em `~/.local/share/about`, em TOML, Markdown e JSONL.
+- **Arquivos seus.** Tudo fica em `~/.local/share/about` (no Windows, `%LOCALAPPDATA%\about`), em TOML, Markdown e JSONL.
 
 <p align="center"><img src="docs/images/board.png" width="820" alt="O quadro de uma thread: sessões em cartões, uma pasta com mais duas, contextos e arquivos na lateral"></p>
 
@@ -24,14 +25,29 @@
 
 Requisitos:
 
-- Linux x86_64 com glibc 2.39 ou mais nova (Ubuntu 24.04, Fedora 40, Arch) e driver Vulkan.
+- Linux x86_64 com glibc 2.39 ou mais nova (Ubuntu 24.04, Fedora 40, Arch) e driver Vulkan, ou Windows 10 (1809) ou mais novo de 64 bits.
 - Um agente instalado e logado: [Claude Code](https://code.claude.com/docs) ou [opencode](https://opencode.ai/docs). Com os dois, você escolhe no perfil e em cada sessão.
+
+No Linux:
 
 ```sh
 curl -fsSL https://github.com/valb-mig/about/releases/latest/download/install.sh | bash
 ```
 
 Instala em `~/.local`, sem root, com a entrada no menu do sistema. Rodar de novo atualiza.
+
+No Windows, baixe o [`about-setup.exe`](https://github.com/valb-mig/about/releases/latest/download/about-setup.exe) ou rode no PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/valb-mig/about/main/deploy/install.ps1 | iex
+```
+
+Instala na sua pasta de usuário, sem administrador, e põe o comando `about` no PATH. O instalador ainda não é assinado, então o SmartScreen pode avisar: "Mais informações", "Executar assim mesmo". Também há `about-windows-x86_64.zip`, para usar sem instalar, e o Scoop:
+
+```powershell
+scoop bucket add about https://github.com/valb-mig/about
+scoop install about/about
+```
 
 ```sh
 about       # abre onde você parou
@@ -59,7 +75,7 @@ claude mcp add --scope user about-mcp -- about mcp
 
 Dê ao servidor um nome diferente de `about`, que é o das ferramentas que os agentes já recebem dentro do app.
 
-Para remover, apague `~/.local/bin/about`, `~/.local/lib/about`, `~/.local/share/applications/about.desktop` e `~/.local/share/icons/hicolor/scalable/apps/io.github.valb-mig.about.svg`. As suas sessões ficam em `~/.local/share/about`.
+No Windows, remova em Configurações, Aplicativos; o desinstalador pergunta se as conversas também saem. No Linux, apague `~/.local/bin/about`, `~/.local/lib/about`, `~/.local/share/applications/about.desktop` e `~/.local/share/icons/hicolor/scalable/apps/io.github.valb-mig.about.svg`. As suas sessões ficam em `~/.local/share/about`.
 
 ## Desenvolvimento
 

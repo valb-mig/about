@@ -1,0 +1,18 @@
+1 ICON "../../assets/logo/about.ico"
+
+1 VERSIONINFO
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "041604B0"
+    BEGIN
+      VALUE "FileDescription", "about"
+      VALUE "ProductName", "about"
+      VALUE "CompanyName", "valb-mig"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x0416, 1200
+  END
+END

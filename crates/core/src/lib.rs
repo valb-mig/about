@@ -1,4 +1,5 @@
 pub mod agent;
+pub mod archive;
 pub mod attached;
 pub mod context;
 pub mod image;

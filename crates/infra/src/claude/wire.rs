@@ -90,7 +90,11 @@ pub struct Message {
 #[derive(Debug, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Block {
-    Text {},
+    Text {
+        #[serde(default)]
+        text: String,
+    },
+    Image {},
     ToolUse {
         name: String,
         input: Value,

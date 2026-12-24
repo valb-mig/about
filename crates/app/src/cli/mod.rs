@@ -18,6 +18,8 @@ use clap::Parser as _;
 
 use args::{Args, Task};
 
+const BUSY: u8 = 3;
+
 pub enum Next {
     Open(Option<PathBuf>),
     Exit(ExitCode),
@@ -31,6 +33,19 @@ pub fn run(disk: &Disk, crew: &Crew) -> Next {
             ExitCode::SUCCESS
         } else {
             ExitCode::FAILURE
+        });
+    }
+    if args.quit {
+        return Next::Exit(match disk.quit(args.force) {
+            Ok(None) => ExitCode::SUCCESS,
+            Ok(Some(why)) => {
+                eprintln!("about: {why}");
+                ExitCode::from(BUSY)
+            }
+            Err(why) => {
+                eprintln!("about: {why}");
+                ExitCode::FAILURE
+            }
         });
     }
     let json = args.json;

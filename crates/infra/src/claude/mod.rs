@@ -1,10 +1,17 @@
+mod archive;
 mod command;
 mod reader;
 mod talk;
+mod transcript;
 mod wire;
+
+use std::env;
+use std::path::PathBuf;
+use std::sync::Arc;
 
 use about_core::agent::{Agent, Brief, Effort, Face, Fault, Mode, Offer, Sink, Skin, Talk};
 
+pub use archive::Archive;
 pub use reader::Reader;
 
 use crate::pipe::Pipe;
@@ -46,6 +53,12 @@ impl Agent for Claude {
             rules: true,
             open: false,
         }
+    }
+
+    fn archive(&self) -> Option<Arc<dyn about_core::archive::Archive>> {
+        let own = env::var_os("CLAUDE_CONFIG_DIR").map(PathBuf::from);
+        let root = own.or_else(|| Some(env::home_dir()?.join(".claude")))?;
+        Some(Arc::new(Archive::new(root.join("projects"))))
     }
 
     fn open(&self, brief: &Brief, sink: Sink) -> Result<Box<dyn Talk>, Fault> {

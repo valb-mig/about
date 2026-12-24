@@ -7,6 +7,8 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use uuid::Uuid;
 
+use crate::os;
+
 pub fn list(folder: &Path) -> Kept<Vec<(Uuid, PathBuf)>> {
     let entries = match fs::read_dir(folder) {
         Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
@@ -36,13 +38,15 @@ pub fn text(path: &Path) -> String {
 
 pub fn lines(path: &Path) -> Kept<Vec<String>> {
     match fs::read(path) {
-        Ok(bytes) => Ok(String::from_utf8_lossy(&bytes)
-            .lines()
-            .map(str::to_owned)
-            .collect()),
+        Ok(bytes) => Ok(split(&bytes)),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(Vec::new()),
         Err(error) => Err(loss(path, error)),
     }
+}
+
+pub fn split(bytes: &[u8]) -> Vec<String> {
+    let text = String::from_utf8_lossy(bytes);
+    text.lines().map(str::to_owned).collect()
 }
 
 pub fn store(path: &Path, record: &impl Serialize) -> Kept<()> {
@@ -66,18 +70,24 @@ pub fn append(path: &Path, lines: &[String]) -> Kept<()> {
     if lines.is_empty() {
         return Ok(());
     }
-    parent(path)
-        .and_then(|()| {
-            let mut file = OpenOptions::new()
-                .create(true)
-                .read(true)
-                .append(true)
-                .open(path)?;
-            let gap = if torn(&mut file)? { "\n" } else { "" };
-            file.write_all(format!("{gap}{}\n", lines.join("\n")).as_bytes())?;
-            file.sync_data()
-        })
+    open(path)
+        .and_then(|mut file| add(&mut file, lines))
         .map_err(|error| loss(path, error))
+}
+
+pub fn open(path: &Path) -> io::Result<File> {
+    parent(path)?;
+    let mut options = OpenOptions::new();
+    options.create(true).read(true).append(true).open(path)
+}
+
+pub fn add(file: &mut File, lines: &[String]) -> io::Result<()> {
+    if lines.is_empty() {
+        return Ok(());
+    }
+    let gap = if torn(file)? { "\n" } else { "" };
+    file.write_all(format!("{gap}{}\n", lines.join("\n")).as_bytes())?;
+    file.sync_data()
 }
 
 pub fn remove(path: &Path) -> Kept<()> {
@@ -123,8 +133,7 @@ pub fn parent(path: &Path) -> io::Result<()> {
     };
     let mut builder = DirBuilder::new();
     builder.recursive(true);
-    #[cfg(unix)]
-    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    os::seal(&mut builder);
     builder.create(folder)
 }
 

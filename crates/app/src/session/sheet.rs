@@ -383,6 +383,24 @@ impl Sheet {
         self.folder = self.attached.root().unwrap_or(&self.home).to_owned();
     }
 
+    fn homeless(&self) -> bool {
+        self.folder == self.home
+    }
+
+    fn guarded(&self) -> bool {
+        self.homeless() && !(self.head.warned && self.tuning.mode == Mode::Auto)
+    }
+
+    pub(super) fn warning(&self) -> bool {
+        self.homeless() && !self.head.warned
+    }
+
+    pub(super) fn accept(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.head.warned = true;
+        self.kept(cx);
+        self.settle_focus(window, cx);
+    }
+
     pub fn place(&self) -> Place {
         self.place
     }
@@ -489,6 +507,7 @@ impl Sheet {
     }
 
     pub(super) fn send(&mut self, ready: Option<String>, cx: &mut Context<Self>) {
+        self.head.warned |= self.homeless();
         self.moving = true;
         self.deliver(ready, cx);
         self.moving = false;
@@ -523,7 +542,9 @@ impl Sheet {
     fn reach(&mut self, cx: &mut Context<Self>) -> Result<&mut Box<dyn Talk>, Fault> {
         let known = self.head.link.as_ref().map(|link| link.id.clone());
         let origin = self.head.origin.as_ref();
-        let origin = origin.and_then(|origin| Some(origin.link.as_ref()?.id.clone()));
+        let origin = origin.and_then(|origin| origin.link.as_ref());
+        let origin = origin.or(self.head.seed.as_ref());
+        let origin = origin.map(|link| link.id.clone());
         let brief = Brief {
             start: match (&known, origin) {
                 (Some(_), _) => Start::Resume,
@@ -533,7 +554,7 @@ impl Sheet {
             session: known.clone().unwrap_or_else(|| Uuid::now_v7().to_string()),
             folder: self.folder.clone(),
             reach: self.attached.reach(),
-            guarded: self.folder == self.home,
+            guarded: self.guarded(),
             tuning: self.tuning.clone(),
             manner: self.manner.clone(),
             inherit: self.inherit,
@@ -625,7 +646,7 @@ impl Sheet {
 
     fn hand_over(&mut self, text: String) -> String {
         let foreign = |link: &Link| link.agent != self.tuning.agent;
-        if self.head.link.as_ref().is_some_and(foreign) {
+        if self.head.root().is_some_and(foreign) {
             self.forget();
             let turns = self.session.turns();
             let past = match turns.split_last() {
@@ -644,6 +665,7 @@ impl Sheet {
 
     fn forget(&mut self) {
         self.head.link = None;
+        self.head.seed = None;
         self.told = Attached::default();
         self.head.known.clear();
         self.remember();
@@ -662,7 +684,7 @@ impl Sheet {
     }
 
     pub fn branches(&self) -> bool {
-        self.head.link.is_some() && self.head.origin.is_none()
+        self.head.root().is_some() && self.head.origin.is_none()
     }
 
     pub(super) fn draft(&self, topic: Option<Uuid>) -> String {

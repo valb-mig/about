@@ -1,7 +1,6 @@
 use std::rc::Rc;
 
 use about_core::context::Context;
-use gpui_kit::component::StyledExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Textarea, TextareaState};
 use gpui_kit::component::text::TextView;
@@ -9,7 +8,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use similar::{ChangeTag, TextDiff};
 
-use super::{field, prose};
+use super::{card, field, prose};
 use crate::theme;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -75,21 +74,8 @@ pub fn proposal(
         ),
     };
     Some(
-        div()
-            .flex()
-            .flex_col()
-            .gap_3()
-            .p_4()
-            .rounded(px(10.))
-            .border_1()
-            .border_color(rgb(theme::palette().pencil))
+        card(title)
             .bg(rgb(theme::palette().paper))
-            .child(
-                div()
-                    .text_size(theme::size(16.))
-                    .font_semibold()
-                    .child(title),
-            )
             .child(body)
             .child(buttons.child(act("refuse", "Recusar", Verdict::Refuse).ghost())),
     )

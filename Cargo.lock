@@ -9,6 +9,7 @@ dependencies = [
  "about-core",
  "about-infra",
  "clap",
+ "embed-resource",
  "gpui-kit",
  "imagesize",
  "serde_json",
@@ -32,6 +33,7 @@ dependencies = [
  "serde",
  "serde_json",
  "toml 1.2.3+spec-1.1.0",
+ "uds_windows",
  "uuid",
 ]
 

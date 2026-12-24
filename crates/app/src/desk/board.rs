@@ -127,6 +127,17 @@ impl Desk {
                                                 }),
                                         ),
                                 )
+                                .when(self.imports(), |this| {
+                                    this.child(
+                                        Button::new("import")
+                                            .ghost()
+                                            .h(theme::size(36.))
+                                            .label("Importar conversas")
+                                            .on_click(cx.listener(move |desk, _, window, cx| {
+                                                desk.begin_import(thread, window, cx)
+                                            })),
+                                    )
+                                })
                                 .child(ui::keyed(
                                     Button::new("new-session")
                                         .primary()

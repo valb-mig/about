@@ -5,6 +5,7 @@ use about_core::agent::{Brief, Effort, Mode};
 use serde_json::Value;
 
 use super::rules;
+use crate::os;
 
 const APART: [&str; 3] = [
     "OPENCODE_DISABLE_CLAUDE_CODE",
@@ -13,7 +14,7 @@ const APART: [&str; 3] = [
 ];
 
 pub fn build(program: &Path, brief: &Brief) -> Command {
-    let mut command = Command::new(program);
+    let mut command = os::command(program);
     command
         .current_dir(&brief.folder)
         .args(["acp", "--print-logs", "--log-level", "ERROR"])
@@ -25,7 +26,7 @@ pub fn build(program: &Path, brief: &Brief) -> Command {
 }
 
 pub fn models(program: &Path, folder: &Path) -> Option<Vec<String>> {
-    let mut command = Command::new(program);
+    let mut command = os::command(program);
     command.arg("models").current_dir(folder);
     let quiet = command.stdin(Stdio::null()).stderr(Stdio::null());
     let said = String::from_utf8(quiet.output().ok()?.stdout).ok()?;

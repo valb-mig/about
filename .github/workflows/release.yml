@@ -13,10 +13,8 @@ permissions:
   contents: write
 
 jobs:
-  release:
+  linux:
     runs-on: ubuntu-24.04
-    env:
-      PUBLISH: ${{ github.event_name == 'push' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -33,22 +31,110 @@ jobs:
       - run: just check
       - run: just test
       - run: just build
-      - if: env.PUBLISH == 'true'
-        run: deploy/version.sh >> "$GITHUB_ENV"
       - run: deploy/pack.sh
-      - if: env.PUBLISH == 'true'
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux
+          path: release/
+
+  windows:
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          rustflags: ""
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked --no-fail-fast
+      - run: cargo build --release --locked -p about
+      - run: deploy/pack.ps1
+      - name: instala, usa e desinstala
         run: |
+          $app = "$env:LOCALAPPDATA\Programs\about"
+          $quiet = '/VERYSILENT', '/SUPPRESSMSGBOXES'
+          New-Item -ItemType Directory -Force prints | Out-Null
+          Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+          function Shot($name) {
+            $area = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $image = [Drawing.Bitmap]::new($area.Width, $area.Height)
+            [Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $area.Size)
+            $image.Save("$PWD\prints\$name.png")
+          }
+          $run = Start-Process release\about-setup.exe -PassThru
+          1..5 | ForEach-Object { Start-Sleep -Milliseconds 900; Shot "instalador-$_" }
+          Start-Sleep 5
+          Shot 'instalador-fim'
+          $run, (Get-Process about-setup* -ErrorAction SilentlyContinue) | Stop-Process -Force -ErrorAction SilentlyContinue
+          $run = Start-Process release\about-setup.exe -ArgumentList $quiet -Wait -PassThru
+          if ($run.ExitCode) { throw "instalador: $($run.ExitCode)" }
+          & "$app\bin\about.exe" --version
+          if ($LASTEXITCODE) { throw 'o comando não respondeu' }
+          Start-Process "$app\about.exe"
+          Start-Sleep 8
+          if (-not (Get-Process about -ErrorAction SilentlyContinue)) { throw 'a janela não abriu' }
+          Shot 'janela'
+          & "$app\bin\about.exe" --quit
+          if ($LASTEXITCODE) { throw 'o app não fechou' }
+          $run = Start-Process "$app\unins000.exe" -ArgumentList $quiet -Wait -PassThru
+          if ($run.ExitCode -or (Test-Path "$app\about.exe")) { throw 'não desinstalou' }
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: prints
+          path: prints/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: |
+            release/about-setup.exe
+            release/about-windows-x86_64.zip
+            release/install.ps1
+
+  publish:
+    if: github.event_name == 'push'
+    needs: [linux, windows]
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: "{linux,windows}"
+          path: release
+          merge-multiple: true
+      - run: deploy/version.sh >> "$GITHUB_ENV"
+      - run: |
           git tag "v$version"
           git push origin "v$version"
           echo "tagged=true" >> "$GITHUB_ENV"
-      - if: env.PUBLISH == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: >
-          gh release create "v$version"
-          release/about-linux-x86_64.tar.gz release/install.sh
-          --title "v$version" --notes-file release/notes.md --verify-tag --latest
+      - run: |
+          mv release/notes.md .
+          gh release create "v$version" release/* \
+            --title "v$version" --notes-file notes.md --verify-tag --latest
       - if: failure() && env.tagged == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: gh release delete "v$version" --cleanup-tag --yes || true
+      - name: scoop
+        run: |
+          git fetch origin main
+          git switch main
+          hash=$(sha256sum release/about-windows-x86_64.zip | cut -d' ' -f1)
+          mkdir -p bucket
+          jq -n --arg v "$version" --arg h "$hash" --arg u "https://github.com/$GITHUB_REPOSITORY/releases/download/v$version/about-windows-x86_64.zip" '{
+            version: $v,
+            description: "Sessões de agentes de IA como documentos",
+            homepage: "https://github.com/valb-mig/about",
+            license: "MIT",
+            architecture: { "64bit": { url: $u, hash: $h } },
+            extract_dir: "about",
+            bin: "bin\\about.exe",
+            shortcuts: [["about.exe", "about"]]
+          }' > bucket/about.json
+          git add bucket/about.json
+          git diff --cached --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -qm "chore: scoop com o about $version"
+          git push -q origin main

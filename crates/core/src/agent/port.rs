@@ -1,6 +1,8 @@
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use super::{Event, Face, Offer, Tuning};
+use crate::archive::Archive;
 
 pub type Sink = Box<dyn Fn(Event) + Send>;
 
@@ -44,6 +46,9 @@ pub trait Agent {
     fn face(&self) -> Face;
     fn offer(&self) -> Offer;
     fn prepare(&self) {}
+    fn archive(&self) -> Option<Arc<dyn Archive>> {
+        None
+    }
     fn open(&self, brief: &Brief, sink: Sink) -> Result<Box<dyn Talk>, Fault>;
 }
 

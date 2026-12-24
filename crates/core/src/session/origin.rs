@@ -30,13 +30,14 @@ impl Head {
         Some(Self {
             tuning: self.tuning.clone(),
             attached: self.attached.clone(),
+            warned: self.warned,
             contexts: self.contexts.clone(),
             known: self.known.clone(),
             origin: Some(Origin {
                 session: self.id,
                 topic,
                 passage: passage.trim().to_owned(),
-                link: Some(self.link.clone()?),
+                link: Some(self.root()?.clone()),
             }),
             ..Self::new(None)
         })

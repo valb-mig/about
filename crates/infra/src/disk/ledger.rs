@@ -1,4 +1,4 @@
-use std::fs::OpenOptions;
+use std::io::{self, Read as _};
 use std::path::Path;
 
 use about_core::store::Kept;
@@ -10,20 +10,22 @@ pub fn enroll(path: &Path, ids: &[Uuid]) -> Kept<Vec<usize>> {
     if ids.is_empty() {
         return Ok(Vec::new());
     }
-    let mut options = OpenOptions::new();
-    options.create(true).append(true);
-    let held = file::parent(path)
-        .and_then(|()| options.open(path))
-        .and_then(|file| file.lock().map(|()| file))
-        .map_err(|error| file::loss(path, error))?;
-    let mut lines = file::lines(path)?;
+    write(path, ids).map_err(|error| file::loss(path, error))
+}
+
+fn write(path: &Path, ids: &[Uuid]) -> io::Result<Vec<usize>> {
+    let mut held = file::open(path)?;
+    held.lock()?;
+    let mut bytes = Vec::new();
+    held.read_to_end(&mut bytes)?;
+    let mut lines = file::split(&bytes);
     let known = lines.len();
     for id in ids.iter().map(Uuid::to_string) {
         if !lines.contains(&id) {
             lines.push(id);
         }
     }
-    file::append(path, &lines[known..])?;
+    file::add(&mut held, &lines[known..])?;
     drop(held);
     let code = |id: &Uuid| {
         let id = id.to_string();
