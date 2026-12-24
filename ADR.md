@@ -185,3 +185,11 @@ A lista de sessões do próprio Claude Code (`ListAgents`) também fica escondid
 **Decision.** `infra/src/os` junta tudo o que muda entre os sistemas, com um arquivo para cada um e os mesmos nomes nos dois. Os sockets continuam, pela `uds_windows`, que já vinha com o kit. O pacote leva o mesmo binário duas vezes: `about.exe`, marcado como janela por `deploy/pack.ps1`, e `bin/about.exe`, de terminal, que chama o outro para abrir o app. A barra é a do about, com os botões no tamanho do Windows (`ui/controls.rs`). O instalador é em Inno Setup, desenhado no script, com as imagens da v5 do mocha. `about --quit` pede para o app fechar e recusa se houver agente trabalhando; o instalador e o desinstalador usam isso.
 
 **Consequences.** Chamada direta ao sistema fora de `os` não compila no outro. O instalador e o zip carregam o binário duas vezes, e a compressão quase apaga a diferença. As imagens do instalador têm o fundo pintado, porque o Inno troca transparência por preto: mudar a cor do fundo pede gerar de novo. O lançamento só sai com Linux e Windows passando.
+
+## ADR-024: Conversa importada é um fork
+
+**Context.** O usuário tem conversas do Claude Code feitas fora do about e quer continuá-las numa thread. Usar o mesmo id faria o about e o terminal escreverem na mesma conversa.
+
+**Decision.** Importar copia o histórico para o `log.jsonl` e guarda o id original só como origem (`seed`). O primeiro envio abre um fork. O histórico vem do arquivo que o Claude grava em `~/.claude/projects`, lido pelo port `Archive`, que cada agente oferece se tiver. A lista de conversas passa por cima do isolamento do ADR-003 porque é o usuário que escolhe, e o agente não a vê.
+
+**Consequences.** A original fica intacta e as duas seguem separadas. O formato do arquivo não é documentado e pode mudar entre versões do Claude Code: uma linha que não dá para ler custa só ela mesma, e um teste ignorado por padrão lê todas as conversas da máquina. O opencode ainda não oferece as dele. A sessão importada segue as regras do perfil, então sem "Usar as minhas regras globais" ela continua sem o `CLAUDE.md` e os servidores MCP de antes.

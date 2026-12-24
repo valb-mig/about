@@ -1,4 +1,5 @@
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
+use gpui_kit::prelude::*;
 use gpui_kit::*;
 use uuid::Uuid;
 
@@ -24,6 +25,7 @@ impl Desk {
             })
         };
         let owner = desk.read(cx);
+        let imports = owner.imports();
         let saved = match spot {
             Spot::Thread(_) => true,
             Spot::Nowhere | Spot::Folder(..) => false,
@@ -49,6 +51,11 @@ impl Desk {
                 .item(item("Nova pasta", |desk, spot, window, cx| {
                     desk.begin_folder(spot.thread(), window, cx)
                 }))
+                .when(imports, |menu| {
+                    menu.item(item("Importar conversas", |desk, spot, window, cx| {
+                        desk.begin_import(spot.thread(), window, cx)
+                    }))
+                })
                 .separator(),
             Spot::Folder(..) => menu
                 .item(item("Nova sessão aqui", |desk, spot, window, cx| {

@@ -25,7 +25,7 @@ impl Desk {
 
     pub fn brancher(&self, cx: &mut Context<Self>) -> Option<Div> {
         let main = self.parent(self.at).unwrap_or(self.at);
-        if self.form.is_some() || self.away(main.id(), cx) {
+        if self.page.is_some() || self.away(main.id(), cx) {
             return None;
         }
         let sheet = self.known(main.id(), cx)?;

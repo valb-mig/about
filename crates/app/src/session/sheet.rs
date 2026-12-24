@@ -523,7 +523,9 @@ impl Sheet {
     fn reach(&mut self, cx: &mut Context<Self>) -> Result<&mut Box<dyn Talk>, Fault> {
         let known = self.head.link.as_ref().map(|link| link.id.clone());
         let origin = self.head.origin.as_ref();
-        let origin = origin.and_then(|origin| Some(origin.link.as_ref()?.id.clone()));
+        let origin = origin.and_then(|origin| origin.link.as_ref());
+        let origin = origin.or(self.head.seed.as_ref());
+        let origin = origin.map(|link| link.id.clone());
         let brief = Brief {
             start: match (&known, origin) {
                 (Some(_), _) => Start::Resume,
@@ -625,7 +627,7 @@ impl Sheet {
 
     fn hand_over(&mut self, text: String) -> String {
         let foreign = |link: &Link| link.agent != self.tuning.agent;
-        if self.head.link.as_ref().is_some_and(foreign) {
+        if self.head.root().is_some_and(foreign) {
             self.forget();
             let turns = self.session.turns();
             let past = match turns.split_last() {
@@ -644,6 +646,7 @@ impl Sheet {
 
     fn forget(&mut self) {
         self.head.link = None;
+        self.head.seed = None;
         self.told = Attached::default();
         self.head.known.clear();
         self.remember();
@@ -662,7 +665,7 @@ impl Sheet {
     }
 
     pub fn branches(&self) -> bool {
-        self.head.link.is_some() && self.head.origin.is_none()
+        self.head.root().is_some() && self.head.origin.is_none()
     }
 
     pub(super) fn draft(&self, topic: Option<Uuid>) -> String {

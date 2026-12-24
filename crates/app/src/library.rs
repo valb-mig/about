@@ -2,10 +2,11 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use std::rc::Rc;
 
+use about_core::archive::Past;
 use about_core::attached::add;
 use about_core::context::{Context, Denied, Proposal, propose};
 use about_core::profile::Profile;
-use about_core::session::Head;
+use about_core::session::{Head, Link, Turn};
 use about_core::store::{Kept, Place, Store};
 use about_core::thread::Thread;
 use about_core::tone::Tone;
@@ -196,6 +197,34 @@ impl Library {
         let id = head.id;
         self.shelf_mut(thread)?.heads.push(head);
         Some(id)
+    }
+
+    pub fn import(&mut self, thread: Uuid, past: &Past, turns: &[Turn]) -> Option<Uuid> {
+        let (place, head) = (self.place(thread), Head::import(past, turns));
+        if !self.shelf(thread)?.kept {
+            self.save_thread(thread);
+        }
+        let saved = self.store.append(place, head.id, turns);
+        let saved = saved.and_then(|()| self.store.save_session(place, &head));
+        let kept = saved.is_ok();
+        self.keep(saved);
+        self.stale.insert(place);
+        kept.then(|| self.add_head(thread, head)).flatten()
+    }
+
+    pub fn links(&self) -> Vec<Link> {
+        let places = self.profiles.iter().flat_map(|profile| {
+            let threads = self.store.threads(profile.id).unwrap_or_default();
+            let place = |thread: Thread| Place {
+                profile: profile.id,
+                thread: thread.id,
+            };
+            threads.into_iter().map(place)
+        });
+        let heads = places.flat_map(|place| self.store.sessions(place).unwrap_or_default());
+        heads
+            .flat_map(|head| head.links().cloned().collect::<Vec<_>>())
+            .collect()
     }
 
     pub fn edit<T>(&mut self, thread: Uuid, change: impl FnOnce(&mut Thread) -> T) -> Option<T> {

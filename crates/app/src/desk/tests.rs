@@ -3,16 +3,19 @@ use std::env::temp_dir;
 use std::fs;
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
 
 use about_core::agent::{
     Agent, Ask, Brief, Call, Crew, End, Event, Face, Fault, Kind, Mode, News, Offer, Sink, Skin,
     Start, Step, Talk, Tool, Tuning,
 };
+use about_core::archive::{Archive, Past};
 use about_core::context::Context as Note;
 use about_core::post::{Echo, Post, Target};
 use about_core::profile::Profile;
-use about_core::store::{Place, Store as _};
+use about_core::session::{Link, Turn, Voice};
+use about_core::store::{Kept, Loss, Place, Store as _};
 use about_core::tone::Tone;
 use about_infra::disk::{Disk, Visit};
 use gpui_kit::component::Root;
@@ -25,6 +28,7 @@ use gpui_kit::{
 use uuid::Uuid;
 
 use super::form::Verdict;
+use super::page::Page;
 use super::scope::Scope;
 use super::spot::Spot;
 use super::{Desk, bind};
@@ -45,7 +49,48 @@ struct Log {
 #[derive(Clone, Default)]
 struct Fake(Rc<RefCell<Log>>, &'static str);
 
+struct Drawer;
+
+impl Archive for Drawer {
+    fn list(&self) -> Vec<Past> {
+        let past = |id: &str, title: &str, folder: &str, at| Past {
+            link: Link {
+                agent: "fake".into(),
+                id: id.into(),
+            },
+            title: title.into(),
+            folder: Some(folder.into()),
+            at,
+        };
+        vec![
+            past("grao", "Escolha do grão", "/srv/cafe", 10),
+            past("agua", "Água do filtro", "/srv/cafe/agua", 20),
+            past("cha", "Chá gelado", "/srv/cha", 30),
+            past("sumida", "Sumida", "/srv/cha", 5),
+        ]
+    }
+
+    fn read(&self, id: &str) -> Kept<Vec<Turn>> {
+        if id == "sumida" {
+            return Err(Loss {
+                path: id.into(),
+                why: "sumiu".into(),
+            });
+        }
+        let topic = Uuid::now_v7();
+        let turn = |voice, text: &str| Turn::new(topic, voice, format!("{text} {id}"));
+        Ok(vec![
+            turn(Voice::User, "pergunta"),
+            turn(Voice::Agent, "resposta"),
+        ])
+    }
+}
+
 impl Agent for Fake {
+    fn archive(&self) -> Option<Arc<dyn Archive>> {
+        (self.1 == "fake").then(|| Arc::new(Drawer) as Arc<dyn Archive>)
+    }
+
     fn face(&self) -> Face {
         Face {
             id: self.1,
@@ -290,6 +335,19 @@ fn open<'a>(room: &Room, cx: &'a mut TestAppContext) -> Bench<'a> {
         desk: made.unwrap(),
         cx,
     }
+}
+
+fn titles(room: &Room) -> Vec<String> {
+    let disk = Disk::new(&room.0);
+    let profile = disk.profiles().unwrap().remove(0).id;
+    let threads = disk.threads(profile).unwrap().into_iter();
+    let heads = threads.flat_map(|thread| {
+        let thread = thread.id;
+        disk.sessions(Place { profile, thread }).unwrap()
+    });
+    let mut titles = heads.map(|head| head.title).collect::<Vec<_>>();
+    titles.sort();
+    titles
 }
 
 fn ask() -> Event {
@@ -2097,7 +2155,10 @@ fn the_tone_changes_at_once_and_stays_so_next_time(cx: &mut TestAppContext) {
     desk.click("edit-profile");
     let form = desk
         .desk
-        .read_with(desk.cx, |desk, _| desk.form.as_ref().unwrap().0.clone());
+        .read_with(desk.cx, |desk, _| match &desk.page.as_ref().unwrap().0 {
+            Page::Form(form) => form.clone(),
+            Page::Picker(_) => unreachable!(),
+        });
     form.update(desk.cx, |_, cx| cx.emit(Verdict::Tone(Tone::Dark)));
     form.update(desk.cx, |_, cx| cx.emit(Verdict::Glass(30)));
     desk.cx.run_until_parked();
@@ -2491,4 +2552,101 @@ fn the_profile_chooses_the_agent_of_new_sessions(cx: &mut TestAppContext) {
     desk.post(Target::Caller("kitty".into()), "dois", false);
     let briefs = desk.fake.0.borrow().briefs.clone();
     assert_eq!(briefs.last().unwrap().tuning.agent, "other");
+}
+
+fn picking(desk: &mut Bench) {
+    let thread = desk.at().thread();
+    let view = desk.desk.clone();
+    desk.cx.update(|window, cx| {
+        view.update(cx, |desk, cx| desk.go(Spot::Thread(thread), window, cx));
+    });
+    desk.click("import");
+}
+
+#[gpui_kit::test]
+fn an_imported_conversation_goes_on_as_a_copy(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    picking(&mut desk);
+    desk.click(("past", 1usize));
+    desk.click("take");
+    assert!(matches!(desk.at(), Spot::Session(..)));
+    assert_eq!(desk.turns(), ["pergunta cha", "resposta cha"]);
+    assert_eq!(titles(&room), ["Chá gelado"]);
+
+    desk.write("e agora?");
+    {
+        let log = desk.fake.0.borrow();
+        assert_eq!(log.briefs[0].start, Start::Fork("cha".into()));
+        assert_ne!(log.briefs[0].session, "cha");
+        assert!(log.sent[0].contains("/srv/cha") && !log.sent[0].contains("pergunta"));
+    }
+    desk.say(Event::Woke);
+    desk.say(Event::Done);
+    let own = desk.fake.0.borrow().briefs[0].session.clone();
+    desk.sheet(|sheet, _| {
+        let head = sheet.head();
+        assert_eq!(head.link.as_ref().unwrap().id, own);
+        assert_eq!(head.attached, [PathBuf::from("/srv/cha")]);
+    });
+}
+
+#[gpui_kit::test]
+fn several_conversations_come_at_once_and_leave_the_list(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    let thread = desk.at().thread();
+    desk.desk.clone().update(desk.cx, |desk, cx| {
+        desk.attach(thread, vec!["/srv/cafe".into()], cx)
+    });
+    picking(&mut desk);
+    desk.click(("past", 1usize));
+    desk.click(("past", 2usize));
+    desk.click("take");
+    assert_eq!(desk.at(), Spot::Thread(thread));
+    assert_eq!(titles(&room), ["Escolha do grão", "Água do filtro"]);
+
+    desk.click("import");
+    assert!(desk.shows(("past", 2usize)) && !desk.shows(("past", 3usize)));
+    desk.cx.simulate_input("sumi");
+    assert!(desk.shows(("past", 1usize)) && !desk.shows(("past", 2usize)));
+    desk.click(("past", 1usize));
+    desk.click("take");
+    assert_eq!(titles(&room).len(), 2);
+    let loss = desk
+        .desk
+        .read_with(desk.cx, |desk, _| desk.library.loss.clone());
+    assert!(loss.unwrap().contains("sumiu"));
+}
+
+#[gpui_kit::test]
+fn an_imported_conversation_that_is_gone_or_changes_agent_is_told_again(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    picking(&mut desk);
+    desk.click(("past", 1usize));
+    desk.click("take");
+    desk.write("e agora?");
+    desk.say(Event::Lost);
+    {
+        let log = desk.fake.0.borrow();
+        assert_eq!(log.briefs[1].start, Start::New);
+        assert!(log.sent[1].contains("pergunta cha") && log.sent[1].contains("e agora?"));
+    }
+    desk.say(Event::Done);
+
+    picking(&mut desk);
+    desk.click(("past", 1usize));
+    desk.click("take");
+    desk.sheet(|sheet, cx| {
+        let tuning = Tuning {
+            agent: "other".into(),
+            ..sheet.tuning().clone()
+        };
+        sheet.tune(tuning, cx);
+    });
+    desk.write("segue");
+    let log = desk.fake.0.borrow();
+    assert_eq!(log.briefs.last().unwrap().start, Start::New);
+    assert!(log.sent.last().unwrap().contains("pergunta"));
 }

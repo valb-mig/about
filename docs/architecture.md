@@ -62,6 +62,14 @@ Os comandos do agente viram um `Step`, que a interface conta em uma frase. O com
 
 Uma sessão reaberta continua a conversa pelo id guardado em `session.toml`. Se o Claude já não tiver essa conversa, o about abre uma nova e conta de novo o que foi dito, a partir do `log.jsonl`.
 
+## Importar conversas
+
+Um agente que guarda conversas fora do about oferece um `Archive`, que lista (`Past`) e lê cada uma já como falas. Listar e ler rodam fora da thread da interface. A lista deixa de fora o que o about já conhece, em qualquer perfil, e o que nunca teve resposta.
+
+No Claude, `infra/claude/archive.rs` varre `~/.claude/projects` (ou `CLAUDE_CONFIG_DIR`) e `transcript.rs` traduz o arquivo: cada mensagem do usuário abre um tópico, os comandos viram `Step`, e raciocínio, avisos internos, resumos e caminhos abandonados ficam de fora. Imagem vira `[imagem]`.
+
+A sessão importada guarda a conversa original em `seed` e anexa a pasta onde ela começou. A primeira mensagem abre um fork dela, e daí em diante vale o `Link` próprio. Se a original sumiu ou o agente mudou, vale o mesmo caminho da conversa perdida: o about conta de novo o que foi dito.
+
 ## Ajuste do agente
 
 Agente, modelo, esforço e modo valem a partir da próxima mensagem: antes de mandar o texto, a folha compara o ajuste pedido com o do processo aberto (`Brief::suits`) e, se mudou, reabre a conversa pelo id. O jeito de responder do perfil só vale para sessões novas, porque o Claude grava as instruções no começo da conversa.

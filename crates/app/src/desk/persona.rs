@@ -7,6 +7,7 @@ use gpui_kit::*;
 use uuid::Uuid;
 
 use super::form::{Form, Verdict};
+use super::page::Page;
 use super::spot::Spot;
 use super::{Desk, SIDEBAR};
 use crate::theme;
@@ -128,7 +129,7 @@ impl Desk {
     }
 
     pub fn become_profile(&mut self, id: Uuid, window: &mut Window, cx: &mut Context<Self>) {
-        self.form = None;
+        self.page = None;
         if id == self.library.profile.id {
             cx.notify();
             return;
@@ -172,7 +173,7 @@ impl Desk {
         let form = cx.new(|cx| Form::new(profile, crew, fresh, spare, window, cx));
         let heard = cx.subscribe_in(&form, window, |desk, _, verdict, window, cx| {
             if !matches!(verdict, Verdict::Tone(_) | Verdict::Glass(_)) {
-                desk.form = None;
+                desk.page = None;
             }
             match verdict {
                 Verdict::Tone(tone) => {
@@ -190,7 +191,7 @@ impl Desk {
             }
             cx.notify();
         });
-        self.form = Some((form, heard));
+        self.page = Some((Page::Form(form), heard));
         cx.notify();
     }
 

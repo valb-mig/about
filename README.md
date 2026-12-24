@@ -14,6 +14,7 @@
 - **Tópicos.** Cada assunto dentro da sessão tem o próprio campo de resposta, e a tela mostra um por vez.
 - **Contextos.** Notas curtas da thread, ligadas por sessão. O agente propõe o texto e nada vale antes de você aprovar.
 - **Subsessões.** Uma dúvida lateral abre ao lado, já sabendo o que foi dito, sem sujar a conversa principal.
+- **Importar conversas.** O que você já conversou com o Claude Code fora do about vira sessão da thread, com o histórico, e segue numa cópia. A original não muda.
 - **Perfis.** Cada um tem as próprias threads e o próprio jeito de o agente responder.
 - **Controle.** Pausar, retomar, parar e aprovar permissões. O que ficou no meio continua de onde estava.
 - **Arquivos seus.** Tudo fica em `~/.local/share/about` (no Windows, `%LOCALAPPDATA%\about`), em TOML, Markdown e JSONL.
