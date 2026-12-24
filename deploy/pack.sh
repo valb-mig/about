@@ -14,11 +14,23 @@ cp "$root/deploy/install.sh" "$out/install.sh"
 
 previous=$(git -C "$root" describe --tags --abbrev=0 2>/dev/null || true)
 {
-  echo '```sh'
-  echo 'curl -fsSL https://github.com/valb-mig/about/releases/latest/download/install.sh | bash'
-  echo '```'
-  echo
-  echo '## Mudanças'
-  echo
+  cat <<'EOF'
+No Linux:
+
+```sh
+curl -fsSL https://github.com/valb-mig/about/releases/latest/download/install.sh | bash
+```
+
+No Windows, baixe o [`about-setup.exe`](https://github.com/valb-mig/about/releases/latest/download/about-setup.exe) ou rode no PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/valb-mig/about/main/deploy/install.ps1 | iex
+```
+
+O instalador ainda não é assinado, então o SmartScreen pode avisar: "Mais informações", "Executar assim mesmo".
+
+## Mudanças
+
+EOF
   git -C "$root" log --no-merges --pretty='- %s' ${previous:+$previous..HEAD}
 } > "$out/notes.md"
