@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 use std::rc::Rc;
 
+use about_core::agent::Mode;
 use about_core::session::{State, Voice};
 use gpui_kit::base::input::{Paste, Textarea};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -32,6 +33,7 @@ pub const SHARED: &str =
     "Será removido de todas as sessões desta thread. O original não será apagado do computador.";
 const OWN: &str = "Será removido desta sessão. O original não será apagado do computador.";
 const CITED: &str = "Será removido só desta lista. A conversa não muda, e o original não será apagado do computador.";
+const HOME: &str = "Esta sessão está na sua Home";
 const TUNER: f32 = 372.;
 const TIGHT: Pixels = px(600.);
 const STOP: [Key; 1] = [Key::Esc];
@@ -243,6 +245,40 @@ impl Sheet {
         (!pictures.is_empty()).then(|| files.preview())
     }
 
+    fn taker(&self, cx: &mut Context<Self>) -> Take {
+        let sheet = cx.entity();
+        Rc::new(move |paths, cx| {
+            sheet.update(cx, |sheet, cx| sheet.take(paths, cx));
+        })
+    }
+
+    fn alert(&self, cx: &mut Context<Self>) -> Div {
+        let take = self.taker(cx);
+        ui::card(HOME)
+            .border_color(rgb(theme::palette().work))
+            .child(note(format!(
+                "Sem uma pasta anexada, o agente trabalha direto nela. Em \"{}\", ele lê arquivos e roda comandos sem perguntar.",
+                ui::mode(Mode::Auto)
+            )))
+            .child(
+                div()
+                    .flex()
+                    .gap_2()
+                    .child(
+                        Button::new("settle-folder")
+                            .primary()
+                            .label("Anexar pasta")
+                            .on_click(move |_, _, cx| ui::pick(true, take.clone(), cx)),
+                    )
+                    .child(
+                        Button::new("accept-home")
+                            .ghost()
+                            .label("Fechar")
+                            .on_click(cx.listener(|sheet, _, window, cx| sheet.accept(window, cx))),
+                    ),
+            )
+    }
+
     fn writing(&self, width: Pixels, cx: &mut Context<Self>) -> Div {
         let blank = blank(&self.compose, cx);
         let text = self.compose.read(cx).value();
@@ -250,10 +286,7 @@ impl Sheet {
         let preview = self.preview("draft-picture", &cited, cx);
         let own = self.own().iter().filter(|path| !cited.contains(path));
         let own = own.cloned().collect::<Vec<_>>();
-        let sheet = cx.entity();
-        let take: Take = Rc::new(move |paths, cx| {
-            sheet.update(cx, |sheet, cx| sheet.take(paths, cx));
-        });
+        let take = self.taker(cx);
         turn::entry(ui::user())
             .child(
                 turn::written(div())
@@ -490,6 +523,10 @@ impl Render for Sheet {
                     .flex_col()
                     .flex_1()
                     .min_h_0()
+                    .when(self.warning(), |this| {
+                        let alert = div().w(column).child(self.alert(cx));
+                        this.child(div().flex_none().pl(left).pt(TOP).child(alert))
+                    })
                     .when(self.composing(), |this| {
                         this.child(div().flex_none().pl(left).pt(TOP).child(ui::rise(
                             "writing",

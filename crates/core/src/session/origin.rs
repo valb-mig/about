@@ -30,6 +30,7 @@ impl Head {
         Some(Self {
             tuning: self.tuning.clone(),
             attached: self.attached.clone(),
+            warned: self.warned,
             contexts: self.contexts.clone(),
             known: self.known.clone(),
             origin: Some(Origin {

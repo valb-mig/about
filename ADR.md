@@ -20,7 +20,7 @@
 
 **Context.** O Claude Code carrega o `CLAUDE.md`, os hooks e os servidores MCP do usuário. Isso faria todos os perfis responderem do mesmo jeito.
 
-**Decision.** Abrir o processo com `--setting-sources ""` e `--strict-mcp-config`. Na Home, onde o agente roda quando nada está anexado, ler, procurar e rodar comandos sempre pedem permissão.
+**Decision.** Abrir o processo com `--setting-sources ""` e `--strict-mcp-config`. Na Home, onde o agente roda quando nada está anexado, ler, procurar e rodar comandos pedem permissão (o ADR-025 abre uma exceção).
 
 A lista de sessões do próprio Claude Code (`ListAgents`) também fica escondida, porque mostraria conversas de fora do perfil, e a memória automática dele fica desligada: ela é por pasta, valeria para todos os perfis e concorreria com os contextos da thread.
 
@@ -193,3 +193,11 @@ A lista de sessões do próprio Claude Code (`ListAgents`) também fica escondid
 **Decision.** Importar copia o histórico para o `log.jsonl` e guarda o id original só como origem (`seed`). O primeiro envio abre um fork. O histórico vem do arquivo que o Claude grava em `~/.claude/projects`, lido pelo port `Archive`, que cada agente oferece se tiver. A lista de conversas passa por cima do isolamento do ADR-003 porque é o usuário que escolhe, e o agente não a vê.
 
 **Consequences.** A original fica intacta e as duas seguem separadas. O formato do arquivo não é documentado e pode mudar entre versões do Claude Code: uma linha que não dá para ler custa só ela mesma, e um teste ignorado por padrão lê todas as conversas da máquina. O opencode ainda não oferece as dele. A sessão importada segue as regras do perfil, então sem "Usar as minhas regras globais" ela continua sem o `CLAUDE.md` e os servidores MCP de antes.
+
+## ADR-025: A Home avisa em vez de sempre perguntar
+
+**Context.** Sem pasta anexada, a sessão roda na Home, e a regra do ADR-003 pedia permissão até em "Decide sozinho". Quem escolhia esse modo não entendia por que o agente continuava perguntando.
+
+**Decision.** A sessão que está na Home mostra um aviso, com "Anexar pasta" e "Fechar". Fechar, ou enviar pela janela com o aviso à vista, aceita o risco, e isso fica gravado na sessão (`warned`). Depois disso, em "Decide sozinho" a regra da Home não vale mais. Nos outros modos ela continua.
+
+**Consequences.** Em "Decide sozinho", o agente pode ler e rodar comandos em toda a Home, onde ficam senhas e chaves, só com o julgamento do próprio modo. Mensagem de fora, pelo terminal ou pelo MCP, não aceita o aviso: a sessão segue perguntando até alguém abri-la no app. Uma subsessão herda a escolha da sessão de onde saiu.

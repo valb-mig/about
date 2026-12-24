@@ -105,7 +105,7 @@ impl Agent for Fake {
         Offer {
             models: vec!["one".into(), "two".into()],
             efforts: Vec::new(),
-            modes: vec![Mode::Plan, Mode::Ask],
+            modes: vec![Mode::Plan, Mode::Ask, Mode::Auto],
             rules: false,
             open: false,
         }
@@ -1467,6 +1467,85 @@ fn files_and_folders_are_picked_apart(cx: &mut TestAppContext) {
     desk.sheet(|sheet, _| assert_eq!(sheet.head().attached, [PathBuf::from("/tmp/capa.png")]));
     desk.write("olha a capa");
     assert!(desk.sent()[0].contains("/tmp/capa.png"));
+}
+
+fn guarded(desk: &Bench) -> Vec<bool> {
+    let briefs = &desk.fake.0.borrow().briefs;
+    briefs.iter().map(|brief| brief.guarded).collect()
+}
+
+fn decide(desk: &mut Bench) {
+    desk.sheet(|sheet, cx| {
+        let tuning = Tuning {
+            mode: Mode::Auto,
+            ..sheet.tuning().clone()
+        };
+        sheet.tune(tuning, cx);
+    });
+}
+
+#[gpui_kit::test]
+fn home_warns_once_and_then_asks_only_out_of_auto(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    assert!(desk.shows("accept-home"));
+    desk.click("accept-home");
+    assert!(!desk.shows("accept-home"));
+    desk.write("um");
+    desk.say(Event::Done);
+    decide(&mut desk);
+    desk.write("dois");
+    assert_eq!(guarded(&desk), [true, false]);
+    let spot = desk.at();
+    let mut desk = open(&room, cx);
+    desk.click(ElementId::Uuid(spot.id()));
+    assert!(!desk.shows("accept-home"));
+}
+
+#[gpui_kit::test]
+fn sending_below_the_home_warning_accepts_it(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    decide(&mut desk);
+    desk.write("um");
+    assert!(!desk.shows("accept-home"));
+    assert_eq!(guarded(&desk), [false]);
+}
+
+#[gpui_kit::test]
+fn a_message_from_outside_does_not_accept_the_home(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    decide(&mut desk);
+    desk.sheet(|sheet, cx| {
+        let post = Post {
+            to: Target::Session(sheet.place(), sheet.head().id),
+            text: "um".into(),
+            agent: None,
+            model: None,
+            fresh: false,
+            wait: false,
+        };
+        sheet.post(post, Box::new(|_| {}), cx);
+    });
+    assert_eq!(guarded(&desk), [true]);
+    assert!(desk.shows("accept-home"));
+}
+
+#[gpui_kit::test]
+fn a_folder_picked_in_the_home_warning_ends_it(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.click("settle-folder");
+    desk.cx.simulate_path_prompt_response(|options| {
+        assert!(options.directories && !options.files);
+        Some(vec![temp_dir()])
+    });
+    desk.cx.run_until_parked();
+    assert!(!desk.shows("accept-home"));
+    desk.write("um");
+    assert_eq!(guarded(&desk), [false]);
+    assert_eq!(desk.fake.0.borrow().briefs[0].folder, temp_dir());
 }
 
 #[gpui_kit::test]

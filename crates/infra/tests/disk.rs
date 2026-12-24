@@ -89,6 +89,7 @@ fn everything_comes_back_as_it_was() {
     head.tuning.clone_from(&profile.tuning);
     head.attached.push("/etc/hostname".into());
     head.hidden.push("/tmp/citada.png".into());
+    head.warned = true;
     head.contexts.push(folder);
     head.left.push(folder);
     head.queue = vec![

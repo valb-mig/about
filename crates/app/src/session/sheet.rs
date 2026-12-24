@@ -383,6 +383,24 @@ impl Sheet {
         self.folder = self.attached.root().unwrap_or(&self.home).to_owned();
     }
 
+    fn homeless(&self) -> bool {
+        self.folder == self.home
+    }
+
+    fn guarded(&self) -> bool {
+        self.homeless() && !(self.head.warned && self.tuning.mode == Mode::Auto)
+    }
+
+    pub(super) fn warning(&self) -> bool {
+        self.homeless() && !self.head.warned
+    }
+
+    pub(super) fn accept(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.head.warned = true;
+        self.kept(cx);
+        self.settle_focus(window, cx);
+    }
+
     pub fn place(&self) -> Place {
         self.place
     }
@@ -489,6 +507,7 @@ impl Sheet {
     }
 
     pub(super) fn send(&mut self, ready: Option<String>, cx: &mut Context<Self>) {
+        self.head.warned |= self.homeless();
         self.moving = true;
         self.deliver(ready, cx);
         self.moving = false;
@@ -535,7 +554,7 @@ impl Sheet {
             session: known.clone().unwrap_or_else(|| Uuid::now_v7().to_string()),
             folder: self.folder.clone(),
             reach: self.attached.reach(),
-            guarded: self.folder == self.home,
+            guarded: self.guarded(),
             tuning: self.tuning.clone(),
             manner: self.manner.clone(),
             inherit: self.inherit,

@@ -1,3 +1,4 @@
+use std::ops::Not;
 use std::path::PathBuf;
 
 use about_core::agent::{Effort, Mode, Step, Tuning};
@@ -65,6 +66,8 @@ pub struct HeadRecord {
     attached: Vec<PathBuf>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     hidden: Vec<PathBuf>,
+    #[serde(default, skip_serializing_if = "Not::not")]
+    warned: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     contexts: Vec<Uuid>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -218,6 +221,7 @@ impl HeadRecord {
                 .collect(),
             attached: self.attached,
             hidden: self.hidden,
+            warned: self.warned,
             folder: self.folder,
             origin: self.origin.map(|origin| Origin {
                 session: origin.session,
@@ -256,6 +260,7 @@ impl From<&Head> for HeadRecord {
                 .collect(),
             attached: head.attached.clone(),
             hidden: head.hidden.clone(),
+            warned: head.warned,
             agent: head.link.as_ref().map(|link| link.id.clone()),
             by: by(head.link.as_ref()),
             seed: head.seed.as_ref().map(|link| SeedRecord {
