@@ -20,7 +20,7 @@ use uuid::Uuid;
 use crate::os;
 
 pub use door::{Door, Entry, Line, Visit};
-pub use file::parent;
+pub use file::{files, loss, parent};
 use record::{HeadRecord, ProfileRecord, ProposalRecord, ThreadRecord, TurnRecord};
 
 const CODES: &str = "codes";

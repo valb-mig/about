@@ -106,6 +106,10 @@ fn everything_comes_back_as_it_was() {
         id: "ses_1".into(),
     };
     head.link = Some(link.clone());
+    head.seed = Some(Link {
+        agent: "outro".into(),
+        id: "original".into(),
+    });
     head.origin = Some(Origin {
         session: folder,
         topic: folder,

@@ -36,7 +36,7 @@ impl Head {
                 session: self.id,
                 topic,
                 passage: passage.trim().to_owned(),
-                link: Some(self.link.clone()?),
+                link: Some(self.root()?.clone()),
             }),
             ..Self::new(None)
         })

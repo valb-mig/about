@@ -4,6 +4,7 @@ use uuid::Uuid;
 
 use super::{Link, Origin, Queued, Turn, Voice};
 use crate::agent::Tuning;
+use crate::archive::Past;
 use crate::context::Known;
 
 const TITLE: usize = 48;
@@ -16,6 +17,7 @@ pub struct Head {
     pub folder: Option<Uuid>,
     pub origin: Option<Origin>,
     pub link: Option<Link>,
+    pub seed: Option<Link>,
     pub tuning: Option<Tuning>,
     pub attached: Vec<PathBuf>,
     pub hidden: Vec<PathBuf>,
@@ -35,6 +37,7 @@ impl Head {
             folder,
             origin: None,
             link: None,
+            seed: None,
             tuning: None,
             attached: Vec::new(),
             hidden: Vec::new(),
@@ -45,6 +48,26 @@ impl Head {
             updated: 0,
             excerpt: None,
         }
+    }
+
+    pub fn import(past: &Past, turns: &[Turn]) -> Self {
+        let mut head = Self {
+            title: cut(&past.title, TITLE),
+            seed: Some(past.link.clone()),
+            attached: past.folder.iter().cloned().collect(),
+            ..Self::new(None)
+        };
+        turns.iter().for_each(|turn| head.note(turn));
+        head
+    }
+
+    pub fn root(&self) -> Option<&Link> {
+        self.link.as_ref().or(self.seed.as_ref())
+    }
+
+    pub fn links(&self) -> impl Iterator<Item = &Link> {
+        let origin = self.origin.as_ref().and_then(|origin| origin.link.as_ref());
+        self.link.iter().chain(&self.seed).chain(origin)
     }
 
     pub fn sketch(&mut self, draft: &str) {

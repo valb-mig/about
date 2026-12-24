@@ -72,6 +72,8 @@ pub struct HeadRecord {
     #[serde(default = "first")]
     by: String,
     #[serde(skip_serializing_if = "Option::is_none")]
+    seed: Option<SeedRecord>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     folder: Option<Uuid>,
     #[serde(skip_serializing_if = "Option::is_none")]
     tuning: Option<TuningRecord>,
@@ -92,6 +94,12 @@ struct QueuedRecord {
     text: String,
     #[serde(default = "Uuid::now_v7")]
     topic: Uuid,
+}
+
+#[derive(Deserialize, Serialize)]
+struct SeedRecord {
+    agent: String,
+    by: String,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -218,6 +226,10 @@ impl HeadRecord {
                 link: link(origin.agent, origin.by),
             }),
             link: link(self.agent, self.by),
+            seed: self.seed.map(|seed| Link {
+                agent: seed.by,
+                id: seed.agent,
+            }),
             tuning: self.tuning.map(Into::into),
             updated: self.updated,
             excerpt: self
@@ -246,6 +258,10 @@ impl From<&Head> for HeadRecord {
             hidden: head.hidden.clone(),
             agent: head.link.as_ref().map(|link| link.id.clone()),
             by: by(head.link.as_ref()),
+            seed: head.seed.as_ref().map(|link| SeedRecord {
+                agent: link.id.clone(),
+                by: link.agent.clone(),
+            }),
             tuning: head.tuning.as_ref().map(Into::into),
             updated: head.updated,
             folder: head.folder,

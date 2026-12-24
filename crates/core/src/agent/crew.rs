@@ -1,6 +1,8 @@
 use std::rc::Rc;
+use std::sync::Arc;
 
 use super::{Agent, Tuning};
+use crate::archive::Archive;
 
 #[derive(Clone)]
 pub struct Crew {
@@ -35,6 +37,11 @@ impl Crew {
 
     pub fn prepare(&self) {
         self.all().for_each(|agent| agent.prepare());
+    }
+
+    pub fn archives(&self) -> Vec<(&'static str, Arc<dyn Archive>)> {
+        let kept = |agent: &Rc<dyn Agent>| Some((agent.face().id, agent.archive()?));
+        self.all().filter_map(kept).collect()
     }
 
     pub fn fit(&self, tuning: Option<&Tuning>) -> Tuning {
