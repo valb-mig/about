@@ -49,6 +49,31 @@ fn text_written_during_work_goes_after_it() {
 }
 
 #[test]
+fn a_held_text_goes_only_when_released() {
+    let mut session = Session::default();
+    let topic = session.hold("um", None).unwrap();
+    assert!(session.idle() && session.holding(topic) && session.turns().is_empty());
+    assert_eq!(session.release(), Some("um".into()));
+    assert_eq!((session.release(), session.held()), (None, None));
+
+    session.hold("dois", Some(topic));
+    assert_eq!(session.apply(Event::Done), None);
+    assert_eq!(session.release(), Some("dois".into()));
+}
+
+#[test]
+fn a_withdrawn_text_leaves_the_others_in_order() {
+    let mut session = Session::default();
+    session.write("um", None);
+    session.write("dois", None);
+    session.hold("três", None);
+    assert_eq!(session.withdraw(0).unwrap().text, "dois");
+    assert_eq!(session.held(), Some(0));
+    assert_eq!(session.withdraw(0).unwrap().text, "três");
+    assert_eq!((session.held(), session.withdraw(0)), (None, None));
+}
+
+#[test]
 fn stopping_holds_the_queue_until_resumed() {
     let mut session = Session::default();
     session.write("um", None);

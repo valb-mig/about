@@ -42,11 +42,22 @@ pub struct Queued {
     pub topic: Uuid,
 }
 
+impl Queued {
+    fn new(text: &str, topic: Option<Uuid>) -> Option<Self> {
+        let text = text.trim();
+        (!text.is_empty()).then(|| Self {
+            text: text.to_owned(),
+            topic: topic.unwrap_or_else(Uuid::now_v7),
+        })
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct Session {
     turns: Vec<Turn>,
     state: State,
     queue: VecDeque<Queued>,
+    held: Option<usize>,
     fault: Option<String>,
     pausing: bool,
     asks: VecDeque<Ask>,
@@ -146,19 +157,49 @@ impl Session {
     }
 
     pub fn write(&mut self, text: &str, topic: Option<Uuid>) -> Option<String> {
-        let text = text.trim();
-        if text.is_empty() {
-            return None;
-        }
-        let queued = Queued {
-            text: text.to_owned(),
-            topic: topic.unwrap_or_else(Uuid::now_v7),
-        };
-        if self.idle() || self.state == State::Paused {
+        let queued = Queued::new(text, topic)?;
+        if self.free() {
             return Some(self.begin(queued));
         }
         self.queue.push_back(queued);
         None
+    }
+
+    pub fn hold(&mut self, text: &str, topic: Option<Uuid>) -> Option<Uuid> {
+        let queued = Queued::new(text, topic)?;
+        let topic = queued.topic;
+        self.held = Some(self.queue.len());
+        self.queue.push_back(queued);
+        Some(topic)
+    }
+
+    pub fn held(&self) -> Option<usize> {
+        self.held
+    }
+
+    pub fn holding(&self, topic: Uuid) -> bool {
+        let held = self.held.and_then(|index| self.queue.get(index));
+        held.is_some_and(|queued| queued.topic == topic)
+    }
+
+    pub fn release(&mut self) -> Option<String> {
+        let index = self.held.take()?;
+        if !self.free() {
+            return None;
+        }
+        let queued = self.withdraw(index)?;
+        Some(self.begin(queued))
+    }
+
+    pub fn withdraw(&mut self, index: usize) -> Option<Queued> {
+        let queued = self.queue.remove(index)?;
+        let held = self.held.filter(|held| *held != index);
+        self.held = held.map(|held| held - usize::from(held > index));
+        Some(queued)
+    }
+
+    pub fn free(&self) -> bool {
+        self.idle() || self.state == State::Paused
     }
 
     pub fn apply(&mut self, event: Event) -> Option<String> {
@@ -180,7 +221,7 @@ impl Session {
         if ending || matches!(event, Event::Closed | Event::Lost) {
             self.asks.clear();
         }
-        if self.idle() || self.state == State::Paused {
+        if self.free() {
             return None;
         }
         match event {
@@ -288,7 +329,7 @@ impl Session {
     pub fn resume(&mut self, topic: Uuid) -> Option<String> {
         let mut queue = self.queue.iter().filter(|_| self.idle());
         let index = queue.position(|queued| queued.topic == topic)?;
-        let queued = self.queue.remove(index)?;
+        let queued = self.withdraw(index)?;
         Some(self.begin(queued))
     }
 
@@ -348,7 +389,7 @@ impl Session {
 
     fn wake(&mut self) {
         let ended = self.ended.take();
-        if self.idle() || self.state == State::Paused {
+        if self.free() {
             self.waking = ended.or(self.turns.last().map(|turn| turn.topic));
             self.pausing = false;
             self.state = State::Working(None);
@@ -357,7 +398,10 @@ impl Session {
 
     fn next(&mut self) -> Option<String> {
         self.state = State::Idle;
-        let queued = self.queue.pop_front()?;
+        if self.held == Some(0) {
+            return None;
+        }
+        let queued = self.withdraw(0)?;
         Some(self.begin(queued))
     }
 
