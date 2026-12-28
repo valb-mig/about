@@ -334,6 +334,7 @@ impl Desk {
                 Noted::Branch(topic, passage) => {
                     return desk.open_branch(sheet, *topic, passage, window, cx);
                 }
+                Noted::Migrate => return desk.migrate(sheet, window, cx),
                 _ => {}
             }
             desk.library.note(thread, sheet.read(cx).head());

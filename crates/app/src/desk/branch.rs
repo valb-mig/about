@@ -61,6 +61,18 @@ impl Desk {
         }
     }
 
+    pub fn migrate(&mut self, full: &Entity<Sheet>, window: &mut Window, cx: &mut Context<Self>) {
+        let sheet = full.read(cx);
+        let (place, text) = (sheet.place(), sheet.unanswered());
+        let mut head = sheet.head().next();
+        head.sketch(text);
+        let saved = self.library.store.save_draft(place, head.id, None, text);
+        self.library.keep(saved);
+        if let Some(session) = self.library.add_head(place.thread, head) {
+            self.go(Spot::Session(place.thread, session), window, cx);
+        }
+    }
+
     pub fn beside(
         &mut self,
         parent: Spot,

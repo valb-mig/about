@@ -1449,6 +1449,51 @@ fn branched<'a>(room: &Room, cx: &'a mut TestAppContext) -> (Bench<'a>, Spot) {
 }
 
 #[gpui_kit::test]
+fn a_crowded_conversation_goes_on_in_another_session(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("quero Pix");
+    desk.say(Event::Text("O banco avisa.".into()));
+    assert!(!desk.shows("load"));
+    desk.say(Event::Used(79));
+    desk.say(Event::Room(100));
+    desk.say(Event::Done);
+    assert!(desk.shows("load") && !desk.shows("migrate"));
+    desk.say(Event::Used(80));
+    assert!(desk.shows("migrate") && desk.shows(("answer", 0usize)));
+    desk.click(("answer", 0usize));
+    desk.cx.simulate_input("e o estorno?");
+    desk.send();
+    desk.say(Event::Used(80));
+    assert!(!desk.shows("migrate"));
+    desk.say(Event::Full);
+    assert!(desk.shows("migrate") && !desk.shows("retake"));
+    assert!(!desk.shows(("answer", 0usize)));
+
+    let full = desk.at();
+    let mut desk = open(&room, cx);
+    desk.click(ElementId::Uuid(full.id()));
+    desk.click("migrate");
+    assert_ne!(desk.at(), full);
+    assert_eq!(desk.draft(), "e o estorno?");
+    assert!(!desk.shows("load"));
+    desk.send();
+    let last = desk.fake.0.borrow().briefs.last().unwrap().clone();
+    assert_eq!(last.start, Start::New);
+    let sent = desk.sent().last().unwrap().clone();
+    assert!(sent.contains("O banco avisa."), "{sent}");
+    assert_eq!(sent.matches("e o estorno?").count(), 1, "{sent}");
+    desk.say(Event::Used(10));
+    assert!(desk.shows("load") && !desk.shows("migrate"));
+    desk.say(Event::Text("Volta em um dia.".into()));
+    desk.say(Event::Done);
+    desk.click(("answer", 0usize));
+    desk.cx.simulate_input("certo");
+    desk.send();
+    assert_eq!(desk.sent().last().unwrap(), "certo");
+}
+
+#[gpui_kit::test]
 fn the_title_bar_opens_a_branch_of_the_session(cx: &mut TestAppContext) {
     let room = Room::new();
     let mut desk = open(&room, cx);

@@ -7,7 +7,9 @@ use gpui_kit::base::input::{Enter, MoveDown, MoveUp, Paste, Textarea, TextareaSt
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::popover::Popover;
+use gpui_kit::component::progress::ProgressCircle;
 use gpui_kit::component::scroll::ScrollableElement as _;
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{Disableable as _, Icon, Sizable as _, StyledExt as _};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
@@ -34,6 +36,7 @@ pub const SHARED: &str =
 const OWN: &str = "Será removido desta sessão. O original não será apagado do computador.";
 const CITED: &str = "Será removido só desta lista. A conversa não muda, e o original não será apagado do computador.";
 const HOME: &str = "Esta sessão está na sua Home";
+const FILLED: &str = "O agente não responde mais aqui. A nova sessão começa com o texto recente desta, os mesmos arquivos e contextos.";
 const TUNER: f32 = 372.;
 const TIGHT: Pixels = px(600.);
 const STOP: [Key; 1] = [Key::Esc];
@@ -58,7 +61,8 @@ impl Sheet {
     }
 
     fn fault(&self) -> Option<Div> {
-        let why = self.session.fault().or(self.loss.as_deref())?;
+        let fault = self.session.fault().filter(|_| !self.head().load.full);
+        let why = fault.or(self.loss.as_deref())?;
         Some(
             div()
                 .text_size(theme::size(14.))
@@ -172,6 +176,63 @@ impl Sheet {
         })
     }
 
+    pub(super) fn crowded(&self, cx: &mut Context<Self>) -> Option<Div> {
+        (self.head().load.full && self.session.idle()).then(|| {
+            let pending = match self.unanswered() {
+                "" => "",
+                _ => " Sua última mensagem vai junto, pronta para enviar.",
+            };
+            caution("Esta conversa encheu", format!("{FILLED}{pending}"))
+                .child(div().flex().child(Self::migration(cx).primary()))
+        })
+    }
+
+    fn migration(cx: &mut Context<Self>) -> Button {
+        Button::new("migrate")
+            .label("Continuar em outra sessão")
+            .on_click(cx.listener(|_, _, _, cx| cx.emit(Noted::Migrate)))
+    }
+
+    fn meter(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let load = self.head().load;
+        let share = load.share()?;
+        let (ring, text) = match load.high() {
+            true => (theme::palette().work, theme::palette().work),
+            false => (theme::palette().graphite, theme::palette().faded),
+        };
+        let label = match load.full {
+            true => "Cheia".to_owned(),
+            false => format!("{share}%"),
+        };
+        let early = load.high() && !load.full && self.session.idle();
+        Some(
+            div()
+                .flex()
+                .items_center()
+                .gap_3()
+                .when(early, |this| {
+                    this.child(Self::migration(cx).ghost().small())
+                })
+                .child(
+                    div()
+                        .id("load")
+                        .test_support()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .tooltip(|window, cx| {
+                            Tooltip::new("Contexto usado nesta conversa").build(window, cx)
+                        })
+                        .child(
+                            ProgressCircle::new("ring")
+                                .value(share as f32)
+                                .color(rgb(ring)),
+                        )
+                        .child(note(label).text_color(rgb(text))),
+                ),
+        )
+    }
+
     pub(super) fn activity(&self, cx: &mut Context<Self>) -> Option<Div> {
         let doing = self.doing(cx).or_else(|| self.asking(cx))?;
         let speaking =
@@ -281,29 +342,27 @@ impl Sheet {
 
     fn alert(&self, cx: &mut Context<Self>) -> Div {
         let take = self.taker(cx);
-        ui::card(HOME)
-            .border_color(rgb(theme::palette().work))
-            .child(note(format!(
-                "Sem uma pasta anexada, o agente trabalha direto nela. Em \"{}\", ele lê arquivos e roda comandos sem perguntar.",
-                ui::mode(Mode::Auto)
-            )))
-            .child(
-                div()
-                    .flex()
-                    .gap_2()
-                    .child(
-                        Button::new("settle-folder")
-                            .primary()
-                            .label("Anexar pasta")
-                            .on_click(move |_, _, cx| ui::pick(true, take.clone(), cx)),
-                    )
-                    .child(
-                        Button::new("accept-home")
-                            .ghost()
-                            .label("Fechar")
-                            .on_click(cx.listener(|sheet, _, window, cx| sheet.accept(window, cx))),
-                    ),
-            )
+        let risk = format!(
+            "Sem uma pasta anexada, o agente trabalha direto nela. Em \"{}\", ele lê arquivos e roda comandos sem perguntar.",
+            ui::mode(Mode::Auto)
+        );
+        caution(HOME, risk).child(
+            div()
+                .flex()
+                .gap_2()
+                .child(
+                    Button::new("settle-folder")
+                        .primary()
+                        .label("Anexar pasta")
+                        .on_click(move |_, _, cx| ui::pick(true, take.clone(), cx)),
+                )
+                .child(
+                    Button::new("accept-home")
+                        .ghost()
+                        .label("Fechar")
+                        .on_click(cx.listener(|sheet, _, window, cx| sheet.accept(window, cx))),
+                ),
+        )
     }
 
     fn writing(&self, width: Pixels, cx: &mut Context<Self>) -> Div {
@@ -634,9 +693,17 @@ impl Render for Sheet {
                     .px_3()
                     .border_t_1()
                     .border_color(rgb(theme::palette().line))
-                    .child(self.picker(cx)),
+                    .child(self.picker(cx))
+                    .child(div().flex_1())
+                    .children(self.meter(cx)),
             )
     }
+}
+
+fn caution(title: &'static str, text: String) -> Div {
+    ui::card(title)
+        .border_color(rgb(theme::palette().work))
+        .child(note(text))
 }
 
 pub fn note(text: impl IntoElement) -> Div {

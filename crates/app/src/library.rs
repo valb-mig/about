@@ -425,7 +425,7 @@ impl Library {
             .find(|shelf| shelf.thread.id == thread)
     }
 
-    fn keep(&mut self, saved: Kept<()>) {
+    pub fn keep(&mut self, saved: Kept<()>) {
         self.loss = saved.err().map(|loss| loss.to_string());
     }
 }

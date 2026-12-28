@@ -41,7 +41,7 @@ impl Sheet {
             return Some(ui::rise(ElementId::Uuid(shown), page.pb_12()));
         };
         let (topic, newest) = (self.topics[index].clone(), index == 0);
-        let answer = self.answer_field(&topic, window, cx);
+        let foot = self.foot(&topic, window, cx);
         let first = topic.turns[0];
         let asker = self.asker(topic.id, cx);
         let look = self.looker(cx);
@@ -101,7 +101,7 @@ impl Sheet {
             .children(self.errands_of(id, cx))
             .children(self.proposals(id, cx))
             .children(self.waiting(id, cx).map(|queue| queue.pt_10()))
-            .child(answer);
+            .child(foot);
         Some(ui::rise(ElementId::Uuid(id), page))
     }
 
@@ -133,10 +133,40 @@ impl Sheet {
         .collect()
     }
 
+    fn foot(&mut self, topic: &Topic, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        let landing = std::mem::take(&mut self.landing);
+        let answer = self.editor(topic.id, window, cx);
+        if landing {
+            answer.grown.set(true);
+        }
+        let (input, top) = (answer.input.clone(), answer.top.clone());
+        let (grown, sheet) = (answer.grown.clone(), cx.entity());
+        let notice = self.crowded(cx);
+        let closed = notice.is_some() && blank(&input, cx);
+        if closed && input.focus_handle(cx).is_focused(window) {
+            cx.on_next_frame(window, |sheet, window, cx| sheet.settle_focus(window, cx));
+        }
+        let field = (!closed).then(|| self.answer_field(topic, input, cx));
+        div()
+            .on_prepaint(move |bounds, _, cx| {
+                top.set(bounds.top());
+                if grown.take() {
+                    let sheet = sheet.clone();
+                    cx.defer(move |cx| {
+                        sheet.update(cx, |sheet, cx| {
+                            sheet.follow(bounds.bottom(), cx);
+                        });
+                    });
+                }
+            })
+            .children(notice.map(|notice| div().pt_8().child(notice)))
+            .children(field)
+    }
+
     fn answer_field(
-        &mut self,
+        &self,
         topic: &Topic,
-        window: &mut Window,
+        input: Entity<TextareaState>,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let (id, first) = (topic.id, topic.turns[0]);
@@ -145,13 +175,6 @@ impl Sheet {
             State::Idle | State::Paused => "Responder",
             _ => "Responder em seguida",
         };
-        let landing = std::mem::take(&mut self.landing);
-        let answer = self.editor(id, window, cx);
-        if landing {
-            answer.grown.set(true);
-        }
-        let (input, top) = (answer.input.clone(), answer.top.clone());
-        let (grown, sheet) = (answer.grown.clone(), cx.entity());
         let ready = !blank(&input, cx);
         let text = input.read(cx).value();
         let preview = self.preview("answer-picture", &self.cited(&text), cx);
@@ -166,17 +189,6 @@ impl Sheet {
             .pt_10()
             .flex()
             .gap(GAP)
-            .on_prepaint(move |bounds, _, cx| {
-                top.set(bounds.top());
-                if grown.take() {
-                    let sheet = sheet.clone();
-                    cx.defer(move |cx| {
-                        sheet.update(cx, |sheet, cx| {
-                            sheet.follow(bounds.bottom(), cx);
-                        });
-                    });
-                }
-            })
             .child(ui::face())
             .child(
                 div()

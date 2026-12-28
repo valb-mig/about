@@ -5,7 +5,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use about_core::agent::{
-    Agent, Ask, Brief, Call, Crew, Event, Face, Fault, Mode, News, Start, Step, Talk, Tuning,
+    Agent, Ask, Brief, Call, Crew, Event, Face, Fault, Load, Mode, News, Start, Step, Talk, Tuning,
 };
 use about_core::attached::{Attached, add};
 use about_core::context::{Context as Note, brief};
@@ -59,6 +59,7 @@ pub enum Noted {
     Call(Call),
     Judged(Uuid, Verdict),
     Branch(Uuid, String),
+    Migrate,
     Look(Vec<PathBuf>, usize),
     Detach(PathBuf),
     Changed,
@@ -478,7 +479,7 @@ impl Sheet {
         sheet.update(cx, |sheet, cx| sheet.settle_focus(window, cx));
     }
 
-    fn settle_focus(&self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn settle_focus(&self, window: &mut Window, cx: &mut Context<Self>) {
         if self.composing() {
             self.compose
                 .update(cx, |compose, cx| compose.focus(window, cx));
@@ -608,6 +609,7 @@ impl Sheet {
         let mut parts = std::mem::take(&mut self.news);
         if self.session.turns().len() == 1 {
             parts.extend(self.head.origin.as_ref().map(Origin::intro));
+            parts.extend(self.inherited());
         }
         parts.extend(notes);
         parts.push(self.attached.notice(&self.told, &text));
@@ -660,6 +662,7 @@ impl Sheet {
             });
             self.talk = Some(self.agent().open(&brief, sink)?);
             self.session.lead(&brief.tuning);
+            self.head.load.size = self.store.room(&brief.tuning).unwrap_or_default();
             self.fresh = known.is_none().then(|| brief.session.clone());
             self.opened = Some(brief);
             self.listen = Some(cx.spawn(async move |sheet, cx| {
@@ -696,6 +699,12 @@ impl Sheet {
                     self.talk = None;
                     self.forget();
                 }
+                Event::Used(used) => self.head.load.spend(used),
+                Event::Room(size) => self.widen(size),
+                Event::Full => {
+                    self.head.load.full = true;
+                    self.kept(cx);
+                }
                 Event::Failed(_) => {}
                 _ if self.fresh.is_some() => {
                     let agent = self.session.agent().unwrap_or_default().to_owned();
@@ -730,6 +739,15 @@ impl Sheet {
         cx.notify();
     }
 
+    fn widen(&mut self, size: u64) {
+        self.head.load.size = size;
+        let brief = self.opened.as_ref();
+        let saved = brief.map(|brief| self.store.save_room(&brief.tuning, size));
+        if let Some(Err(loss)) = saved {
+            self.loss = Some(loss.to_string());
+        }
+    }
+
     fn hand_over(&mut self, text: String) -> String {
         let foreign = |link: &Link| link.agent != self.tuning.agent;
         if self.head.root().is_some_and(foreign) {
@@ -752,6 +770,7 @@ impl Sheet {
     fn forget(&mut self) {
         self.head.link = None;
         self.head.seed = None;
+        self.head.load = Load::default();
         self.told = Attached::default();
         self.head.known.clear();
         self.remember();
@@ -762,11 +781,24 @@ impl Sheet {
             return;
         };
         origin.link = None;
-        let past = self.store.turns(self.place, origin.session);
+        let session = origin.session;
+        let past = self.store.turns(self.place, session);
         let past = past.unwrap_or_default();
         if !past.is_empty() {
             self.news.push(recall(&past, ""));
         }
+    }
+
+    fn inherited(&self) -> Option<String> {
+        let turns = self.store.turns(self.place, self.head.after?).ok()?;
+        let answered = turns.iter().rposition(|turn| turn.voice == Voice::Agent)?;
+        Some(recall(&turns[..=answered], ""))
+    }
+
+    pub fn unanswered(&self) -> &str {
+        let last = self.session.turns().last();
+        let last = last.filter(|turn| turn.voice == Voice::User && self.session.idle());
+        last.map_or("", |turn| &turn.text)
     }
 
     pub fn branches(&self) -> bool {

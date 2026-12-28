@@ -225,3 +225,11 @@ A lista de sessões do próprio Claude Code (`ListAgents`) também fica escondid
 **Decision.** Toda mensagem escrita na janela entra na fila e fica retida por um segundo. Nesse tempo, Esc tira da fila e devolve o texto ao campo de onde ele saiu; depois, Esc volta a parar o agente. O botão de cancelar ao lado de cada texto na fila faz o mesmo, sem prazo. Se o campo já tem outro texto, o que volta entra antes dele.
 
 **Consequences.** Todo envio pela janela demora um segundo a mais. Uma segunda mensagem dentro do prazo libera a primeira na hora. Se a resposta em curso termina durante o prazo, a fila espera ele acabar. Fechar o app nesse segundo deixa a mensagem pendente, com "Enviar agora". O que chega pelo terminal ou pelo MCP não passa pela espera. Imagem colada continua anexada à sessão mesmo que o envio seja cancelado.
+
+## ADR-029: Conversa cheia continua em outra sessão
+
+**Context.** Com a compactação automática do Claude Code desligada, a conversa dele cresce até o limite do modelo. Dali em diante toda mensagem volta com "Prompt is too long", e reabrir o app retoma a mesma conversa cheia.
+
+**Decision.** O agente informa quanto do contexto usou e o tamanho da janela, e a barra de baixo mostra um anel com a porcentagem, que anda a cada passo dele. A partir de 80%, a barra oferece "Continuar em outra sessão". Quando o agente recusa por falta de espaço, o anel diz "Cheia" e um aviso com a mesma saída fica no lugar do "Responder". A porcentagem não vira 100% nesse caso, porque a recusa vem antes disso. A nova fica na mesma thread, com o mesmo agente, pastas e contextos, e a primeira mensagem leva o texto recente da anterior. Mensagem que ficou sem resposta vai para o campo da nova. O limite é 80% porque o Claude Code recusa antes de encher: numa janela de 200 mil, perto de 88%.
+
+**Consequences.** Nada troca sozinho, e a sessão antiga fica como está. O agente da nova não tem os arquivos que leu nem os comandos que rodou. O tamanho da janela só chega no fim de uma resposta, então o about guarda o último de cada modelo em `rooms.toml`: só a primeira resposta de um modelo nunca usado fica sem porcentagem. Um rascunho no "Responder" mantém o campo à vista mesmo com a conversa cheia. Vale também para agente por ACP que envia `usage_update`.
