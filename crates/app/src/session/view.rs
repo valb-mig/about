@@ -3,7 +3,7 @@ use std::rc::Rc;
 
 use about_core::agent::Mode;
 use about_core::session::{State, Voice};
-use gpui_kit::base::input::{Enter, Paste, Textarea, TextareaState};
+use gpui_kit::base::input::{Enter, MoveDown, MoveUp, Paste, Textarea, TextareaState};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::popover::Popover;
@@ -493,6 +493,8 @@ impl Sheet {
         let plain = !stroke.modifiers.shift && !window.default_prevented();
         let used = match stroke.key.as_str() {
             "enter" if plain => self.consent(cx),
+            "up" if plain => self.nudge(-1., cx),
+            "down" if plain => self.nudge(1., cx),
             _ => false,
         };
         if used {
@@ -514,6 +516,7 @@ impl Render for Sheet {
             cx.on_next_frame(window, |sheet, _, cx| sheet.reveal(cx));
         }
         self.sight.set(None);
+        self.glide(window, cx);
         let (left, column) = (self.left(), self.column());
         div()
             .image_cache(retain_all("pictures"))
@@ -535,6 +538,16 @@ impl Render for Sheet {
             .capture_action(cx.listener(|sheet, enter: &Enter, window, cx| {
                 let plain = !enter.secondary && !enter.shift;
                 if plain && sheet.vacant(window, cx) && sheet.consent(cx) {
+                    cx.stop_propagation();
+                }
+            }))
+            .capture_action(cx.listener(|sheet, _: &MoveUp, window, cx| {
+                if sheet.vacant(window, cx) && sheet.nudge(-1., cx) {
+                    cx.stop_propagation();
+                }
+            }))
+            .capture_action(cx.listener(|sheet, _: &MoveDown, window, cx| {
+                if sheet.vacant(window, cx) && sheet.nudge(1., cx) {
                     cx.stop_propagation();
                 }
             }))

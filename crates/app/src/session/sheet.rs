@@ -1087,6 +1087,7 @@ impl Sheet {
             self.revealing = true;
             return cx.notify();
         }
+        self.trail.glide = None;
         self.scroll.scroll_to(ListOffset {
             item_ix: REST,
             offset_in_item: px(0.),

@@ -3,6 +3,7 @@ use std::rc::Rc;
 
 use gpui_kit::*;
 
+use super::glide::Glide;
 use super::sheet::{BREATH, REST, Sheet};
 
 const SLACK: Pixels = px(2.);
@@ -14,6 +15,7 @@ const PACE: f32 = 0.2;
 #[derive(Default)]
 pub struct Trail {
     pub on: bool,
+    pub glide: Option<Glide>,
     touched: Rc<Cell<bool>>,
     seen: ListOffset,
 }
@@ -28,7 +30,16 @@ impl Trail {
 
     pub fn start(&mut self) {
         self.on = true;
+        self.glide = None;
         self.touched.set(false);
+    }
+
+    pub fn push(&mut self, by: Pixels) {
+        if by < px(0.) {
+            self.on = false;
+        } else if by > px(0.) {
+            self.touched.set(true);
+        }
     }
 
     pub fn rest(&mut self, on: bool) {

@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
+use std::time::Duration;
 
 use about_core::agent::{
     Agent, Ask, Brief, Call, Crew, End, Event, Face, Fault, Kind, Mode, News, Offer, Sink, Skin,
@@ -2905,6 +2906,59 @@ fn enter_allows_what_a_background_agent_asks(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn the_arrows_scroll_the_page(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("um");
+    let pour = |desk: &mut Bench| {
+        for _ in 0..12 {
+            desk.say(Event::Text("linha\n\n".repeat(3)));
+            desk.frames(2);
+        }
+    };
+    pour(&mut desk);
+    let entry = ("entry", 1usize);
+    let start = desk.top(entry);
+    desk.press("up");
+    desk.press("up");
+    let above = desk.top(entry);
+    assert!(above > start, "{above:?} {start:?}");
+    pour(&mut desk);
+    assert_eq!(desk.top(entry), above);
+    desk.press("down");
+    assert!(desk.top(entry) < above);
+
+    for _ in 0..80 {
+        desk.press("down");
+    }
+    let end = desk.top(entry);
+    desk.press("up");
+    assert!(desk.top(entry) > end);
+}
+
+#[gpui_kit::test]
+fn the_arrows_move_the_cursor_once_there_is_text(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("um");
+    desk.say(Event::Text("linha\n\n".repeat(60)));
+    desk.say(Event::Done);
+    desk.frames(3);
+    desk.click(("answer", 0usize));
+    let entry = ("entry", 1usize);
+    let start = desk.top(entry);
+    desk.press("up");
+    let above = desk.top(entry);
+    assert!(above > start);
+    desk.press("down");
+    desk.cx.simulate_input("a\nb");
+    desk.frames(3);
+    let still = desk.top(entry);
+    desk.press("up");
+    assert_eq!(desk.top(entry), still);
+}
+
+#[gpui_kit::test]
 fn enter_on_the_deny_button_denies(cx: &mut TestAppContext) {
     let room = Room::new();
     let mut desk = open(&room, cx);
@@ -2924,4 +2978,41 @@ fn enter_on_the_deny_button_denies(cx: &mut TestAppContext) {
     assert!(reached);
     desk.press("enter");
     assert_eq!(desk.answers(), [("a1".to_owned(), false)]);
+}
+
+#[gpui_kit::test]
+fn the_arrows_glide_and_stay_where_they_stop(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("um");
+    let pour = |desk: &mut Bench| {
+        for _ in 0..12 {
+            desk.say(Event::Text("linha\n\n".repeat(3)));
+            desk.frames(2);
+        }
+    };
+    pour(&mut desk);
+    desk.cx.update(|_, cx| cx.set_reduce_motion(false));
+    let wait = |desk: &mut Bench, frames: usize| {
+        for _ in 0..frames {
+            desk.cx.executor().advance_clock(Duration::from_millis(16));
+            desk.frames(1);
+        }
+    };
+    wait(&mut desk, 60);
+    let entry = ("entry", 1usize);
+    let start = desk.top(entry);
+    desk.cx.simulate_keystrokes("up");
+    wait(&mut desk, 2);
+    let early = desk.top(entry);
+    assert!(
+        early > start && early < start + px(40.),
+        "{start:?} {early:?}"
+    );
+    wait(&mut desk, 60);
+    let end = desk.top(entry);
+    assert!((end - start - px(60.)).abs() < px(1.), "{start:?} {end:?}");
+    pour(&mut desk);
+    wait(&mut desk, 30);
+    assert_eq!(desk.top(entry), end);
 }
