@@ -18,14 +18,24 @@ pub type Span = (usize, Range<Pixels>);
 #[derive(Default)]
 pub struct Gaze {
     on: Option<usize>,
+    under: Option<usize>,
     pub spans: Rc<RefCell<Vec<Span>>>,
 }
 
 impl Gaze {
-    pub fn light(&self, index: usize, child: AnyElement) -> Light {
+    fn away(&self, index: usize) -> bool {
+        self.on.is_some_and(|on| on != index) && self.under != Some(index)
+    }
+
+    pub fn rest(&mut self) {
+        self.under = None;
+    }
+
+    pub fn light(&self, index: usize, sheet: Entity<Sheet>, child: AnyElement) -> Light {
         Light {
             index,
-            away: self.on.is_some_and(|on| on != index),
+            away: self.away(index),
+            sheet,
             spans: self.spans.clone(),
             child,
         }
@@ -36,6 +46,7 @@ impl Gaze {
 pub struct Light {
     index: usize,
     away: bool,
+    sheet: Entity<Sheet>,
     spans: Rc<RefCell<Vec<Span>>>,
     child: AnyElement,
 }
@@ -43,6 +54,7 @@ pub struct Light {
 impl RenderOnce for Light {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let (index, spans) = (self.index, self.spans);
+        let (sheet, left) = (self.sheet.clone(), self.sheet);
         let light = if self.away { DIM } else { 1. };
         let light = transition(
             ElementId::from(("light", index)),
@@ -52,7 +64,16 @@ impl RenderOnce for Light {
             cx,
         );
         div()
+            .id(("lit", index))
             .opacity(light)
+            .on_mouse_move(move |_, _, cx| {
+                sheet.update(cx, |sheet, cx| sheet.point(index, true, cx));
+            })
+            .on_hover(move |over, _, cx| {
+                if !over {
+                    left.update(cx, |sheet, cx| sheet.point(index, false, cx));
+                }
+            })
             .child(self.child)
             .on_prepaint(move |bounds, _, _| {
                 let span = bounds.top()..bounds.bottom();
@@ -62,6 +83,14 @@ impl RenderOnce for Light {
 }
 
 impl Sheet {
+    fn point(&mut self, index: usize, over: bool, cx: &mut Context<Self>) {
+        let here = self.gaze.under == Some(index);
+        if here != over {
+            self.gaze.under = over.then_some(index);
+            cx.notify();
+        }
+    }
+
     pub(super) fn look(&mut self, page: Range<Pixels>, spans: &[Span], cx: &mut Context<Self>) {
         let view = self.scroll.viewport_bounds();
         let view = view.top()..view.bottom();
@@ -108,7 +137,7 @@ fn nearest(spans: &[Span], line: Pixels) -> Option<usize> {
 mod tests {
     use gpui_kit::{Pixels, px};
 
-    use super::{nearest, sight};
+    use super::{Gaze, nearest, sight};
 
     const VIEW: std::ops::Range<Pixels> = px(100.)..px(700.);
 
@@ -141,6 +170,22 @@ mod tests {
         near(30., 30., 400.);
         near(60., 0., 700.);
         near(200., 400., 300.);
+    }
+
+    #[test]
+    fn the_message_under_the_mouse_is_lit_too() {
+        let mut gaze = Gaze {
+            on: Some(3),
+            under: Some(1),
+            ..Gaze::default()
+        };
+        assert_eq!(
+            [1, 2, 3].map(|index| gaze.away(index)),
+            [false, true, false]
+        );
+        gaze.rest();
+        assert_eq!([1, 2, 3].map(|index| gaze.away(index)), [true, true, false]);
+        assert!(!Gaze::default().away(1));
     }
 
     #[test]

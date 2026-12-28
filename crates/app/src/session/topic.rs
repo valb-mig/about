@@ -80,7 +80,10 @@ impl Sheet {
             } else {
                 entry.into_any_element()
             };
-            let entry = self.gaze.light(*index, entry).into_any_element();
+            let entry = self
+                .gaze
+                .light(*index, cx.entity(), entry)
+                .into_any_element();
             let stem = self.stem(*index, cx).map(Div::into_any_element);
             [entry].into_iter().chain(stem)
         });

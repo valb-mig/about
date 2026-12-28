@@ -45,11 +45,13 @@ impl Sheet {
         if self.composing() {
             return false;
         }
+        self.gaze.rest();
         self.slide(theme::pixels(STRIDE, cx) * strides, cx);
         true
     }
 
     pub(super) fn wheel(&mut self, event: &ScrollEvent, cx: &mut Context<Self>) {
+        self.gaze.rest();
         match event.delta {
             ScrollDelta::Lines(lines) if lines.y != 0. && !cx.reduce_motion() => {
                 self.slide(-LINE * lines.y, cx);
