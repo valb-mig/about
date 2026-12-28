@@ -16,6 +16,7 @@ const PACE: f32 = 0.2;
 pub struct Trail {
     pub on: bool,
     pub glide: Option<Glide>,
+    pub climb: Option<Pixels>,
     pub fold: Option<(usize, Pixels)>,
     pub tail: Option<Pixels>,
     touched: Rc<Cell<bool>>,
@@ -33,6 +34,7 @@ impl Trail {
     pub fn start(&mut self) {
         self.on = true;
         self.glide = None;
+        self.climb = None;
         self.fold = None;
         self.touched.set(false);
     }

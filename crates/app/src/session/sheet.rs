@@ -614,6 +614,7 @@ impl Sheet {
         self.moving = false;
         self.keep(cx);
         self.trail.start();
+        self.gaze.aim(self.session.turns().len().saturating_sub(1));
     }
 
     pub(super) fn deliver(&mut self, text: Option<String>, cx: &mut Context<Self>) {

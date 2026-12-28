@@ -3380,6 +3380,51 @@ fn the_wheel_glides_and_the_touchpad_does_not(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_sent_reply_glides_up_and_stays_where_it_lands(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("um");
+    desk.say(Event::Text("linha\n\n".repeat(60)));
+    desk.say(Event::Done);
+    desk.frames(4);
+    desk.cx.update(|_, cx| cx.set_reduce_motion(false));
+    let wait = |desk: &mut Bench, frames: usize| {
+        for _ in 0..frames {
+            desk.cx.executor().advance_clock(Duration::from_millis(16));
+            desk.frames(1);
+        }
+    };
+    wait(&mut desk, 30);
+    let field = desk.top(("answer", 0usize));
+    desk.click(("answer", 0usize));
+    desk.cx.simulate_input("dois");
+    desk.cx.simulate_keystrokes("ctrl-enter");
+    let mut tops = Vec::new();
+    for _ in 0..50 {
+        wait(&mut desk, 1);
+        tops.push(desk.top(("answer", 0usize)));
+    }
+    let end = *tops.last().unwrap();
+    assert!(end < field - px(100.), "{field:?} {end:?}");
+    let steps = tops.windows(2).map(|pair| pair[0] - pair[1]);
+    let steps = steps.collect::<Vec<_>>();
+    assert!(
+        steps.iter().all(|step| *step < (field - end) / 3.),
+        "{steps:?}"
+    );
+    assert!(
+        steps[40..].iter().all(|step| step.abs() < px(1.)),
+        "{steps:?}"
+    );
+    let held = desk.top(("waiting", 0usize));
+    desk.cx.executor().advance_clock(Duration::from_secs(1));
+    desk.frames(2);
+    assert_eq!(desk.turns().last().unwrap(), "dois");
+    let sent = held - desk.top(("entry", 2usize));
+    assert!((px(70.)..px(80.)).contains(&sent), "{sent:?}");
+}
+
+#[gpui_kit::test]
 fn each_reply_keeps_the_model_that_wrote_it(cx: &mut TestAppContext) {
     let room = Room::new();
     let mut desk = open(&room, cx);

@@ -23,7 +23,7 @@ mod tuner;
 pub mod viewer;
 
 pub use attach::{Take, attach, pick};
-pub use avatar::{FACE, agent, emblem, face, user};
+pub use avatar::{FACE, agent, emblem, face, sender, user};
 pub use card::card;
 pub use confirm::{ask, confirm};
 pub use controls::controls;
@@ -32,7 +32,7 @@ pub use glyph::Glyph;
 pub use keys::{Key, hint, hinted, keyed, keys};
 pub use margin::margin;
 pub use menu::{copy, field, silence};
-pub use motion::{breathe, enter, ripple, rise};
+pub use motion::{breathe, enter, ripple, rise, travel};
 pub use path::short;
 pub use proposal::{Judge, Verdict, proposal};
 pub use prose::{pointed, prose};

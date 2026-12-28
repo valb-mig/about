@@ -1,7 +1,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use about_core::session::{State, Topic};
+use about_core::session::{State, Topic, Voice};
 use gpui_kit::base::ElementExt as _;
 use gpui_kit::base::input::Textarea;
 use gpui_kit::component::Sizable as _;
@@ -12,7 +12,7 @@ use gpui_kit::*;
 use uuid::Uuid;
 
 use super::field::Field;
-use super::sheet::{NEWEST, Noted, Sheet};
+use super::sheet::{Noted, Sheet};
 use super::turn::{self, Asker};
 use super::view::SEND;
 use crate::theme;
@@ -37,7 +37,8 @@ impl Sheet {
     ) -> Option<AnyElement> {
         let shown = self.shown().filter(|_| !self.composing())?;
         let Some(index) = self.topics.iter().position(|topic| topic.id == shown) else {
-            let page = turn::entry(ui::user()).children(self.waiting(shown, cx));
+            let page = turn::entry(ui::user());
+            let page = page.children(self.waiting(shown, Point::default(), cx));
             return Some(ui::rise(ElementId::Uuid(shown), page.pb_12()));
         };
         let (topic, newest) = (self.topics[index].clone(), index == 0);
@@ -75,7 +76,7 @@ impl Sheet {
                 this.child(Files::new("picture", pictures, look.clone()).gallery())
             });
             let entry = turn::menu(*index, body, &turn.text, asker.clone(), forker);
-            let entry = if *index >= fresh {
+            let entry = if *index >= fresh && turn.voice == Voice::Agent {
                 ui::rise(("turn-in", *index), entry)
             } else {
                 entry.into_any_element()
@@ -99,6 +100,12 @@ impl Sheet {
             })
         });
         let id = topic.id;
+        let face = theme::pixels(ui::FACE, cx) + GAP;
+        let queue = self.waiting(id, point(face, -face), cx);
+        let author = match self.session.holding(id) {
+            true => ui::sender(),
+            false => ui::user(),
+        };
         let (sheet, spans) = (cx.entity(), self.gaze.spans.clone());
         let page = div()
             .pb_12()
@@ -107,7 +114,7 @@ impl Sheet {
             .children(self.interrupted(id, cx))
             .children(self.errands_of(id, cx))
             .children(self.proposals(id, cx))
-            .children(self.waiting(id, cx).map(|queue| queue.pt_10()))
+            .children(queue.map(|queue| turn::entry(author).pt_10().child(queue)))
             .child(foot)
             .on_prepaint(move |bounds, _, cx| {
                 let spans = spans.take();
@@ -295,19 +302,13 @@ impl Sheet {
             answer.fresh = true;
         }
         input.update(cx, |input, cx| input.set_value("", window, cx));
-        let index = self.topics.iter().position(|item| item.id == topic);
-        let start = index.and_then(|index| self.scroll.bounds_for_item(index + NEWEST));
         self.release(cx);
         self.session.hold(&text, Some(topic));
         self.save_draft(cx);
         self.hold(cx);
         if self.session.free() {
-            self.scroll.scroll_to(ListOffset {
-                item_ix: NEWEST,
-                offset_in_item: start
-                    .map_or(px(0.), |bounds| field - bounds.top())
-                    .max(px(0.)),
-            });
+            self.trail.glide = None;
+            self.trail.climb = Some(field - self.scroll.viewport_bounds().top());
         }
     }
 }

@@ -8,19 +8,22 @@ use crate::theme;
 const STRIDE: f32 = ROW * 2.;
 const LINE: Pixels = px(20.);
 const DRAG: Duration = Duration::from_millis(70);
+const CARRY: Duration = Duration::from_millis(120);
 const EDGE: Pixels = px(1.);
 const STILL: Pixels = px(0.5);
 
 pub struct Glide {
     left: Pixels,
     last: Instant,
+    drag: Duration,
 }
 
 impl Glide {
-    fn new(by: Pixels, now: Instant) -> Self {
+    fn new(by: Pixels, drag: Duration, now: Instant) -> Self {
         Self {
             left: by,
             last: now,
+            drag,
         }
     }
 
@@ -30,7 +33,7 @@ impl Glide {
     }
 
     fn step(&mut self, now: Instant) -> Pixels {
-        let time = (now - self.last).as_secs_f32() / DRAG.as_secs_f32();
+        let time = (now - self.last).as_secs_f32() / self.drag.as_secs_f32();
         self.last = now;
         let left = self.left * (-time).exp();
         let left = if left.abs() < STILL { px(0.) } else { left };
@@ -68,7 +71,17 @@ impl Sheet {
             glide.push(by);
         } else {
             let now = cx.background_executor().now();
-            self.trail.glide = Some(Glide::new(by, now));
+            self.trail.glide = Some(Glide::new(by, DRAG, now));
+        }
+        cx.notify();
+    }
+
+    pub(super) fn carry(&mut self, by: Pixels, cx: &mut Context<Self>) {
+        let now = cx.background_executor().now();
+        self.trail.glide = None;
+        match cx.reduce_motion() {
+            true => self.shift(by),
+            false => self.trail.glide = Some(Glide::new(by, CARRY, now)),
         }
         cx.notify();
     }
@@ -109,7 +122,7 @@ mod tests {
     #[test]
     fn it_slows_down_and_covers_the_whole_way() {
         let start = Instant::now();
-        let mut glide = Glide::new(px(60.), start);
+        let mut glide = Glide::new(px(60.), DRAG, start);
         let frame = Duration::from_millis(16);
         let steps = (1..60).map(|index| glide.step(start + frame * index));
         let steps = steps.collect::<Vec<_>>();
@@ -122,7 +135,10 @@ mod tests {
     #[test]
     fn the_pace_is_the_same_at_any_frame_rate() {
         let start = Instant::now();
-        let (mut slow, mut fast) = (Glide::new(px(60.), start), Glide::new(px(60.), start));
+        let (mut slow, mut fast) = (
+            Glide::new(px(60.), DRAG, start),
+            Glide::new(px(60.), DRAG, start),
+        );
         slow.step(start + DRAG);
         for part in 1..=10 {
             fast.step(start + DRAG * part / 10);
@@ -132,7 +148,7 @@ mod tests {
 
     #[test]
     fn a_held_key_adds_up_and_the_other_way_turns_at_once() {
-        let mut glide = Glide::new(px(60.), Instant::now());
+        let mut glide = Glide::new(px(60.), DRAG, Instant::now());
         glide.push(px(60.));
         assert_eq!(glide.left, px(120.));
         glide.push(px(-60.));

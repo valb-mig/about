@@ -4,13 +4,13 @@ use gpui_kit::component::{Icon, StyledExt as _};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
-use super::summary;
+use super::{enter, summary};
 use crate::theme;
 
 pub const FACE: f32 = 28.;
 const SIZE: Rems = theme::size(FACE);
 
-fn author(avatar: impl IntoElement, name: impl Into<SharedString>) -> Div {
+fn author(avatar: impl IntoElement, name: impl IntoElement) -> Div {
     div()
         .flex()
         .items_center()
@@ -18,11 +18,16 @@ fn author(avatar: impl IntoElement, name: impl Into<SharedString>) -> Div {
         .text_size(theme::size(14.))
         .font_semibold()
         .child(avatar)
-        .child(name.into())
+        .child(name)
 }
 
 pub fn user() -> Div {
     author(face(), name())
+}
+
+pub fn sender() -> Div {
+    let name = div().child(name());
+    author(face(), enter("sender", Point::default(), name))
 }
 
 pub fn face() -> Div {

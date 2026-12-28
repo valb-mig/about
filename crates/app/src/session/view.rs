@@ -261,7 +261,13 @@ impl Sheet {
         Some(work::asking(ask, "ask", self.sight(ask), reply))
     }
 
-    pub(super) fn waiting(&self, topic: Uuid, cx: &mut Context<Self>) -> Option<Div> {
+    pub(super) fn waiting(
+        &self,
+        topic: Uuid,
+        from: Point<Pixels>,
+        cx: &mut Context<Self>,
+    ) -> Option<Div> {
+        let held = self.session.held().filter(|_| self.session.free());
         let queue = self.session.queue().iter().enumerate();
         let mine = queue.filter(|(_, queued)| queued.topic == topic);
         let texts = mine.map(|(place, queued)| (place, queued.text.clone()));
@@ -286,13 +292,17 @@ impl Sheet {
                                 .flex()
                                 .items_start()
                                 .gap_2()
-                                .child(
+                                .child(if held == Some(place) {
+                                    let sent = turn::written(div()).flex_1().min_w_0();
+                                    ui::travel(("sent", index), from, sent.child(text))
+                                } else {
                                     turn::written(div())
                                         .flex_1()
                                         .min_w_0()
                                         .text_color(rgb(theme::palette().faded))
-                                        .child(text),
-                                )
+                                        .child(text)
+                                        .into_any_element()
+                                })
                                 .child(
                                     Button::new(("withdraw", index))
                                         .ghost()

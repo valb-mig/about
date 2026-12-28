@@ -27,6 +27,10 @@ impl Gaze {
         self.on.is_some_and(|on| on != index) && self.under != Some(index)
     }
 
+    pub fn aim(&mut self, index: usize) {
+        self.on = self.on.map(|_| index);
+    }
+
     pub fn rest(&mut self) {
         self.under = None;
     }
@@ -94,6 +98,10 @@ impl Sheet {
     pub(super) fn look(&mut self, page: Range<Pixels>, spans: &[Span], cx: &mut Context<Self>) {
         let view = self.scroll.viewport_bounds();
         let view = view.top()..view.bottom();
+        if let Some(by) = self.trail.climb.take() {
+            let room = page.end + self.room.height / 2. - view.end;
+            self.carry(by.min(room.max(px(0.))), cx);
+        }
         let on = sight(&page, &view).and_then(|line| {
             let writing = self.trail.on && !self.session.idle();
             match writing {

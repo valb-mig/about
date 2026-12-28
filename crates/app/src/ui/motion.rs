@@ -15,15 +15,31 @@ pub fn enter<E>(id: impl Into<ElementId>, from: Point<Pixels>, element: E) -> An
 where
     E: IntoElement + Styled + 'static,
 {
+    approach(id, from, element, |element, time| element.opacity(time))
+}
+
+pub fn travel<E>(id: impl Into<ElementId>, from: Point<Pixels>, element: E) -> AnyElement
+where
+    E: IntoElement + Styled + 'static,
+{
+    approach(id, from, element, |element, _| element)
+}
+
+fn approach<E>(
+    id: impl Into<ElementId>,
+    from: Point<Pixels>,
+    element: E,
+    look: impl Fn(E, f32) -> E + 'static,
+) -> AnyElement
+where
+    E: IntoElement + Styled + 'static,
+{
     let motion = Animation::new(ENTER).with_easing(ease);
     element
         .with_animation(id, motion, move |element, time| {
             let left = 1. - time;
-            element
-                .relative()
-                .left(from.x * left)
-                .top(from.y * left)
-                .opacity(time)
+            let element = element.relative().left(from.x * left).top(from.y * left);
+            look(element, time)
         })
         .into_any_element()
 }
