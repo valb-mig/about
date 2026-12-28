@@ -1,4 +1,5 @@
-use std::time::Duration;
+use std::ops::{Add, Mul, Sub};
+use std::time::{Duration, Instant};
 
 use gpui_kit::component::shimmer::ShimmerText;
 use gpui_kit::*;
@@ -9,6 +10,54 @@ const FRAMES: f32 = 10.;
 
 pub fn ease(time: f32) -> f32 {
     1. - (1. - time).powi(3)
+}
+
+pub fn part(elapsed: Duration, whole: Duration) -> f32 {
+    (elapsed.as_secs_f32() / whole.as_secs_f32()).min(1.)
+}
+
+#[derive(Clone, Copy)]
+pub struct Slide<T> {
+    from: T,
+    pub to: T,
+    since: Instant,
+    span: Duration,
+}
+
+impl<T> Slide<T>
+where
+    T: Copy + PartialEq + Add<Output = T> + Sub<Output = T> + Mul<f32, Output = T>,
+{
+    pub fn new(from: T, to: T, span: Duration, now: Instant) -> Self {
+        Self {
+            from,
+            to,
+            since: now,
+            span,
+        }
+    }
+
+    pub fn still(spot: T, span: Duration, now: Instant) -> Self {
+        Self::new(spot, spot, span, now)
+    }
+
+    pub fn aim(&mut self, to: T, now: Instant) {
+        if to != self.to {
+            *self = Self::new(self.at(now), to, self.span, now);
+        }
+    }
+
+    pub fn at(&self, now: Instant) -> T {
+        let time = part(now - self.since, self.span);
+        if time >= 1. || self.from == self.to {
+            return self.to;
+        }
+        self.from + (self.to - self.from) * ease(time)
+    }
+
+    pub fn moving(&self, now: Instant) -> bool {
+        self.at(now) != self.to
+    }
 }
 
 pub fn enter<E>(id: impl Into<ElementId>, from: Point<Pixels>, element: E) -> AnyElement

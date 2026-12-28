@@ -1,6 +1,8 @@
 use gpui_kit::base::selection_rects::{SelectionRect, take};
+use gpui_kit::prelude::*;
 use gpui_kit::*;
 
+use super::follow::{Follow, Marks};
 use crate::theme;
 
 const PAD: Pixels = px(4.);
@@ -10,25 +12,59 @@ const QUOTE: Pixels = px(34.);
 const BEYOND: Pixels = px(24.);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Row {
-    top: Pixels,
-    bottom: Pixels,
-    left: Pixels,
-    right: Pixels,
+pub struct Row {
+    pub top: Pixels,
+    pub bottom: Pixels,
+    pub left: Pixels,
+    pub right: Pixels,
 }
 
-pub fn selection() -> impl IntoElement {
-    canvas(|_, _, _| {}, |_, (), window, cx| paint(&take(), window, cx))
+#[derive(IntoElement)]
+pub struct Selection;
+
+pub fn selection() -> Selection {
+    Selection
+}
+
+impl RenderOnce for Selection {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let follow = window.use_keyed_state("selection", cx, |_, _| Follow::default());
+        canvas(
+            |_, _, _| {},
+            move |_, (), window, cx| {
+                watch(&follow, window);
+                follow.update(cx, |follow, cx| paint(&take(), follow, window, cx));
+            },
+        )
         .absolute()
         .size_0()
+    }
 }
 
-fn paint(rects: &[SelectionRect], window: &mut Window, cx: &mut App) {
+fn watch(follow: &Entity<Follow>, window: &mut Window) {
+    let touch = |follow: Entity<Follow>, cx: &mut App| {
+        let now = cx.background_executor().now();
+        follow.update(cx, |follow, _| follow.touch(now));
+    };
+    let (press, drag) = (follow.clone(), follow.clone());
+    window.on_mouse_event(move |_: &MouseDownEvent, phase, _, cx| {
+        if phase == DispatchPhase::Capture {
+            touch(press.clone(), cx);
+        }
+    });
+    window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
+        if phase == DispatchPhase::Capture && event.dragging() {
+            touch(drag.clone(), cx);
+        }
+    });
+}
+
+fn paint(rects: &[SelectionRect], follow: &mut Follow, window: &mut Window, cx: &mut App) {
     let Some(mask) = rects.first().map(|rect| rect.mask) else {
-        return;
+        return follow.clear();
     };
     let mask = rects.iter().fold(mask, |mask, rect| mask.union(&rect.mask));
-    let mut rows = rows(rects);
+    let rows = rows(rects);
     let (Some(first), Some(last)) = (rows.first().copied(), rows.last().copied()) else {
         return;
     };
@@ -36,6 +72,20 @@ fn paint(rects: &[SelectionRect], window: &mut Window, cx: &mut App) {
         first.top > mask.top() + px(1.),
         last.bottom < mask.bottom() - px(1.),
     );
+    let marks = Marks {
+        opening: opened.then(|| point(first.left, first.top)),
+        closing: closed.then(|| point(last.right, last.bottom)),
+    };
+    let (mut rows, marks, light) = if cx.reduce_motion() {
+        (rows, marks, 1.)
+    } else {
+        let now = cx.background_executor().now();
+        let shape = follow.aim(&rows, marks, now);
+        if shape.moving(now) {
+            window.request_animation_frame();
+        }
+        (shape.rows(now), shape.marks(now), shape.light(now))
+    };
     let count = rows.len();
     if !opened {
         rows[0].top -= BEYOND;
@@ -43,21 +93,21 @@ fn paint(rects: &[SelectionRect], window: &mut Window, cx: &mut App) {
     if !closed {
         rows[count - 1].bottom += BEYOND;
     }
-    let veil = rgba(theme::palette().veil);
+    let veil = rgba(theme::palette().veil).opacity(light);
     window.with_content_mask(Some(ContentMask { bounds: mask }), |window| {
         for block in blocks(&rows) {
             if let Some(path) = outline(&corners(block)) {
                 window.paint_path(path, veil);
             }
         }
-        if opened {
-            quote("\u{201c}", window, cx, |width| {
-                point(first.left - width * 0.7, first.top - QUOTE * 0.36)
+        if let Some(spot) = marks.opening {
+            quote("\u{201c}", light, window, cx, |width| {
+                spot - point(width * 0.7, QUOTE * 0.36)
             });
         }
-        if closed {
-            quote("\u{201d}", window, cx, |width| {
-                point(last.right - width * 0.62, last.bottom - QUOTE * 0.2)
+        if let Some(spot) = marks.closing {
+            quote("\u{201d}", light, window, cx, |width| {
+                spot - point(width * 0.62, QUOTE * 0.2)
             });
         }
     });
@@ -65,6 +115,7 @@ fn paint(rects: &[SelectionRect], window: &mut Window, cx: &mut App) {
 
 fn quote(
     mark: &'static str,
+    light: f32,
     window: &mut Window,
     cx: &mut App,
     place: impl FnOnce(Pixels) -> Point<Pixels>,
@@ -72,7 +123,7 @@ fn quote(
     let run = TextRun {
         len: mark.len(),
         font: theme::font(theme::AGENT, FontWeight::SEMIBOLD),
-        color: rgb(theme::palette().pencil).into(),
+        color: rgb(theme::palette().pencil).opacity(light).into(),
         background_color: None,
         underline: None,
         strikethrough: None,

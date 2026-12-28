@@ -5,7 +5,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use super::menu::Writing;
-use super::motion::ease;
+use super::motion::{Slide, part};
 use crate::theme;
 
 const WIDTH: Pixels = px(1.5);
@@ -78,7 +78,7 @@ impl Pen {
             (spot, 1., Next::Rest)
         } else {
             let (light, next) = stroke.light(now);
-            (stroke.at(now), light, next)
+            (stroke.spot.at(now), light, next)
         };
         let gliding = at != spot;
         let mut left = field.left() + at.x - WIDTH / 2.;
@@ -139,44 +139,31 @@ enum Next {
 }
 
 struct Stroke {
-    from: Point<Pixels>,
-    to: Point<Pixels>,
-    moved: Instant,
+    spot: Slide<Point<Pixels>>,
     active: Instant,
 }
 
 impl Stroke {
     fn new(spot: Point<Pixels>, now: Instant) -> Self {
         Self {
-            from: spot,
-            to: spot,
-            moved: now,
+            spot: Slide::still(spot, GLIDE, now),
             active: now,
         }
     }
 
     fn aim(&mut self, spot: Point<Pixels>, now: Instant) {
-        let (across, down) = ((spot.x - self.to.x).abs(), (spot.y - self.to.y).abs());
+        let to = self.spot.to;
+        let (across, down) = ((spot.x - to.x).abs(), (spot.y - to.y).abs());
         if across <= STILL && down <= STILL {
-            self.to = spot;
+            self.spot.to = spot;
             return;
         }
-        let glides = down <= STILL && across <= NEAR;
-        self.from = if glides { self.at(now) } else { spot };
-        self.to = spot;
-        self.moved = now;
-        self.active = now;
-    }
-
-    fn at(&self, now: Instant) -> Point<Pixels> {
-        let time = part(now - self.moved, GLIDE);
-        if time >= 1. || self.from == self.to {
-            return self.to;
+        if down <= STILL && across <= NEAR {
+            self.spot.aim(spot, now);
+        } else {
+            self.spot = Slide::still(spot, GLIDE, now);
         }
-        point(
-            self.from.x + (self.to.x - self.from.x) * ease(time),
-            self.to.y,
-        )
+        self.active = now;
     }
 
     fn light(&self, now: Instant) -> (f32, Next) {
@@ -198,10 +185,6 @@ impl Stroke {
     }
 }
 
-fn part(elapsed: Duration, whole: Duration) -> f32 {
-    (elapsed.as_secs_f32() / whole.as_secs_f32()).min(1.)
-}
-
 #[cfg(test)]
 mod tests {
     use std::time::{Duration, Instant};
@@ -215,9 +198,9 @@ mod tests {
         let start = Instant::now();
         let mut stroke = Stroke::new(point(px(0.), px(5.)), start);
         stroke.aim(point(px(10.), px(5.)), start);
-        let half = stroke.at(start + GLIDE / 2).x;
+        let half = stroke.spot.at(start + GLIDE / 2).x;
         assert!(half > px(5.) && half < px(10.));
-        assert_eq!(stroke.at(start + GLIDE), point(px(10.), px(5.)));
+        assert_eq!(stroke.spot.at(start + GLIDE), point(px(10.), px(5.)));
     }
 
     #[test]
@@ -226,9 +209,9 @@ mod tests {
         let mut stroke = Stroke::new(point(px(0.), px(0.)), start);
         stroke.aim(point(px(10.), px(0.)), start);
         let next = start + GLIDE / 2;
-        let before = stroke.at(next);
+        let before = stroke.spot.at(next);
         stroke.aim(point(px(20.), px(0.)), next);
-        assert_eq!(stroke.at(next), before);
+        assert_eq!(stroke.spot.at(next), before);
     }
 
     #[test]
@@ -237,7 +220,7 @@ mod tests {
         let mut stroke = Stroke::new(point(px(0.), px(0.)), start);
         for spot in [point(px(10.), px(27.)), point(px(400.), px(27.))] {
             stroke.aim(spot, start);
-            assert_eq!(stroke.at(start), spot);
+            assert_eq!(stroke.spot.at(start), spot);
         }
     }
 

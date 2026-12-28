@@ -7,6 +7,7 @@ mod confirm;
 mod controls;
 mod files;
 mod folder;
+mod follow;
 mod glyph;
 mod keys;
 mod margin;

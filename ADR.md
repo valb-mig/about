@@ -257,3 +257,11 @@ A lista de sessões do próprio Claude Code (`ListAgents`) também fica escondid
 **Decision.** Ao rolar, a mensagem que passa por uma linha a um terço da tela fica com a cor de sempre, e as outras caem para 60% (opção A da v10 do mocha). Perto do começo e do fim da página, a linha anda junto com a rolagem, para a primeira e a última também entrarem em foco. Enquanto o agente escreve e a página o acompanha, o foco é dele. A mensagem debaixo do mouse também acende, sem apagar a do foco; rolar esquece o mouse até ele se mexer, para não acender cada mensagem que passa por baixo. A roda do mouse usa o mesmo deslize das setas (`glide.rs`); o touchpad já manda o movimento contínuo e passa direto.
 
 **Consequences.** O foco é por mensagem, não por parágrafo: uma resposta que enche a tela fica toda acesa. Página que cabe na tela não apaga nada, e "Responder", pedidos e avisos nunca apagam. Com as animações desligadas no sistema, o foco continua, mas troca sem transição, e a roda volta a pular. Não há opção para desligar o foco.
+
+## ADR-033: A seleção acompanha o mouse com suavidade
+
+**Context.** O bloco da seleção (ADR-014) pulava de letra em letra e de linha em linha, enquanto o cursor de texto, a página e as mensagens já deslizavam.
+
+**Decision.** `ui/follow.rs` guarda a seleção do quadro anterior e leva cada borda até a nova em 120 ms. Uma linha nova cresce a partir do lado do texto que já estava selecionado, as aspas vão direto de um ponto ao outro, e uma seleção que começa surge com transparência. Limpar a seleção some na hora, e a linha que sai dela também, como no ADR-015. Só anima o que o mouse acabou de mudar, com clique ou arrasto: quando é a página que anda, o bloco vai junto sem atraso. O deslize é o mesmo do cursor de texto (`Slide`, em `ui/motion.rs`).
+
+**Consequences.** Só o desenho atrasa: o texto selecionado e copiado é sempre o de debaixo do mouse. Arrastar pede quadros até 120 ms depois do último movimento, e parado não redesenha nada. O movimento reduzido desliga tudo. A seleção dentro dos campos de escrever continua a do kit, sem animação.
