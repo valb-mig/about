@@ -26,21 +26,30 @@ pub fn user() -> Div {
 }
 
 pub fn face() -> Div {
-    let photo = os::photo();
-    let initial = name().chars().take(1).collect::<String>().to_uppercase();
-    circle(theme::palette().ink)
-        .text_color(rgb(theme::palette().paper))
-        .shadow(vec![BoxShadow {
-            color: rgba(theme::palette().ring).into(),
-            offset: Point::default(),
-            blur_radius: px(0.),
-            spread_radius: px(1.),
-            inset: false,
-        }])
-        .when(photo.is_none(), |this| this.child(initial))
-        .when_some(photo, |this, path| {
-            this.child(img(path).size(SIZE).rounded_full())
-        })
+    let face = match os::photo() {
+        Some(path) => {
+            let photo = img(path).size(SIZE).rounded_full();
+            circle(theme::BACKING).child(photo)
+        }
+        None => {
+            let initial = name().chars().take(1).collect::<String>().to_uppercase();
+            circle(theme::palette().ink)
+                .text_color(rgb(theme::palette().paper))
+                .child(initial)
+        }
+    };
+    let ring = div()
+        .absolute()
+        .inset(px(-1.))
+        .rounded_full()
+        .border_1()
+        .border_color(rgba(theme::palette().ring));
+    div()
+        .relative()
+        .flex_none()
+        .size(SIZE)
+        .child(face)
+        .child(ring)
 }
 
 fn name() -> String {

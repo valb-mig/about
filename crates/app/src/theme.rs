@@ -31,6 +31,8 @@ const EMOJI: &str = if cfg!(windows) {
 pub const CLOSING: u32 = 0xC42B1C;
 pub const CLOSED: u32 = 0xFFFFFF;
 
+pub const BACKING: u32 = 0x181818;
+
 pub const KEY: u32 = 0xFFFFFF26;
 pub const KEY_LINE: u32 = 0xFFFFFF4D;
 
