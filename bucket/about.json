@@ -1,12 +1,12 @@
 {
-  "version": "0.1.6",
+  "version": "0.1.7",
   "description": "Sessões de agentes de IA como documentos",
   "homepage": "https://github.com/valb-mig/about",
   "license": "MIT",
   "architecture": {
     "64bit": {
-      "url": "https://github.com/valb-mig/about/releases/download/v0.1.6/about-windows-x86_64.zip",
-      "hash": "f39ac56325c7403d5a1bf0dee4a5fa77ecdd5ace71a6fe7b01648c2d33702615"
+      "url": "https://github.com/valb-mig/about/releases/download/v0.1.7/about-windows-x86_64.zip",
+      "hash": "643415567a6d98e4ca4d38c637795a34a5da5b1b62c50d21dd42f29a28d0266c"
     }
   },
   "extract_dir": "about",
