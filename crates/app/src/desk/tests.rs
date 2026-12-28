@@ -1517,7 +1517,7 @@ fn a_branch_copies_the_conversation_and_leaves_it_alone(cx: &mut TestAppContext)
     assert_ne!(desk.at(), parent);
     desk.write("e se não avisar?");
     let briefs = desk.fake.0.borrow().briefs.clone();
-    assert_eq!(briefs[1].start, Start::Fork(briefs[0].session.clone()));
+    assert_eq!(briefs[1].start, whole(&briefs[0].session));
     let sent = desk.sent()[1].clone();
     assert!(sent.contains("subsessão temporária"), "{sent}");
     let rails = desk.cx.update(|window, _| window.find_all("rail").len());
@@ -1531,6 +1531,81 @@ fn a_branch_copies_the_conversation_and_leaves_it_alone(cx: &mut TestAppContext)
     desk.click("close");
     assert_eq!(desk.at(), parent);
     assert_eq!(desk.turns(), ["quero Pix", "O banco avisa."]);
+}
+
+fn answer(desk: &mut Bench, text: &str, mark: &str) {
+    desk.say(Event::Text(text.into()));
+    desk.say(Event::Mark(mark.into()));
+    desk.say(Event::Done);
+}
+
+fn reply(desk: &mut Bench, index: usize, text: &str) {
+    desk.click(("answer", index));
+    desk.cx.simulate_input(text);
+    desk.send();
+}
+
+#[gpui_kit::test]
+fn a_fork_goes_another_way_from_an_earlier_answer(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("quero Pix");
+    answer(&mut desk, "Aviso ou pergunta.", "m1");
+    reply(&mut desk, 0, "vai de aviso");
+    answer(&mut desk, "Feito.", "m2");
+    let main = desk.at();
+    let own = desk.fake.0.borrow().briefs[0].session.clone();
+
+    desk.sheet(|_, cx| cx.emit(session::Noted::Fork(1)));
+    let fork = desk.at();
+    assert_ne!(fork, main);
+    assert_eq!(desk.turns(), ["quero Pix", "Aviso ou pergunta."]);
+    assert!(desk.shows("trunk"));
+    assert_eq!(titles(&room), ["quero Pix", "quero Pix"]);
+
+    reply(&mut desk, 0, "sem aviso");
+    let start = desk.fake.0.borrow().briefs.last().unwrap().start.clone();
+    let from = Start::Fork {
+        from: own,
+        mark: Some("m1".into()),
+    };
+    assert_eq!(start, from);
+    assert_eq!(desk.sent().last().unwrap(), "sem aviso");
+    answer(&mut desk, "Pergunto.", "m3");
+    assert_eq!(titles(&room), ["quero Pix", "sem aviso"]);
+
+    desk.sheet(|_, cx| cx.emit(session::Noted::Fork(3)));
+    assert_eq!(desk.turns().len(), 4);
+    desk.click("trunk");
+    assert_eq!(desk.at(), fork);
+    desk.click("trunk");
+    assert_eq!(desk.at(), main);
+    assert_eq!(desk.turns().len(), 4);
+
+    let whole = desk.desk.clone();
+    desk.cx.update(|window, cx| {
+        whole.update(cx, |desk, cx| desk.discard(main, window, cx));
+    });
+    desk.visit(fork);
+    assert_eq!(desk.turns()[3], "Pergunto.");
+    desk.click("trunk");
+    assert_eq!(desk.at(), fork);
+}
+
+#[gpui_kit::test]
+fn a_fork_without_a_mark_finds_it_or_tells_what_was_said(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    picking(&mut desk);
+    desk.click(("past", 1usize));
+    desk.click("take");
+    desk.sheet(|_, cx| cx.emit(session::Noted::Fork(1)));
+    reply(&mut desk, 0, "outro chá");
+    let start = desk.fake.0.borrow().briefs.last().unwrap().start.clone();
+    assert_eq!(start, Start::New);
+    let sent = desk.sent().last().unwrap().clone();
+    assert!(sent.contains("resposta cha"), "{sent}");
+    assert_eq!(sent.matches("outro chá").count(), 1, "{sent}");
 }
 
 #[gpui_kit::test]
@@ -2841,6 +2916,13 @@ fn the_profile_chooses_the_agent_of_new_sessions(cx: &mut TestAppContext) {
     assert_eq!(briefs.last().unwrap().tuning.agent, "other");
 }
 
+fn whole(from: &str) -> Start {
+    Start::Fork {
+        from: from.into(),
+        mark: None,
+    }
+}
+
 fn picking(desk: &mut Bench) {
     let thread = desk.at().thread();
     let view = desk.desk.clone();
@@ -2864,7 +2946,7 @@ fn an_imported_conversation_goes_on_as_a_copy(cx: &mut TestAppContext) {
     desk.write("e agora?");
     {
         let log = desk.fake.0.borrow();
-        assert_eq!(log.briefs[0].start, Start::Fork("cha".into()));
+        assert_eq!(log.briefs[0].start, whole("cha"));
         assert_ne!(log.briefs[0].session, "cha");
         assert!(log.sent[0].contains("/srv/cha") && !log.sent[0].contains("pergunta"));
     }

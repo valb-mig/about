@@ -55,6 +55,17 @@ const CLEAR: &str = r#"{"type":"user","message":{"role":"user","content":"<comma
 const NAME: &str = r#"{"type":"custom-title","customTitle":"Grãos","sessionId":"um"}"#;
 
 #[test]
+fn an_answer_keeps_its_place_in_the_conversation() {
+    let room = Room::new();
+    let turns = room.keep("um", &[ASK, TOOL, RESULT, REPLY]).read("um");
+    let turns = turns.unwrap();
+    assert_eq!(
+        (&turns[0].mark, turns[1].mark.as_deref()),
+        (&None, Some("d"))
+    );
+}
+
+#[test]
 fn a_conversation_is_listed_with_its_title_and_first_folder() {
     let room = Room::new();
     let other = ASK.replace("/srv/cafe", "/srv/outra");

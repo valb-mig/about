@@ -2,7 +2,7 @@ use std::env::temp_dir;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
 
-use about_core::agent::{Agent, Brief, Effort, Event, Mode, Start, Tool, Tuning};
+use about_core::agent::{Agent, Brief, Effort, Event, Mode, Start, Talk, Tool, Tuning};
 use about_infra::claude::{Claude, ID};
 use uuid::Uuid;
 
@@ -213,10 +213,8 @@ fn the_agent_writes_a_context() {
     next(&events, |event| *event == Event::Done);
 }
 
-#[test]
-#[ignore = "talks to the installed Claude Code"]
-fn a_branch_remembers_and_leaves_the_original_alone() {
-    let main = Brief {
+fn haiku() -> Brief {
+    Brief {
         session: Uuid::now_v7().to_string(),
         start: Start::New,
         folder: temp_dir(),
@@ -230,14 +228,21 @@ fn a_branch_remembers_and_leaves_the_original_alone() {
         },
         manner: String::new(),
         inherit: false,
-    };
-    let open = |brief: &Brief| {
-        let (sender, events) = channel();
-        let sink = Box::new(move |event| {
-            sender.send(event).ok();
-        });
-        (Claude.open(brief, sink).unwrap(), events)
-    };
+    }
+}
+
+fn open(brief: &Brief) -> (Box<dyn Talk>, Receiver<Event>) {
+    let (sender, events) = channel();
+    let sink = Box::new(move |event| {
+        sender.send(event).ok();
+    });
+    (Claude.open(brief, sink).unwrap(), events)
+}
+
+#[test]
+#[ignore = "talks to the installed Claude Code"]
+fn a_branch_remembers_and_leaves_the_original_alone() {
+    let main = haiku();
     let (mut talk, events) = open(&main);
     talk.send("A palavra combinada é abacate. Diga ok.")
         .unwrap();
@@ -246,7 +251,10 @@ fn a_branch_remembers_and_leaves_the_original_alone() {
     next(&events, |event| matches!(event, Event::Text(_)));
     let (mut branch, heard) = open(&Brief {
         session: Uuid::now_v7().to_string(),
-        start: Start::Fork(main.session.clone()),
+        start: Start::Fork {
+            from: main.session.clone(),
+            mark: None,
+        },
         ..main.clone()
     });
     branch
@@ -259,4 +267,38 @@ fn a_branch_remembers_and_leaves_the_original_alone() {
         .unwrap();
     let (_, text) = next(&events, |event| *event == Event::Done);
     assert!(text.to_lowercase().contains("abacate"), "{text}");
+}
+
+#[test]
+#[ignore = "talks to the installed Claude Code"]
+fn a_fork_forgets_what_came_after_its_answer() {
+    let main = haiku();
+    let (mut talk, events) = open(&main);
+    let mut marks = Vec::new();
+    for fruit in ["manga", "kiwi"] {
+        let text = format!("A fruta agora é {fruit}. Responda só ok.");
+        talk.send(&text).unwrap();
+        let (event, _) = next(&events, |event| matches!(event, Event::Mark(_)));
+        let Event::Mark(mark) = event else { return };
+        marks.push(mark);
+        next(&events, |event| *event == Event::Done);
+    }
+    let fork = |from: &Brief, mark: &str| Brief {
+        session: Uuid::now_v7().to_string(),
+        start: Start::Fork {
+            from: from.session.clone(),
+            mark: Some(mark.to_owned()),
+        },
+        ..main.clone()
+    };
+    let ask = "Qual é a fruta agora? Responda só ela.";
+    for (mark, fruit) in marks.iter().zip(["manga", "kiwi"]) {
+        let (mut talk, events) = open(&fork(&main, mark));
+        talk.send(ask).unwrap();
+        let (_, text) = next(&events, |event| *event == Event::Done);
+        assert!(text.to_lowercase().contains(fruit), "{text}");
+    }
+    let (mut talk, events) = open(&fork(&main, &Uuid::now_v7().to_string()));
+    talk.send(ask).unwrap();
+    next(&events, |event| *event == Event::Lost);
 }

@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use super::transcript::SYNTHETIC;
 use crate::tools;
 
 #[derive(Debug, Deserialize)]
@@ -13,6 +14,8 @@ pub enum Line {
         parent_tool_use_id: Option<String>,
     },
     Assistant {
+        #[serde(default)]
+        uuid: String,
         message: Message,
         parent_tool_use_id: Option<String>,
     },
@@ -126,7 +129,16 @@ impl Usage {
 
 #[derive(Debug, Deserialize)]
 pub struct Message {
+    #[serde(default)]
+    pub model: String,
     pub content: Vec<Block>,
+}
+
+impl Message {
+    pub fn speaks(&self) -> bool {
+        let said = |block: &Block| matches!(block, Block::Text { text } if !text.trim().is_empty());
+        self.model != SYNTHETIC && self.content.iter().any(said)
+    }
 }
 
 #[derive(Debug, Deserialize)]

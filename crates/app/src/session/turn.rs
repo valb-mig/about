@@ -8,6 +8,7 @@ use gpui_kit::component::text::{TextView, TextViewState};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
+use super::fork::{self, FORK, Forker};
 use super::tools::header;
 use crate::{theme, ui};
 
@@ -19,13 +20,18 @@ pub fn user(index: usize, text: &str) -> Div {
 }
 
 pub fn agent(
+    index: usize,
     face: &Face,
     engine: Option<&Engine>,
     tools: &[Step],
     aside: Option<Div>,
     reply: &Entity<TextViewState>,
+    forker: Option<Forker>,
 ) -> Div {
-    entry(header(ui::agent(face, engine), tools))
+    let group = SharedString::from(format!("reply-{index}"));
+    let fork = forker.map(|forker| fork::button(index, group.clone(), forker));
+    entry(header(ui::agent(face, engine), tools, fork))
+        .group(group)
         .children(aside)
         .child(ui::prose(
             TextView::new(reply).stream_fade(true),
@@ -35,7 +41,13 @@ pub fn agent(
 
 pub type Asker = Rc<dyn Fn(String, &mut App)>;
 
-pub fn menu(index: usize, body: Div, text: &str, asker: Option<Asker>) -> impl IntoElement + use<> {
+pub fn menu(
+    index: usize,
+    body: Div,
+    text: &str,
+    asker: Option<Asker>,
+    forker: Option<Forker>,
+) -> impl IntoElement + use<> {
     let text = SharedString::from(text.to_owned());
     body.id(("entry", index))
         .test_support()
@@ -68,6 +80,9 @@ pub fn menu(index: usize, body: Div, text: &str, asker: Option<Asker>) -> impl I
                     let ask = PopupMenuItem::new(label)
                         .on_click(move |_, _, cx| asker(passage.clone(), cx));
                     menu.separator().item(ask)
+                })
+                .when_some(forker.clone(), |menu, forker| {
+                    menu.item(PopupMenuItem::new(FORK).on_click(move |_, _, cx| forker(cx)))
                 })
         })
 }

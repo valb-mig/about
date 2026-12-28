@@ -41,8 +41,8 @@ flowchart LR
 │       │   ├── context.md    nome no título e o texto que vale
 │       │   └── proposal.toml mudança que espera aprovação e a sessão que propôs
 │       └── sessions/<uuid>/
-│           ├── session.toml  título, pasta, trecho, ajuste, contextos ligados, fila, tópicos interrompidos, origem da subsessão e id da conversa no agente
-│           ├── log.jsonl     uma fala por linha, com o tópico e as ferramentas usadas
+│           ├── session.toml  título, pasta, trecho, ajuste, contextos ligados, fila, tópicos interrompidos, origem da subsessão ou da branch e id da conversa no agente
+│           ├── log.jsonl     uma fala por linha, com o tópico, as ferramentas usadas e o id da resposta no agente
 │           ├── draft.md      texto escrito e não enviado
 │           ├── images/       imagens coladas e enviadas
 │           ├── pasted/       imagens coladas num texto ainda não enviado
@@ -105,6 +105,14 @@ A subsessão do usuário nasce de uma sessão, pelo botão no canto direito da b
 A subsessão do agente é um agente de fundo dele, um `Errand`. Vive dentro da conversa que o abriu, e por isso aparece como uma linha no tópico: o que faz agora, o pedido de permissão, o botão de parar e, no fim, o relatório. Quando ele termina, o Claude volta a falar sozinho (`Event::Woke`), e a fala entra no mesmo tópico.
 
 Um comando que o agente deixa rodando em segundo plano também é um `Errand`, do tipo `Process`: a linha diz o que é, tem o botão de parar e some quando ele termina, porque aí o agente volta e conta o resultado.
+
+## Branches
+
+Uma branch é uma sessão completa que nasce de uma resposta de outra, pelo ícone no cabeçalho da resposta ou pelo menu dela. `Head::fork` copia as falas até ali, os anexos, os contextos ligados e as imagens, e guarda a origem em `trunk`. No código, `branch` é a subsessão e `fork` é a branch.
+
+Cada resposta grava o id que o agente deu a ela (`Event::Mark`, campo `mark`). A primeira mensagem abre a conversa cortada nesse id (`Start::Fork` com `mark`, `--resume-session-at` no Claude). O id continua valendo nas cópias, então dá para fazer branch de branch. Resposta gravada sem id é procurada pelo texto no `Archive` do agente. Se não aparece, ou se o agente não sabe cortar a conversa, o about conta de novo o que foi dito até ali.
+
+A sessão original pode ser apagada: a branch fica, sem o link de volta. Na lateral e no quadro ela vem logo depois da original, no mesmo nível.
 
 ## Pausar
 

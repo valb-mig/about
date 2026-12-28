@@ -85,6 +85,7 @@ impl Desk {
         let split = room.width >= PANEL + LEAST;
         let left = room.width - PANEL;
         if split {
+            self.root(&main, cx);
             main.update(cx, |sheet, cx| sheet.fit(size(left, room.height), cx));
         }
         let width = if split { PANEL } else { room.width };

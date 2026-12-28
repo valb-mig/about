@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use uuid::Uuid;
 
-use super::{Link, Origin, Queued, Turn, Voice};
+use super::{Link, Origin, Queued, Trunk, Turn, Voice};
 use crate::agent::{Load, Tuning};
 use crate::archive::Past;
 use crate::context::Known;
@@ -16,6 +16,7 @@ pub struct Head {
     pub title: String,
     pub folder: Option<Uuid>,
     pub origin: Option<Origin>,
+    pub trunk: Option<Trunk>,
     pub link: Option<Link>,
     pub seed: Option<Link>,
     pub after: Option<Uuid>,
@@ -39,6 +40,7 @@ impl Head {
             title: String::new(),
             folder,
             origin: None,
+            trunk: None,
             link: None,
             seed: None,
             after: None,
@@ -97,7 +99,8 @@ impl Head {
     }
 
     pub fn note(&mut self, turn: &Turn) {
-        if self.title.is_empty() && turn.voice == Voice::User {
+        let borrowed = self.trunk.as_ref().map(|trunk| &trunk.title) == Some(&self.title);
+        if (borrowed || self.title.is_empty()) && turn.voice == Voice::User {
             self.title = cut(turn.text.lines().next().unwrap_or_default(), TITLE);
         }
         self.updated = turn.at;

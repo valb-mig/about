@@ -20,6 +20,7 @@ pub struct Turn {
     pub agent: Option<String>,
     pub engine: Option<Engine>,
     pub tools: Vec<Step>,
+    pub mark: Option<String>,
 }
 
 impl Turn {
@@ -33,6 +34,7 @@ impl Turn {
             agent: None,
             engine: None,
             tools: Vec::new(),
+            mark: None,
         }
     }
 }

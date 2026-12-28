@@ -6,7 +6,7 @@ use about_core::archive::Past;
 use about_core::attached::add;
 use about_core::context::{Context, Denied, Proposal, propose};
 use about_core::profile::Profile;
-use about_core::session::{Head, Link, Turn};
+use about_core::session::{Head, Link, Trunk, Turn};
 use about_core::store::{Kept, Place, Store};
 use about_core::thread::Thread;
 use about_core::tone::Tone;
@@ -37,10 +37,29 @@ impl Shelf {
     }
 
     pub fn within(&self, folder: Option<Uuid>) -> impl Iterator<Item = &Head> {
-        self.mains().filter(move |head| {
+        let inside = self.mains().filter(move |head| {
             let real = head.folder.filter(|id| self.thread.holds(*id));
             real == folder
-        })
+        });
+        let inside = inside.collect::<Vec<_>>();
+        let mut rows = Vec::new();
+        for head in &inside {
+            let held = |trunk: &Trunk| inside.iter().any(|item| item.id == trunk.session);
+            if !head.trunk.as_ref().is_some_and(held) {
+                grow(head, &inside, &mut rows);
+            }
+        }
+        rows.into_iter()
+    }
+}
+
+fn grow<'a>(head: &'a Head, inside: &[&'a Head], rows: &mut Vec<&'a Head>) {
+    rows.push(head);
+    for fork in inside {
+        let trunk = fork.trunk.as_ref();
+        if trunk.is_some_and(|trunk| trunk.session == head.id) {
+            grow(fork, inside, rows);
+        }
     }
 }
 
@@ -200,7 +219,22 @@ impl Library {
     }
 
     pub fn import(&mut self, thread: Uuid, past: &Past, turns: &[Turn]) -> Option<Uuid> {
-        let (place, head) = (self.place(thread), Head::import(past, turns));
+        self.plant(thread, Head::import(past, turns), turns)
+    }
+
+    pub fn fork(&mut self, thread: Uuid, head: &Head, turns: &[Turn]) -> Option<Uuid> {
+        let (place, mut head) = (self.place(thread), head.fork(turns)?);
+        let id = head.id;
+        for path in head.attached.iter_mut().chain(&mut head.hidden) {
+            if let Ok(copy) = self.store.copy_image(place, id, path) {
+                *path = copy;
+            }
+        }
+        self.plant(thread, head, turns)
+    }
+
+    fn plant(&mut self, thread: Uuid, head: Head, turns: &[Turn]) -> Option<Uuid> {
+        let place = self.place(thread);
         if !self.shelf(thread)?.kept {
             self.save_thread(thread);
         }

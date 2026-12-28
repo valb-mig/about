@@ -18,7 +18,7 @@ const INNER: [&str; 6] = [
     "TaskList",
     "TaskGet",
 ];
-const LOST: &str = "No conversation found";
+const LOST: [&str; 2] = ["No conversation found", "No message found"];
 const FULL: &str = "Prompt is too long";
 
 #[derive(Default)]
@@ -68,12 +68,17 @@ impl Reader {
                 parent_tool_use_id: None,
             } => self.stream(event).into_iter().collect(),
             Line::Assistant {
+                uuid,
                 message,
                 parent_tool_use_id: None,
-            } => steps(message).map(Event::Step).collect(),
+            } => {
+                let mark = message.speaks().then_some(Event::Mark(uuid));
+                steps(message).map(Event::Step).chain(mark).collect()
+            }
             Line::Assistant {
                 message,
                 parent_tool_use_id: Some(parent),
+                ..
             } => match self.errands.get(&parent) {
                 Some(errand) => steps(message)
                     .map(|step| Event::Errand(errand.clone(), News::Step(step)))
@@ -127,7 +132,7 @@ impl Reader {
                 let room = room.filter(|room| *room > 0).map(Event::Room);
                 let end = match is_error {
                     _ if terminal_reason.starts_with("aborted") => Event::Stopped,
-                    true if errors.iter().any(|error| error.contains(LOST)) => Event::Lost,
+                    true if errors.iter().any(|error| lost(error)) => Event::Lost,
                     true if result.starts_with(FULL) => Event::Full,
                     true if result.is_empty() => Event::Failed(errors.join("\n")),
                     true => Event::Failed(result),
@@ -226,6 +231,10 @@ impl Reader {
             _ => None,
         }
     }
+}
+
+fn lost(error: &str) -> bool {
+    LOST.iter().any(|lost| error.contains(lost))
 }
 
 fn steps(message: Message) -> impl Iterator<Item = Step> {

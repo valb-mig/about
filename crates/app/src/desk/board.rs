@@ -9,6 +9,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use uuid::Uuid;
 
+use super::fork::glyph;
 use super::panel::{LEAST, PANEL};
 use super::sidebar::mark;
 use super::spot::Spot;
@@ -231,7 +232,7 @@ impl Desk {
                     .line_height(theme::size(21.))
                     .font_semibold()
                     .child(
-                        Icon::from(Glyph::Session)
+                        Icon::from(glyph(head))
                             .size(theme::size(16.))
                             .mt(px(3.))
                             .text_color(rgb(theme::palette().faded)),

@@ -243,6 +243,7 @@ impl Sheet {
             turn::entry(header(
                 ui::agent(&self.face(self.session.agent()), self.session.engine()),
                 self.session.tools(),
+                None,
             ))
             .pt_8()
             .child(doing)

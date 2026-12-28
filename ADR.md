@@ -241,3 +241,11 @@ A lista de sessões do próprio Claude Code (`ListAgents`) também fica escondid
 **Decision.** Pasta com `.git` ganha um ícone próprio, e o caminho mostra quantos arquivos são novos (`+`), alterados (`~`) e apagados (`−`) desde o último commit (v8 do mocha). O about chama o `git` da máquina (`infra/src/git.rs`) em segundo plano, a cada três segundos, só enquanto a pasta está na tela. O intervalo cresce em repositório lento. A chamada usa `--no-optional-locks`, para nunca disputar o índice com o agente, e desliga o `core.fsmonitor`, que deixaria o repositório rodar um programa só por ter sido anexado.
 
 **Consequences.** Sem `git` na máquina, a contagem não aparece. Pasta nova inteira conta como um item, porque listar o conteúdo dela pode ser caro. Pasta dentro de um repositório mostra o que mudou nela, com o ícone comum.
+
+## ADR-031: Branch de qualquer resposta
+
+**Context.** Quando o agente tomava um rumo errado, só dava para insistir na mesma conversa ou começar outra do zero. A subsessão já copia a conversa, mas é uma pergunta de lado: abre num painel, não continua o trabalho e some com a sessão.
+
+**Decision.** Qualquer resposta pode virar uma branch: uma sessão completa, no mesmo nível da original, com a conversa até ali (v9 do mocha). O about grava o id de cada resposta e corta a conversa do Claude nele com `--resume-session-at`. Resposta antiga, sem id, é procurada pelo texto no arquivo que o Claude guarda. Sem id nenhum, o agente recebe o que foi dito como texto, como numa conversa perdida. A branch começa com o nome da original e troca pela primeira mensagem escrita nela.
+
+**Consequences.** A branch volta a conversa, não os arquivos: as duas sessões mexem na mesma pasta, que fica como está. Git worktree por branch ficou de fora. Na sessão com vários tópicos vem tudo o que foi dito até aquele momento, porque a memória do agente é uma só. `--resume-session-at` não aparece na ajuda do Claude Code e pode mudar; se falhar, vale o caminho do texto. No opencode é sempre o texto. Uma subsessão não gera branch, e nada volta da branch para a original.

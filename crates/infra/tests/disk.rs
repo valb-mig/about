@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use about_core::agent::{Effort, Mode, Step, Tuning};
 use about_core::context::{Context, Known, Proposal};
 use about_core::profile::Profile;
-use about_core::session::{Head, Link, Origin, Queued, Turn, Voice};
+use about_core::session::{Head, Link, Origin, Queued, Trunk, Turn, Voice};
 use about_core::store::{Place, Store};
 use about_core::thread::Thread;
 use about_core::tone::Tone;
@@ -117,6 +117,12 @@ fn everything_comes_back_as_it_was() {
         passage: "uma conferência\npor minuto".into(),
         link: Some(link.clone()),
     });
+    head.trunk = Some(Trunk {
+        session: folder,
+        title: "Pix".into(),
+        turns: 2,
+        mark: Some("u1".into()),
+    });
     head.known.push(Known {
         id: folder,
         mark: u64::MAX,
@@ -127,6 +133,7 @@ fn everything_comes_back_as_it_was() {
     ];
     turns[1].agent = Some("outro".into());
     turns[1].cuts = vec![1];
+    turns[1].mark = Some("u1".into());
     turns[1].tools = vec![
         Step::Read("a.md".into()),
         Step::Peers,

@@ -6,6 +6,7 @@ mod closing;
 mod context;
 mod flag;
 mod fleet;
+mod fork;
 mod form;
 mod import;
 mod menu;
@@ -41,6 +42,7 @@ use crate::library::Library;
 use crate::session::{Desktop, Noted, Sheet};
 use crate::theme;
 use crate::ui::{self, Glyph, Key, Viewer, ago, viewer};
+use fork::glyph;
 
 use fleet::{Deck, Fleet};
 use page::Page;
@@ -335,6 +337,13 @@ impl Desk {
                     return desk.open_branch(sheet, *topic, passage, window, cx);
                 }
                 Noted::Migrate => return desk.migrate(sheet, window, cx),
+                Noted::Fork(index) => return desk.fork(sheet, *index, window, cx),
+                Noted::Trunk => {
+                    if let Some(trunk) = desk.trunk(Spot::Session(thread, session)) {
+                        desk.go(trunk, window, cx);
+                    }
+                    return;
+                }
                 _ => {}
             }
             desk.library.note(thread, sheet.read(cx).head());
@@ -772,10 +781,8 @@ impl Desk {
                         )
                 })
                 .when(matches!(self.at, Spot::Session(..)), |this| {
-                    let glyph = match self.parent(self.at) {
-                        Some(_) => Glyph::Branch,
-                        None => Glyph::Session,
-                    };
+                    let head = self.library.head(self.at.thread(), self.at.id());
+                    let glyph = head.map_or(Glyph::Session, glyph);
                     let first = !self.scope.wide() && self.parent(self.at).is_none();
                     this.when(!first, |this| this.child(split())).child(
                         part(glyph, self.label(self.at)).text_color(rgb(theme::palette().graphite)),
@@ -821,6 +828,7 @@ impl Render for Desk {
             Spot::Session(thread, session) => {
                 let room = self.room;
                 self.sheet(thread, session, window, cx).map(|sheet| {
+                    self.root(&sheet, cx);
                     sheet.update(cx, |sheet, cx| sheet.fit(room, cx));
                     sheet.into_any_element()
                 })

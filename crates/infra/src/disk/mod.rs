@@ -5,6 +5,7 @@ mod letter;
 mod record;
 
 use std::env;
+use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -292,6 +293,16 @@ impl Store for Disk {
         file::shift(image, &path)?;
         file::prune(image.parent());
         Ok(path)
+    }
+
+    fn copy_image(&self, place: Place, session: Uuid, image: &Path) -> Kept<PathBuf> {
+        if !image.starts_with(&self.root) {
+            return Ok(image.to_owned());
+        }
+        let name = image.file_name().unwrap_or_default();
+        let path = self.session(place, session).join(IMAGES).join(name);
+        let bytes = fs::read(image).map_err(|error| loss(image, error))?;
+        file::save(&path, bytes).map(|()| path)
     }
 
     fn append(&self, place: Place, session: Uuid, turns: &[Turn]) -> Kept<()> {

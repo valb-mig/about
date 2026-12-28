@@ -79,6 +79,19 @@ fn the_context_is_measured_by_the_model_that_answers() {
 }
 
 #[test]
+fn an_answer_is_marked_with_the_place_it_has_in_the_conversation() {
+    let said = r#"{"type":"assistant","uuid":"u1","parent_tool_use_id":null,"message":{"model":"m","content":[{"type":"text","text":"ok"}]}}"#;
+    let inner = said.replace("null", r#""toolu_1""#);
+    let own = said.replace(r#""m""#, r#""<synthetic>""#);
+    let used = said.replace(r#"{"type":"text","text":"ok"}"#, r#"{"type":"thinking"}"#);
+    let gone = r#"{"type":"result","is_error":true,"errors":["No message found with message.uuid of: u1"]}"#;
+    assert_eq!(
+        read(&[said, &inner, &own, &used, gone]),
+        [Event::Mark("u1".into()), Event::Lost]
+    );
+}
+
+#[test]
 fn unknown_lines_are_ignored() {
     assert!(
         read(&[

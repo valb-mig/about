@@ -48,13 +48,11 @@ fn start(brief: &Brief) -> Vec<String> {
     match &brief.start {
         Start::New => vec!["--session-id".into(), own],
         Start::Resume => vec!["--resume".into(), own],
-        Start::Fork(from) => vec![
-            "--resume".into(),
-            from.clone(),
-            "--fork-session".into(),
-            "--session-id".into(),
-            own,
-        ],
+        Start::Fork { from, mark } => {
+            let whole = ["--resume", from, "--fork-session", "--session-id", &own];
+            let cut = mark.iter().flat_map(|mark| ["--resume-session-at", mark]);
+            whole.into_iter().chain(cut).map(str::to_owned).collect()
+        }
     }
 }
 

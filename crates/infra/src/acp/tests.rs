@@ -99,6 +99,13 @@ fn the_text_waits_for_the_session_to_be_ready() {
     assert!(text.contains("Seja breve.") && text.ends_with("\n\noi"));
 }
 
+fn fork() -> Start {
+    Start::Fork {
+        from: "ses_9".into(),
+        mark: None,
+    }
+}
+
 #[test]
 fn a_model_that_is_gone_is_said_and_a_conversation_that_is_gone_is_lost() {
     let mut reader = Reader::new(
@@ -112,17 +119,14 @@ fn a_model_that_is_gone_is_said_and_a_conversation_that_is_gone_is_lost() {
     assert!(matches!(&reader.read(READY)[..], [Event::Failed(why)] if why.contains("a/sumiu")));
 
     let broken = r#"{"id":2,"error":{"code":-32603,"message":"Internal error","data":{}}}"#;
-    for (start, method) in [
-        (Start::Resume, "session/resume"),
-        (Start::Fork("ses_9".into()), "session/fork"),
-    ] {
+    for (start, method) in [(Start::Resume, "session/resume"), (fork(), "session/fork")] {
         let mut reader = Reader::new(opening(start), Vec::new());
         reader.read(ABLE);
         let sent = reader.replies().pop().unwrap();
         assert_eq!(sent["method"], method);
         assert_eq!(reader.read(broken), [Event::Lost]);
     }
-    let mut reader = Reader::new(opening(Start::Fork("ses_9".into())), Vec::new());
+    let mut reader = Reader::new(opening(fork()), Vec::new());
     let unable = r#"{"id":1,"result":{"agentCapabilities":{}}}"#;
     assert_eq!(reader.read(unable), [Event::Lost]);
 }

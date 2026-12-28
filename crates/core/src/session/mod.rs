@@ -6,6 +6,7 @@ mod origin;
 mod outcome;
 mod recall;
 mod topic;
+mod trunk;
 mod turn;
 
 use std::collections::VecDeque;
@@ -22,6 +23,7 @@ pub use origin::Origin;
 pub use outcome::Outcome;
 pub use recall::recall;
 pub use topic::{Topic, topics};
+pub use trunk::Trunk;
 pub use turn::{Turn, Voice};
 
 const NAME: usize = 80;
@@ -236,6 +238,12 @@ impl Session {
             Event::Step(step) => {
                 self.equip(&step);
                 self.advance(step);
+            }
+            Event::Mark(mark) => {
+                let last = self.turns.last_mut();
+                if let Some(turn) = last.filter(|turn| turn.voice == Voice::Agent) {
+                    turn.mark = Some(mark);
+                }
             }
             Event::Ask(ask) if self.waiting() => self.asks.push_back(ask),
             Event::Ask(ask) => self.state = State::Waiting(ask),

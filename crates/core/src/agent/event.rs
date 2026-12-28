@@ -9,6 +9,7 @@ pub enum Event {
     Call(Call),
     Errand(String, News),
     Woke,
+    Mark(String),
     Used(u64),
     Room(u64),
     Done,

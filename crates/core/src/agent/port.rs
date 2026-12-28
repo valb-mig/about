@@ -10,7 +10,7 @@ pub type Sink = Box<dyn Fn(Event) + Send>;
 pub enum Start {
     New,
     Resume,
-    Fork(String),
+    Fork { from: String, mark: Option<String> },
 }
 
 #[derive(Clone, Debug)]

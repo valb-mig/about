@@ -47,17 +47,18 @@ impl Sheet {
         let look = self.looker(cx);
         let fresh = self.fresh_from;
         let latest = self.latest();
-        let entries = topic.turns.iter().map(|index| {
+        let entries = topic.turns.iter().flat_map(|index| {
             let turn = &self.session.turns()[*index];
+            let forker = self.forker(*index, cx);
             let body = match &self.replies[*index] {
                 Some(reply) => {
                     let face = self.face(turn.agent.as_deref());
                     let (engine, tools) = (turn.engine.as_ref(), &turn.tools);
                     let (aside, index) = (self.aside(*index, cx), *index);
                     let sheet = cx.entity();
-                    turn::agent(&face, engine, tools, aside, reply).pt_8().when(
-                        index == latest,
-                        |this| {
+                    turn::agent(index, &face, engine, tools, aside, reply, forker.clone())
+                        .pt_8()
+                        .when(index == latest, |this| {
                             this.on_prepaint(move |bounds, _, cx| {
                                 cx.defer(move |cx| {
                                     sheet.update(cx, |sheet, cx| {
@@ -65,8 +66,7 @@ impl Sheet {
                                     });
                                 });
                             })
-                        },
-                    )
+                        })
                 }
                 None => turn::user(*index, &turn.text).when(*index != first, |this| this.pt_10()),
             };
@@ -74,12 +74,14 @@ impl Sheet {
             let body = body.when(!pictures.is_empty(), |this| {
                 this.child(Files::new("picture", pictures, look.clone()).gallery())
             });
-            let entry = turn::menu(*index, body, &turn.text, asker.clone());
-            if *index >= fresh {
+            let entry = turn::menu(*index, body, &turn.text, asker.clone(), forker);
+            let entry = if *index >= fresh {
                 ui::rise(("turn-in", *index), entry)
             } else {
                 entry.into_any_element()
-            }
+            };
+            let stem = self.stem(*index, cx).map(Div::into_any_element);
+            [entry].into_iter().chain(stem)
         });
         let entries = entries.collect::<Vec<_>>();
         let activity = newest.then(|| self.activity(cx)).flatten();

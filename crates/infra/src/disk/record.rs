@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use about_core::agent::{Effort, Engine, Load, Mode, Step, Tuning};
 use about_core::context::{Context, Known, Proposal};
 use about_core::profile::Profile;
-use about_core::session::{Head, Link, Origin, Queued, Turn, Voice};
+use about_core::session::{Head, Link, Origin, Queued, Trunk, Turn, Voice};
 use about_core::thread::{Folder, Thread};
 use about_core::tone::Tone;
 use serde::{Deserialize, Serialize};
@@ -86,6 +86,8 @@ pub struct HeadRecord {
     #[serde(skip_serializing_if = "Option::is_none")]
     origin: Option<OriginRecord>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    trunk: Option<TrunkRecord>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     after: Option<Uuid>,
     #[serde(skip_serializing_if = "Option::is_none")]
     load: Option<LoadRecord>,
@@ -133,6 +135,15 @@ struct OriginRecord {
 }
 
 #[derive(Deserialize, Serialize)]
+struct TrunkRecord {
+    session: Uuid,
+    title: String,
+    turns: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    mark: Option<String>,
+}
+
+#[derive(Deserialize, Serialize)]
 struct ExcerptRecord {
     voice: VoiceRecord,
     text: String,
@@ -156,6 +167,8 @@ pub struct TurnRecord {
     effort: Option<EffortRecord>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     tools: Vec<ToolRecord>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    mark: Option<String>,
 }
 
 #[derive(Clone, Copy, Deserialize, Serialize)]
@@ -250,6 +263,12 @@ impl HeadRecord {
                 passage: origin.passage,
                 link: link(origin.agent, origin.by),
             }),
+            trunk: self.trunk.map(|trunk| Trunk {
+                session: trunk.session,
+                title: trunk.title,
+                turns: trunk.turns,
+                mark: trunk.mark,
+            }),
             after: self.after,
             load: self.load.map_or_else(Load::default, |load| Load {
                 used: load.used,
@@ -304,6 +323,12 @@ impl From<&Head> for HeadRecord {
                 agent: origin.link.as_ref().map(|link| link.id.clone()),
                 by: by(origin.link.as_ref()),
             }),
+            trunk: head.trunk.as_ref().map(|trunk| TrunkRecord {
+                session: trunk.session,
+                title: trunk.title.clone(),
+                turns: trunk.turns,
+                mark: trunk.mark.clone(),
+            }),
             after: head.after,
             load: (head.load != Load::default()).then_some(LoadRecord {
                 used: head.load.used,
@@ -341,6 +366,7 @@ impl TurnRecord {
             agent: self.agent.or(author),
             engine: self.model.map(|model| Engine { model, effort }),
             tools: self.tools.into_iter().map(Step::from).collect(),
+            mark: self.mark,
         }
     }
 }
@@ -360,6 +386,7 @@ impl From<&Turn> for TurnRecord {
                 .as_ref()
                 .and_then(|engine| engine.effort.map(Into::into)),
             tools: turn.tools.iter().filter_map(ToolRecord::of).collect(),
+            mark: turn.mark.clone(),
         }
     }
 }

@@ -13,7 +13,7 @@ use about_core::image::{captioned, mentions};
 use about_core::place::linked;
 use about_core::profile::Profile;
 use about_core::session::{
-    Errand, Head, Link, Origin, Session, State, Topic, Voice, recall, topics,
+    Errand, Head, Link, Origin, Session, State, Topic, Turn, Voice, recall, topics,
 };
 use about_core::store::{Place, Store};
 use about_core::thread::Thread;
@@ -60,6 +60,8 @@ pub enum Noted {
     Judged(Uuid, Verdict),
     Branch(Uuid, String),
     Migrate,
+    Fork(usize),
+    Trunk,
     Look(Vec<PathBuf>, usize),
     Detach(PathBuf),
     Changed,
@@ -105,6 +107,7 @@ pub struct Sheet {
     home: PathBuf,
     place: Place,
     head: Head,
+    pub trunk: Option<String>,
     saved: usize,
     shared: Vec<PathBuf>,
     attached: Attached,
@@ -191,6 +194,7 @@ impl Sheet {
             holding: None,
             place,
             head,
+            trunk: None,
             loss,
             focus: cx.focus_handle(),
             compose,
@@ -213,6 +217,9 @@ impl Sheet {
             reading: HashSet::new(),
             _typing: typing,
         };
+        if sheet.head.trunk.is_some() && sheet.head.root().is_none() {
+            sheet.news.push(recall(sheet.session.turns(), ""));
+        }
         sheet.settle(thread);
         sheet.mirror(cx);
         sheet.fresh_from = sheet.session.turns().len();
@@ -292,6 +299,10 @@ impl Sheet {
     pub(super) fn drafted(&self, topic: Uuid, cx: &App) -> bool {
         let answer = self.answers.get(&topic);
         answer.is_some_and(|answer| !blank(&answer.input, cx))
+    }
+
+    pub fn settled(&self) -> &[Turn] {
+        self.session.settled()
     }
 
     pub fn state(&self) -> &State {
@@ -636,7 +647,14 @@ impl Sheet {
         let brief = Brief {
             start: match (&known, origin) {
                 (Some(_), _) => Start::Resume,
-                (None, Some(from)) => Start::Fork(from),
+                (None, Some(from)) => Start::Fork {
+                    from,
+                    mark: self
+                        .head
+                        .trunk
+                        .as_ref()
+                        .and_then(|trunk| trunk.mark.clone()),
+                },
                 (None, None) => Start::New,
             },
             session: known.clone().unwrap_or_else(|| Uuid::now_v7().to_string()),
@@ -802,7 +820,11 @@ impl Sheet {
     }
 
     pub fn branches(&self) -> bool {
-        self.head.root().is_some() && self.head.origin.is_none()
+        let root = match self.head.trunk {
+            Some(_) => self.head.link.as_ref(),
+            None => self.head.root(),
+        };
+        root.is_some() && self.head.origin.is_none()
     }
 
     pub(super) fn draft(&self, topic: Option<Uuid>) -> String {

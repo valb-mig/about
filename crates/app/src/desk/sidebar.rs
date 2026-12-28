@@ -6,6 +6,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use uuid::Uuid;
 
+use super::fork::glyph;
 use super::scope::Scope;
 use super::spot::Spot;
 use super::{Desk, SESSION, SIDEBAR, Sign, THREAD};
@@ -138,7 +139,9 @@ impl Desk {
             .iter()
             .map(|id| {
                 let sign = self.sign(*id, cx);
-                let row = self.branch(Spot::Session(thread, *id), Glyph::Session, None, sign, cx);
+                let head = self.library.head(thread, *id);
+                let glyph = head.map_or(Glyph::Session, glyph);
+                let row = self.branch(Spot::Session(thread, *id), glyph, None, sign, cx);
                 let shelf = self.library.shelf(thread);
                 let inside = shelf.into_iter().flat_map(|shelf| shelf.branches(*id));
                 let inside = inside.map(|head| {

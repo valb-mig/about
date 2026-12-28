@@ -14,7 +14,7 @@ use super::reader::step;
 use super::wire::Block;
 
 const HUMAN: &str = "human";
-const SYNTHETIC: &str = "<synthetic>";
+pub const SYNTHETIC: &str = "<synthetic>";
 const COMMAND: &str = "<command-name>";
 const OWN: &str = "[about]";
 const PICTURE: &str = "[imagem]";
@@ -152,6 +152,7 @@ impl Exchange {
                         reply.text.push_str("\n\n");
                     }
                     reply.text.push_str(text.trim());
+                    reply.mark.clone_from(&record.uuid);
                 }
                 Block::ToolUse { name, input } => {
                     if let Some(step) = Some(step(&name, &input)).filter(Step::tool) {

@@ -16,7 +16,7 @@ struct Kit {
     uses: Vec<String>,
 }
 
-pub fn header(author: Div, tools: &[Step]) -> Div {
+pub fn header(author: Div, tools: &[Step], fork: Option<Div>) -> Div {
     let kits = kits(tools).into_iter().enumerate();
     div()
         .w_full()
@@ -29,8 +29,10 @@ pub fn header(author: Div, tools: &[Step]) -> Div {
             div()
                 .flex()
                 .flex_wrap()
+                .items_center()
                 .justify_end()
                 .gap_x_3()
+                .children(fork)
                 .children(kits.map(|(index, kit)| badge(index, kit))),
         )
 }

@@ -50,6 +50,7 @@ pub trait Store {
     fn save_context(&self, place: Place, context: &Context) -> Kept<()>;
     fn paste_image(&self, place: Place, session: Uuid, kind: &str, bytes: &[u8]) -> Kept<PathBuf>;
     fn keep_image(&self, place: Place, session: Uuid, image: &Path) -> Kept<PathBuf>;
+    fn copy_image(&self, place: Place, session: Uuid, image: &Path) -> Kept<PathBuf>;
     fn append(&self, place: Place, session: Uuid, turns: &[Turn]) -> Kept<()>;
 
     fn save_draft(&self, place: Place, session: Uuid, topic: Option<Uuid>, text: &str) -> Kept<()>;

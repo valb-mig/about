@@ -205,8 +205,8 @@ impl Reader {
             Start::New => ("session/new", None),
             Start::Resume if has("resume") => ("session/resume", Some(own)),
             Start::Resume if load => ("session/load", Some(own)),
-            Start::Fork(id) if has("fork") => ("session/fork", Some(id)),
-            Start::Resume | Start::Fork(_) => return vec![Event::Lost],
+            Start::Fork { from, mark: None } if has("fork") => ("session/fork", Some(from)),
+            Start::Resume | Start::Fork { .. } => return vec![Event::Lost],
         };
         let from = from.map(String::as_str);
         let params = wire::opening(from, &self.opening.folder, &self.servers);
@@ -220,7 +220,7 @@ impl Reader {
         if let Some(error) = error {
             return vec![match start {
                 Start::New => Event::Failed(wire::fault(error)),
-                Start::Resume | Start::Fork(_) => Event::Lost,
+                Start::Resume | Start::Fork { .. } => Event::Lost,
             }];
         }
         self.session = match (result["sessionId"].as_str(), start) {
