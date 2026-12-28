@@ -1,7 +1,7 @@
 use std::ops::Not;
 use std::path::PathBuf;
 
-use about_core::agent::{Effort, Mode, Step, Tuning};
+use about_core::agent::{Effort, Engine, Mode, Step, Tuning};
 use about_core::context::{Context, Known, Proposal};
 use about_core::profile::Profile;
 use about_core::session::{Head, Link, Origin, Queued, Turn, Voice};
@@ -133,6 +133,10 @@ pub struct TurnRecord {
     at: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     agent: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    model: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    effort: Option<EffortRecord>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     tools: Vec<ToolRecord>,
 }
@@ -298,12 +302,14 @@ impl TurnRecord {
         let voice = Voice::from(self.voice);
         let author = (voice == Voice::Agent).then(first);
         let follows = last.filter(|_| voice == Voice::Agent);
+        let effort = self.effort.map(Into::into);
         Turn {
             topic: self.topic.or(follows).unwrap_or(own),
             voice,
             text: self.text,
             at: self.at,
             agent: self.agent.or(author),
+            engine: self.model.map(|model| Engine { model, effort }),
             tools: self.tools.into_iter().map(Step::from).collect(),
         }
     }
@@ -317,6 +323,11 @@ impl From<&Turn> for TurnRecord {
             text: turn.text.clone(),
             at: turn.at,
             agent: turn.agent.clone(),
+            model: turn.engine.as_ref().map(|engine| engine.model.clone()),
+            effort: turn
+                .engine
+                .as_ref()
+                .and_then(|engine| engine.effort.map(Into::into)),
             tools: turn.tools.iter().filter_map(ToolRecord::of).collect(),
         }
     }

@@ -578,7 +578,7 @@ impl Sheet {
                 sender.try_send(event).ok();
             });
             self.talk = Some(self.agent().open(&brief, sink)?);
-            self.session.lead(&brief.tuning.agent);
+            self.session.lead(&brief.tuning);
             self.fresh = known.is_none().then(|| brief.session.clone());
             self.opened = Some(brief);
             self.listen = Some(cx.spawn(async move |sheet, cx| {

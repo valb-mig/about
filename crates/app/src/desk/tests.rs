@@ -8,8 +8,8 @@ use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
 
 use about_core::agent::{
-    Agent, Ask, Brief, Call, Crew, End, Event, Face, Fault, Kind, Mode, News, Offer, Sink, Skin,
-    Start, Step, Talk, Tool, Tuning,
+    Agent, Ask, Brief, Call, Crew, Effort, End, Engine, Event, Face, Fault, Kind, Mode, News,
+    Offer, Sink, Skin, Start, Step, Talk, Tool, Tuning,
 };
 use about_core::archive::{Archive, Past};
 use about_core::context::Context as Note;
@@ -3015,4 +3015,41 @@ fn the_arrows_glide_and_stay_where_they_stop(cx: &mut TestAppContext) {
     pour(&mut desk);
     wait(&mut desk, 30);
     assert_eq!(desk.top(entry), end);
+}
+
+#[gpui_kit::test]
+fn each_reply_keeps_the_model_that_wrote_it(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("um");
+    assert!(desk.shows("engine"));
+    desk.say(Event::Text("primeira".into()));
+    desk.say(Event::Done);
+    let (place, session) = (desk.place(), desk.at().id());
+    desk.sheet(|sheet, cx| {
+        let tuning = Tuning {
+            model: "two".into(),
+            effort: Some(Effort::High),
+            ..sheet.tuning().clone()
+        };
+        sheet.tune(tuning, cx);
+    });
+    desk.write("dois");
+    desk.say(Event::Text("segunda".into()));
+    desk.say(Event::Done);
+    let turns = Disk::new(&room.0).turns(place, session).unwrap();
+    let engines = turns.into_iter().map(|turn| turn.engine);
+    let engine = |model: &str, effort| {
+        Some(Engine {
+            model: model.into(),
+            effort,
+        })
+    };
+    let kept = [
+        None,
+        engine("one", None),
+        None,
+        engine("two", Some(Effort::High)),
+    ];
+    assert_eq!(engines.collect::<Vec<_>>(), kept);
 }

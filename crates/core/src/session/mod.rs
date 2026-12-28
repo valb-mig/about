@@ -11,7 +11,7 @@ use std::collections::VecDeque;
 
 use uuid::Uuid;
 
-use crate::agent::{Ask, End, Event, Kind, News, Step};
+use crate::agent::{Ask, End, Engine, Event, Kind, News, Step, Tuning};
 
 pub use errand::Errand;
 pub use head::Head;
@@ -54,6 +54,7 @@ pub struct Session {
     left: Vec<Uuid>,
     tools: Vec<Step>,
     agent: Option<String>,
+    engine: Option<Engine>,
 }
 
 impl Session {
@@ -77,8 +78,13 @@ impl Session {
         self.agent.as_deref()
     }
 
-    pub fn lead(&mut self, agent: &str) {
-        self.agent = Some(agent.to_owned());
+    pub fn engine(&self) -> Option<&Engine> {
+        self.engine.as_ref()
+    }
+
+    pub fn lead(&mut self, tuning: &Tuning) {
+        self.agent = Some(tuning.agent.clone());
+        self.engine = Some(tuning.engine());
     }
 
     pub fn turns(&self) -> &[Turn] {
@@ -402,6 +408,7 @@ impl Session {
             let mut turn = Turn::new(topic, Voice::Agent, String::new());
             turn.tools = std::mem::take(&mut self.tools);
             turn.agent.clone_from(&self.agent);
+            turn.engine.clone_from(&self.engine);
             self.turns.push(turn);
         }
         let last = self.turns.len() - 1;

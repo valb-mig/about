@@ -367,4 +367,5 @@ fn what_was_written_before_agents_could_be_chosen_belongs_to_the_first() {
     let turns = room.disk().turns(place, session).unwrap();
     let agents = turns.iter().map(|turn| turn.agent.as_deref());
     assert_eq!(agents.collect::<Vec<_>>(), [None, Some("claude")]);
+    assert!(turns.iter().all(|turn| turn.engine.is_none()));
 }

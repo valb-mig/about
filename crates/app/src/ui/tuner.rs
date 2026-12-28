@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use about_core::agent::{Crew, Effort, Mode, Offer, Tuning};
+use about_core::agent::{Crew, Effort, Engine, Mode, Offer, Tuning};
 use gpui_kit::component::radio::{Radio, RadioGroup};
 use gpui_kit::component::tab::{Tab, TabBar};
 use gpui_kit::component::{Icon, Sizable as _, StyledExt as _};
@@ -145,12 +145,12 @@ fn models(offer: &Offer, tuning: &Tuning, change: Change) -> AnyElement {
         .into_any_element()
 }
 
-pub fn summary(tuning: &Tuning) -> String {
-    let level = tuning
+pub fn summary(engine: &Engine) -> String {
+    let level = engine
         .effort
         .map(|level| format!(", {}", effort(level).to_lowercase()))
         .unwrap_or_default();
-    format!("{}{level}", title(&tuning.model))
+    format!("{}{level}", title(&engine.model))
 }
 
 pub fn mode(mode: Mode) -> &'static str {

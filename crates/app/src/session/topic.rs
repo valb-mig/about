@@ -51,7 +51,7 @@ impl Sheet {
             let body = match &self.replies[*index] {
                 Some(reply) => {
                     let face = self.face(turn.agent.as_deref());
-                    turn::agent(&face, &turn.tools, reply).pt_8()
+                    turn::agent(&face, turn.engine.as_ref(), &turn.tools, reply).pt_8()
                 }
                 None => turn::user(*index, &turn.text).when(*index != first, |this| this.pt_10()),
             };

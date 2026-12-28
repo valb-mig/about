@@ -24,6 +24,21 @@ pub struct Tuning {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Engine {
+    pub model: String,
+    pub effort: Option<Effort>,
+}
+
+impl Tuning {
+    pub fn engine(&self) -> Engine {
+        Engine {
+            model: self.model.clone(),
+            effort: self.effort,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Offer {
     pub models: Vec<String>,
     pub efforts: Vec<Effort>,

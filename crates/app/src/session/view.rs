@@ -180,7 +180,7 @@ impl Sheet {
             div().pt_4().child(doing)
         } else {
             turn::entry(header(
-                ui::agent(&self.face(self.session.agent())),
+                ui::agent(&self.face(self.session.agent()), self.session.engine()),
                 self.session.tools(),
             ))
             .pt_8()
@@ -343,7 +343,7 @@ impl Sheet {
                         .items_center()
                         .gap_2()
                         .child(ui::emblem(&self.agent().face()))
-                        .child(ui::summary(&self.tuning))
+                        .child(ui::summary(&self.tuning.engine()))
                         .child(
                             div()
                                 .font_normal()

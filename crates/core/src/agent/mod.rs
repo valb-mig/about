@@ -12,4 +12,4 @@ pub use event::{Ask, Call, Event, Tool};
 pub use face::{Face, Skin};
 pub use port::{Agent, Brief, Fault, Sink, Start, Talk};
 pub use step::Step;
-pub use tuning::{Effort, Mode, Offer, Tuning};
+pub use tuning::{Effort, Engine, Mode, Offer, Tuning};

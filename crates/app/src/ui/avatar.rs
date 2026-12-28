@@ -1,9 +1,10 @@
-use about_core::agent::Face;
+use about_core::agent::{Engine, Face};
 use about_infra::os;
 use gpui_kit::component::{Icon, StyledExt as _};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
+use super::summary;
 use crate::theme;
 
 pub const FACE: f32 = 28.;
@@ -46,11 +47,20 @@ fn name() -> String {
     os::user().unwrap_or_else(|| "você".to_owned())
 }
 
-pub fn agent(face: &Face) -> Div {
+pub fn agent(face: &Face, engine: Option<&Engine>) -> Div {
     author(
         circle(theme::skin(face).wash).child(emblem(face)),
         face.name,
     )
+    .children(engine.map(|engine| {
+        div()
+            .id("engine")
+            .test_support()
+            .text_size(theme::size(12.))
+            .font_normal()
+            .text_color(rgb(theme::palette().faded))
+            .child(summary(engine))
+    }))
 }
 
 pub fn emblem(face: &Face) -> Icon {

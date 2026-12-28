@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use about_core::agent::{Face, Step};
+use about_core::agent::{Engine, Face, Step};
 use about_core::place::target;
 use gpui_kit::base::{SelectableText, TextSelection};
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
@@ -18,8 +18,13 @@ pub fn user(index: usize, text: &str) -> Div {
     )
 }
 
-pub fn agent(face: &Face, tools: &[Step], reply: &Entity<TextViewState>) -> Div {
-    entry(header(ui::agent(face), tools)).child(ui::prose(
+pub fn agent(
+    face: &Face,
+    engine: Option<&Engine>,
+    tools: &[Step],
+    reply: &Entity<TextViewState>,
+) -> Div {
+    entry(header(ui::agent(face, engine), tools)).child(ui::prose(
         TextView::new(reply).stream_fade(true),
         theme::size(17.),
     ))
