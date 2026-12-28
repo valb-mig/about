@@ -1,7 +1,8 @@
+use std::collections::BTreeMap;
 use std::ops::Not;
 use std::path::PathBuf;
 
-use about_core::agent::{Effort, Engine, Mode, Step, Tuning};
+use about_core::agent::{Effort, Engine, Load, Mode, Step, Tuning};
 use about_core::context::{Context, Known, Proposal};
 use about_core::profile::Profile;
 use about_core::session::{Head, Link, Origin, Queued, Turn, Voice};
@@ -84,6 +85,10 @@ pub struct HeadRecord {
     excerpt: Option<ExcerptRecord>,
     #[serde(skip_serializing_if = "Option::is_none")]
     origin: Option<OriginRecord>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    after: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    load: Option<LoadRecord>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     known: Vec<KnownRecord>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -98,6 +103,16 @@ struct QueuedRecord {
     #[serde(default = "Uuid::now_v7")]
     topic: Uuid,
 }
+
+#[derive(Deserialize, Serialize)]
+struct LoadRecord {
+    used: u64,
+    size: u64,
+    #[serde(default, skip_serializing_if = "Not::not")]
+    full: bool,
+}
+
+pub type Rooms = BTreeMap<String, BTreeMap<String, u64>>;
 
 #[derive(Deserialize, Serialize)]
 struct SeedRecord {
@@ -235,6 +250,12 @@ impl HeadRecord {
                 passage: origin.passage,
                 link: link(origin.agent, origin.by),
             }),
+            after: self.after,
+            load: self.load.map_or_else(Load::default, |load| Load {
+                used: load.used,
+                size: load.size,
+                full: load.full,
+            }),
             link: link(self.agent, self.by),
             seed: self.seed.map(|seed| Link {
                 agent: seed.by,
@@ -282,6 +303,12 @@ impl From<&Head> for HeadRecord {
                 passage: origin.passage.clone(),
                 agent: origin.link.as_ref().map(|link| link.id.clone()),
                 by: by(origin.link.as_ref()),
+            }),
+            after: head.after,
+            load: (head.load != Load::default()).then_some(LoadRecord {
+                used: head.load.used,
+                size: head.load.size,
+                full: head.load.full,
             }),
             excerpt: head.excerpt.as_ref().map(|(voice, text)| ExcerptRecord {
                 voice: (*voice).into(),

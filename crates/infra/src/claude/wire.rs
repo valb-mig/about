@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -28,6 +30,8 @@ pub enum Line {
         errors: Vec<String>,
         #[serde(default)]
         terminal_reason: String,
+        #[serde(default, rename = "modelUsage")]
+        models: HashMap<String, Model>,
     },
     #[serde(other)]
     Other,
@@ -62,6 +66,13 @@ pub enum System {
 #[derive(Debug, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Stream {
+    MessageStart {
+        message: Opening,
+    },
+    MessageDelta {
+        #[serde(default)]
+        usage: Usage,
+    },
     ContentBlockStart {
         content_block: Block,
     },
@@ -80,6 +91,37 @@ pub enum Delta {
     },
     #[serde(other)]
     Other,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Model {
+    #[serde(default)]
+    pub context_window: u64,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Opening {
+    #[serde(default)]
+    pub model: String,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct Usage {
+    input_tokens: u64,
+    cache_creation_input_tokens: u64,
+    cache_read_input_tokens: u64,
+    output_tokens: u64,
+}
+
+impl Usage {
+    pub fn total(&self) -> u64 {
+        self.input_tokens
+            + self.cache_creation_input_tokens
+            + self.cache_read_input_tokens
+            + self.output_tokens
+    }
 }
 
 #[derive(Debug, Deserialize)]

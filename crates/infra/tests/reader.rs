@@ -54,13 +54,27 @@ fn results_tell_how_the_turn_ended() {
     let done = r#"{"type":"result","subtype":"success","is_error":false,"result":"ok","terminal_reason":"completed"}"#;
     let stopped = r#"{"type":"result","subtype":"error_during_execution","is_error":true,"terminal_reason":"aborted_streaming"}"#;
     let failed = r#"{"type":"result","subtype":"success","is_error":true,"result":"sem login"}"#;
+    let full = r#"{"type":"result","subtype":"success","is_error":true,"result":"Prompt is too long","terminal_reason":"blocking_limit"}"#;
     assert_eq!(
-        read(&[done, stopped, failed]),
+        read(&[done, stopped, failed, full]),
         [
             Event::Done,
             Event::Stopped,
-            Event::Failed("sem login".into())
+            Event::Failed("sem login".into()),
+            Event::Full
         ]
+    );
+}
+
+#[test]
+fn the_context_is_measured_by_the_model_that_answers() {
+    let start = r#"{"type":"stream_event","parent_tool_use_id":null,"event":{"type":"message_start","message":{"model":"claude-haiku-5-5"}}}"#;
+    let delta = r#"{"type":"stream_event","parent_tool_use_id":null,"event":{"type":"message_delta","usage":{"input_tokens":2,"cache_creation_input_tokens":10,"cache_read_input_tokens":100,"output_tokens":8}}}"#;
+    let done = r#"{"type":"result","is_error":false,"result":"ok","modelUsage":{"claude-haiku-5-5":{"contextWindow":200},"claude-opus-5-6":{"contextWindow":1000}}}"#;
+    let inner = delta.replace("null", r#""toolu_1""#);
+    assert_eq!(
+        read(&[start, delta, &inner, done]),
+        [Event::Used(120), Event::Room(200), Event::Done]
     );
 }
 

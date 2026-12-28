@@ -28,6 +28,7 @@ flowchart LR
 ~/.local/share/about/
 ├── current                   último perfil usado
 ├── zoom                      tamanho do texto, em porcentagem
+├── rooms.toml                tamanho da janela de contexto de cada modelo, por agente
 ├── lock, socket              dizem que há um about aberto e recebem a pasta ou a mensagem de quem chega depois
 ├── codes                     número das threads: a linha 10 tem o id da thread 10
 ├── profiles/<uuid>/

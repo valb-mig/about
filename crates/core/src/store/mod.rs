@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 
 use uuid::Uuid;
 
+use crate::agent::Tuning;
 use crate::context::Context;
 use crate::profile::Profile;
 use crate::session::{Head, Turn};
@@ -29,6 +30,7 @@ pub trait Store {
     fn zoom(&self) -> Option<u16>;
     fn tone(&self) -> Tone;
     fn glass(&self) -> Option<u8>;
+    fn room(&self, tuning: &Tuning) -> Option<u64>;
     fn threads(&self, profile: Uuid) -> Kept<Vec<Thread>>;
     fn sessions(&self, place: Place) -> Kept<Vec<Head>>;
     fn contexts(&self, place: Place) -> Kept<Vec<Context>>;
@@ -42,6 +44,7 @@ pub trait Store {
     fn save_zoom(&self, zoom: u16) -> Kept<()>;
     fn save_tone(&self, tone: Tone) -> Kept<()>;
     fn save_glass(&self, glass: u8) -> Kept<()>;
+    fn save_room(&self, tuning: &Tuning, size: u64) -> Kept<()>;
     fn save_thread(&self, profile: Uuid, thread: &Thread) -> Kept<()>;
     fn save_session(&self, place: Place, head: &Head) -> Kept<()>;
     fn save_context(&self, place: Place, context: &Context) -> Kept<()>;

@@ -284,6 +284,11 @@ impl Reader {
     }
 
     fn update(&mut self, update: &Value) -> Vec<Event> {
+        if update["sessionUpdate"] == "usage_update" {
+            let used = update["used"].as_u64().map(Event::Used);
+            let room = update["size"].as_u64().map(Event::Room);
+            return used.into_iter().chain(room).collect();
+        }
         if self.prompt.is_none() || self.stopping {
             return Vec::new();
         }

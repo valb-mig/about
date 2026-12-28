@@ -19,10 +19,12 @@ const INNER: [&str; 6] = [
     "TaskGet",
 ];
 const LOST: &str = "No conversation found";
+const FULL: &str = "Prompt is too long";
 
 #[derive(Default)]
 pub struct Reader {
     spoke: bool,
+    model: String,
     asks: HashMap<String, Pending>,
     errands: HashMap<String, String>,
     calls: HashMap<String, Value>,
@@ -114,16 +116,24 @@ impl Reader {
                 result,
                 errors,
                 terminal_reason,
+                models,
             } => {
                 self.spoke = false;
                 self.asks.retain(|_, ask| ask.errand.is_some());
-                vec![match is_error {
+                let own = models
+                    .iter()
+                    .filter(|(name, _)| name.starts_with(&self.model));
+                let room = own.map(|(_, model)| model.context_window).max();
+                let room = room.filter(|room| *room > 0).map(Event::Room);
+                let end = match is_error {
                     _ if terminal_reason.starts_with("aborted") => Event::Stopped,
                     true if errors.iter().any(|error| error.contains(LOST)) => Event::Lost,
+                    true if result.starts_with(FULL) => Event::Full,
                     true if result.is_empty() => Event::Failed(errors.join("\n")),
                     true => Event::Failed(result),
                     false => Event::Done,
-                }]
+                };
+                room.into_iter().chain([end]).collect()
             }
             _ => Vec::new(),
         }
@@ -197,6 +207,13 @@ impl Reader {
 
     fn stream(&mut self, event: Stream) -> Option<Event> {
         match event {
+            Stream::MessageStart { message } => {
+                self.model = message.model;
+                None
+            }
+            Stream::MessageDelta { usage } => Some(usage.total())
+                .filter(|used| *used > 0)
+                .map(Event::Used),
             Stream::ContentBlockStart {
                 content_block: Block::Text { .. },
             } if self.spoke => Some(Event::Text("\n\n".to_owned())),

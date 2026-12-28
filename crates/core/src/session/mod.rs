@@ -25,6 +25,7 @@ pub use topic::{Topic, topics};
 pub use turn::{Turn, Voice};
 
 const NAME: usize = 80;
+const FULL: &str = "A conversa com o agente encheu";
 const PROCEED: &str = "Continue de onde parou.";
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -217,7 +218,10 @@ impl Session {
         if matches!(event, Event::Closed | Event::Lost) {
             self.cut();
         }
-        let ending = matches!(event, Event::Done | Event::Stopped | Event::Failed(_));
+        let ending = matches!(
+            event,
+            Event::Done | Event::Stopped | Event::Full | Event::Failed(_)
+        );
         if ending || matches!(event, Event::Closed | Event::Lost) {
             self.asks.clear();
         }
@@ -236,10 +240,19 @@ impl Session {
             Event::Ask(ask) if self.waiting() => self.asks.push_back(ask),
             Event::Ask(ask) => self.state = State::Waiting(ask),
             Event::Done => return self.next(),
-            Event::Named(_) | Event::Call(_) | Event::Errand(..) | Event::Woke => {}
+            Event::Named(_)
+            | Event::Call(_)
+            | Event::Errand(..)
+            | Event::Woke
+            | Event::Used(_)
+            | Event::Room(_) => {}
             Event::Stopped if std::mem::take(&mut self.pausing) => self.state = State::Paused,
             Event::Stopped => self.state = State::Idle,
             Event::Lost => return self.again(),
+            Event::Full => {
+                self.fault = Some(FULL.to_owned());
+                self.halt();
+            }
             Event::Failed(why) => self.fail(why),
             Event::Closed => self.fail("o agente fechou a conversa".to_owned()),
         }

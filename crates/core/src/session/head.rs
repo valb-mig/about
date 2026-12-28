@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use uuid::Uuid;
 
 use super::{Link, Origin, Queued, Turn, Voice};
-use crate::agent::Tuning;
+use crate::agent::{Load, Tuning};
 use crate::archive::Past;
 use crate::context::Known;
 
@@ -18,6 +18,8 @@ pub struct Head {
     pub origin: Option<Origin>,
     pub link: Option<Link>,
     pub seed: Option<Link>,
+    pub after: Option<Uuid>,
+    pub load: Load,
     pub tuning: Option<Tuning>,
     pub attached: Vec<PathBuf>,
     pub hidden: Vec<PathBuf>,
@@ -39,6 +41,8 @@ impl Head {
             origin: None,
             link: None,
             seed: None,
+            after: None,
+            load: Load::default(),
             tuning: None,
             attached: Vec::new(),
             hidden: Vec::new(),
@@ -61,6 +65,18 @@ impl Head {
         };
         turns.iter().for_each(|turn| head.note(turn));
         head
+    }
+
+    pub fn next(&self) -> Self {
+        Self {
+            after: Some(self.id),
+            tuning: self.tuning.clone(),
+            attached: self.attached.clone(),
+            hidden: self.hidden.clone(),
+            warned: self.warned,
+            contexts: self.contexts.clone(),
+            ..Self::new(self.folder)
+        }
     }
 
     pub fn root(&self) -> Option<&Link> {

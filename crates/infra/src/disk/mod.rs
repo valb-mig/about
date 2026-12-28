@@ -8,6 +8,7 @@ use std::env;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use about_core::agent::Tuning;
 use about_core::context::Context;
 use about_core::post::Post;
 use about_core::profile::Profile;
@@ -21,13 +22,14 @@ use crate::os;
 
 pub use door::{Door, Entry, Line, Visit};
 pub use file::{files, loss, parent};
-use record::{HeadRecord, ProfileRecord, ProposalRecord, ThreadRecord, TurnRecord};
+use record::{HeadRecord, ProfileRecord, ProposalRecord, Rooms, ThreadRecord, TurnRecord};
 
 const CODES: &str = "codes";
 const CURRENT: &str = "current";
 const ZOOM: &str = "zoom";
 const TONE: &str = "tone";
 const GLASS: &str = "glass";
+const ROOMS: &str = "rooms.toml";
 const TEXT: &str = "context.md";
 const PROPOSAL: &str = "proposal.toml";
 const DRAFT: &str = "draft.md";
@@ -142,6 +144,11 @@ impl Store for Disk {
         file::text(&self.root.join(GLASS)).trim().parse().ok()
     }
 
+    fn room(&self, tuning: &Tuning) -> Option<u64> {
+        let rooms: Rooms = file::load(&self.root.join(ROOMS))?;
+        rooms.get(&tuning.agent)?.get(&tuning.model).copied()
+    }
+
     fn threads(&self, profile: Uuid) -> Kept<Vec<Thread>> {
         let found = file::list(&self.profile(profile).join("threads"))?;
         Ok(found
@@ -222,6 +229,17 @@ impl Store for Disk {
 
     fn save_glass(&self, glass: u8) -> Kept<()> {
         file::save(&self.root.join(GLASS), format!("{glass}\n"))
+    }
+
+    fn save_room(&self, tuning: &Tuning, size: u64) -> Kept<()> {
+        if self.room(tuning) == Some(size) {
+            return Ok(());
+        }
+        let path = self.root.join(ROOMS);
+        let mut rooms: Rooms = file::load(&path).unwrap_or_default();
+        let models = rooms.entry(tuning.agent.clone()).or_default();
+        models.insert(tuning.model.clone(), size);
+        file::store(&path, &rooms)
     }
 
     fn save_thread(&self, profile: Uuid, thread: &Thread) -> Kept<()> {
