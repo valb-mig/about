@@ -76,6 +76,8 @@ pub struct Desktop {
 pub struct Sheet {
     pub(super) session: Session,
     pub(super) replies: Vec<Option<Entity<TextViewState>>>,
+    pub(super) open: Option<usize>,
+    pub(super) asides: HashMap<usize, Entity<TextViewState>>,
     pub(super) pictures: Vec<Vec<PathBuf>>,
     pub(super) crew: Crew,
     pub(super) folder: PathBuf,
@@ -160,6 +162,8 @@ impl Sheet {
             saved: turns.len(),
             session: Session::restore(turns, head.queue.clone(), head.left.clone()),
             replies: Vec::new(),
+            open: None,
+            asides: HashMap::new(),
             pictures: Vec::new(),
             tuning,
             manner: profile.manner.clone(),
@@ -770,23 +774,44 @@ impl Sheet {
     }
 
     fn mirror(&mut self, cx: &mut Context<Self>) {
-        for turn in &self.session.turns()[self.replies.len()..] {
-            self.replies.push(match turn.voice {
-                Voice::User => None,
-                Voice::Agent => {
-                    let dressed = self.dress(&turn.text);
-                    Some(cx.new(|cx| TextViewState::markdown(&dressed, cx)))
-                }
+        let last = self.session.turns().len().checked_sub(1);
+        let open = last.filter(|_| self.session.speaking());
+        let before = std::mem::replace(&mut self.open, open);
+        for index in self.replies.len()..self.session.turns().len() {
+            let reply = (self.session.turns()[index].voice == Voice::Agent).then(|| {
+                let text = self.said(index);
+                cx.new(|cx| TextViewState::markdown(&text, cx))
             });
+            self.replies.push(reply);
         }
-        if let (Some(turn), Some(Some(reply))) = (self.session.turns().last(), self.replies.last())
-        {
-            let dressed = self.dress(&turn.text);
-            reply.update(cx, |reply, cx| reply.set_text(&dressed, cx));
+        for index in before.into_iter().chain(last) {
+            if let Some(reply) = &self.replies[index] {
+                let text = self.said(index);
+                reply.update(cx, |reply, cx| reply.set_text(&text, cx));
+            }
+        }
+        if let Some(index) = before.filter(|index| open != Some(*index)) {
+            self.trail.fold = self.trail.tail.take().map(|tail| (index, tail));
         }
         self.illustrate();
         self.arrange();
         self.keep(cx);
+    }
+
+    fn said(&self, index: usize) -> String {
+        let turn = &self.session.turns()[index];
+        self.dress(if self.open == Some(index) {
+            &turn.text
+        } else {
+            turn.answer()
+        })
+    }
+
+    pub(super) fn latest(&self) -> usize {
+        let mut turns = self.session.turns().iter();
+        turns
+            .rposition(|turn| turn.voice == Voice::Agent)
+            .unwrap_or_default()
     }
 
     fn illustrate(&mut self) {
@@ -819,7 +844,7 @@ impl Sheet {
             .find(|path| fits(path))
     }
 
-    fn dress(&self, text: &str) -> String {
+    pub(super) fn dress(&self, text: &str) -> String {
         linked(&captioned(text), |name| self.find(name, Path::exists))
     }
 

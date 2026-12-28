@@ -22,12 +22,15 @@ pub fn agent(
     face: &Face,
     engine: Option<&Engine>,
     tools: &[Step],
+    aside: Option<Div>,
     reply: &Entity<TextViewState>,
 ) -> Div {
-    entry(header(ui::agent(face, engine), tools)).child(ui::prose(
-        TextView::new(reply).stream_fade(true),
-        theme::size(17.),
-    ))
+    entry(header(ui::agent(face, engine), tools))
+        .children(aside)
+        .child(ui::prose(
+            TextView::new(reply).stream_fade(true),
+            theme::size(17.),
+        ))
 }
 
 pub type Asker = Rc<dyn Fn(String, &mut App)>;

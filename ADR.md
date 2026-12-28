@@ -209,3 +209,11 @@ A lista de sessões do próprio Claude Code (`ListAgents`) também fica escondid
 **Decision.** No Windows, o ícone mostra o conjunto das sessões abertas, igual em todas as janelas. A barra de progresso corre enquanto há alguém trabalhando e fica amarela se só resta sessão pausada. O selo mostra os pedidos de permissão ("?" para um, o número para mais) ou um ponto quando chegou resposta que o usuário não viu. O ícone pisca só com pedido novo. O `Fleet` calcula o estado (`flag`), e `infra/src/os/taskbar.rs` fala com a `ITaskbarList3` numa thread própria, para o Explorer nunca travar a janela. O selo é desenhado na hora, no tamanho que o DPI pede.
 
 **Consequences.** É o primeiro `unsafe` do projeto, restrito a esse arquivo. Pergunta escrita no meio da resposta conta como resposta nova, porque o about só reconhece como pedido o que o agente manda como permissão. O Windows não mostra o selo com os ícones pequenos. No Linux nada muda. O estado é reenviado sempre que a janela ganha ou perde o foco, o que cobre a janela recém-aberta e o Explorer reiniciado.
+
+## ADR-027: O que vem antes da resposta vira passo
+
+**Context.** O agente comenta o que faz entre um comando e outro. Durante o trabalho isso ajuda, mas depois a resposta ficava no fim de uma fila de parágrafos com o mesmo peso dela.
+
+**Decision.** Cada resposta grava onde um comando entrou no texto (`cuts`). Quando ela termina, o que veio antes do último comando vira uma linha só, com a primeira frase do último passo e a contagem, e abre com um clique (opção C da v6 do mocha). O texto continua inteiro no `log.jsonl`. Trecho com mais de 480 letras conta como resposta, com tudo que vem depois dele, para um plano ou uma explicação grande nunca ficar escondido. Ao dobrar, a página rola o que a resposta encolheu, para o que está sendo lido não sair do lugar.
+
+**Consequences.** Resposta gravada antes disso não tem os cortes e aparece inteira. Conversa importada do Claude Code tem, porque o histórico dele guarda os comandos no meio do texto. Copiar a mensagem e ler pelo terminal ou pelo MCP trazem o texto inteiro, com os passos.

@@ -46,12 +46,27 @@ impl Sheet {
         let asker = self.asker(topic.id, cx);
         let look = self.looker(cx);
         let fresh = self.fresh_from;
+        let latest = self.latest();
         let entries = topic.turns.iter().map(|index| {
             let turn = &self.session.turns()[*index];
             let body = match &self.replies[*index] {
                 Some(reply) => {
                     let face = self.face(turn.agent.as_deref());
-                    turn::agent(&face, turn.engine.as_ref(), &turn.tools, reply).pt_8()
+                    let (engine, tools) = (turn.engine.as_ref(), &turn.tools);
+                    let (aside, index) = (self.aside(*index, cx), *index);
+                    let sheet = cx.entity();
+                    turn::agent(&face, engine, tools, aside, reply).pt_8().when(
+                        index == latest,
+                        |this| {
+                            this.on_prepaint(move |bounds, _, cx| {
+                                cx.defer(move |cx| {
+                                    sheet.update(cx, |sheet, cx| {
+                                        sheet.steady(index, bounds.bottom(), cx)
+                                    });
+                                });
+                            })
+                        },
+                    )
                 }
                 None => turn::user(*index, &turn.text).when(*index != first, |this| this.pt_10()),
             };
@@ -66,6 +81,7 @@ impl Sheet {
                 entry.into_any_element()
             }
         });
+        let entries = entries.collect::<Vec<_>>();
         let activity = newest.then(|| self.activity(cx)).flatten();
         let sheet = cx.entity();
         let activity = activity.map(|activity| {

@@ -3053,3 +3053,85 @@ fn each_reply_keeps_the_model_that_wrote_it(cx: &mut TestAppContext) {
     ];
     assert_eq!(engines.collect::<Vec<_>>(), kept);
 }
+
+impl Bench<'_> {
+    fn work(&mut self, said: &str) {
+        self.say(Event::Text(format!("\n\n{said}")));
+        self.say(Event::Step(Step::Run("Listar".into())));
+        self.frames(2);
+    }
+}
+
+#[gpui_kit::test]
+fn what_was_said_between_tools_folds_when_the_reply_ends(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    let aside = ("aside", 1usize);
+    desk.write("um");
+    desk.work("Vou ver.");
+    desk.work("Achei.");
+    desk.say(Event::Text("\n\nPronto.".into()));
+    assert!(!desk.shows(aside));
+    let tall = |desk: &mut Bench| {
+        desk.cx.update(|window, cx| {
+            window.render_frame(cx);
+            window.find(("entry", 1usize)).bounds().size.height
+        })
+    };
+    let whole = tall(&mut desk);
+    desk.say(Event::Done);
+    assert!(desk.shows(aside));
+    let folded = tall(&mut desk);
+    assert!(folded < whole, "{folded:?} {whole:?}");
+    desk.click(aside);
+    let opened = tall(&mut desk);
+    assert!(opened > folded, "{opened:?} {folded:?}");
+    desk.click(aside);
+    assert_eq!(tall(&mut desk), folded);
+
+    let spot = desk.at();
+    let mut desk = open(&room, desk.cx);
+    desk.visit(spot);
+    assert!(desk.shows(aside));
+}
+
+#[gpui_kit::test]
+fn a_reply_folds_even_when_another_text_goes_next(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("um");
+    desk.work("Vou ver.");
+    desk.click(("answer", 0usize));
+    desk.cx.simulate_input("dois");
+    desk.cx.simulate_keystrokes("ctrl-enter");
+    desk.say(Event::Text("\n\nPronto.".into()));
+    assert!(!desk.shows(("aside", 1usize)));
+    desk.say(Event::Done);
+    assert_eq!(desk.sent().len(), 2);
+    assert!(desk.shows(("aside", 1usize)));
+}
+
+#[gpui_kit::test]
+fn the_page_stays_in_place_when_a_reply_folds(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("um");
+    for _ in 0..12 {
+        desk.work("Vou ver uma coisa e já volto.");
+    }
+    desk.say(Event::Text(format!("\n\n{}", "linha\n\n".repeat(60))));
+    desk.frames(4);
+    desk.roll(300.);
+    let end = |desk: &mut Bench| {
+        desk.cx.update(|window, cx| {
+            window.render_frame(cx);
+            window.find(("entry", 1usize)).bounds().bottom()
+        })
+    };
+    let before = end(&mut desk);
+    desk.say(Event::Done);
+    desk.frames(3);
+    assert!(desk.top(("aside", 1usize)) < px(0.));
+    let after = end(&mut desk);
+    assert!((after - before).abs() < px(1.), "{before:?} {after:?}");
+}
