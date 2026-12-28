@@ -64,7 +64,15 @@ pub const BRANCH: &str = "Subsessão nova";
 
 actions!(
     desk,
-    [NewSession, NewThread, ToggleSidebar, Grow, Shrink, Quit]
+    [
+        NewSession,
+        NewThread,
+        NewTopic,
+        ToggleSidebar,
+        Grow,
+        Shrink,
+        Quit
+    ]
 );
 
 pub fn bind(cx: &mut App) {
@@ -73,6 +81,7 @@ pub fn bind(cx: &mut App) {
         KeyBinding::new("ctrl-q", Quit, None),
         KeyBinding::new("ctrl-n", NewSession, Some(CONTEXT)),
         KeyBinding::new("ctrl-shift-n", NewThread, Some(CONTEXT)),
+        KeyBinding::new("ctrl-alt-n", NewTopic, Some(CONTEXT)),
         KeyBinding::new("ctrl-b", ToggleSidebar, Some(CONTEXT)),
         KeyBinding::new("ctrl-+", Grow, Some(CONTEXT)),
         KeyBinding::new("ctrl-_", Shrink, Some(CONTEXT)),
@@ -421,6 +430,19 @@ impl Desk {
             self.folded.remove(&thread);
             self.sidebar = true;
             self.name(Spot::Folder(thread, folder), window, cx);
+        }
+    }
+
+    fn begin_topic(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let session = self.at.id();
+        if self.page.is_some() || self.away(session, cx) {
+            return;
+        }
+        if let Some(sheet) = self
+            .known(session, cx)
+            .filter(|sheet| sheet.read(cx).grows())
+        {
+            sheet.update(cx, |sheet, cx| sheet.visit(None, window, cx));
         }
     }
 
@@ -862,6 +884,7 @@ impl Render for Desk {
                     desk.begin_thread(window, cx)
                 }
             }))
+            .on_action(cx.listener(|desk, _: &NewTopic, window, cx| desk.begin_topic(window, cx)))
             .on_action(cx.listener(|desk, _: &ToggleSidebar, _, cx| {
                 desk.fold(cx);
             }))

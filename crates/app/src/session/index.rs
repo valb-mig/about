@@ -8,7 +8,9 @@ use uuid::Uuid;
 use super::sheet::Sheet;
 use super::view::note;
 use crate::theme;
-use crate::ui::{Glyph, ago};
+use crate::ui::{self, Glyph, Key, ago};
+
+const TOPIC: [Key; 3] = [Key::Ctrl, Key::Alt, Key::Letter("N")];
 
 enum Pulse {
     Working,
@@ -131,15 +133,18 @@ impl Sheet {
         (self.started() && (self.composing() || !text.is_empty())).then_some(text)
     }
 
-    pub fn adder(&self, cx: &mut Context<Self>) -> Option<Button> {
-        let offered = self.started() && self.head().origin.is_none();
-        offered.then(|| {
-            Button::new("add-topic")
+    pub fn grows(&self) -> bool {
+        self.started() && self.head().origin.is_none()
+    }
+
+    pub fn adder(&self, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
+        self.grows().then(|| {
+            let button = Button::new("add-topic")
                 .ghost()
                 .small()
                 .icon(Icon::from(Glyph::Plus))
-                .tooltip("Tópico novo")
-                .on_click(cx.listener(|sheet, _, window, cx| sheet.visit(None, window, cx)))
+                .on_click(cx.listener(|sheet, _, window, cx| sheet.visit(None, window, cx)));
+            ui::hinted("add-topic-hint", button, "Tópico novo", &TOPIC)
         })
     }
 

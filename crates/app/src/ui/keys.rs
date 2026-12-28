@@ -13,6 +13,7 @@ const TALL: Rems = theme::size(36.);
 #[derive(Clone, Copy)]
 pub enum Key {
     Ctrl,
+    Alt,
     Shift,
     Esc,
     Enter,
@@ -50,6 +51,7 @@ fn cap(key: Key) -> Div {
         .font_medium();
     match key {
         Key::Ctrl => cap.child("Ctrl"),
+        Key::Alt => cap.child("Alt"),
         Key::Shift => cap.child("Shift"),
         Key::Esc => cap.child("Esc"),
         Key::Left => cap.child("←"),

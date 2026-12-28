@@ -975,6 +975,33 @@ fn a_narrow_window_has_a_stop_for_each_topic(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn the_keyboard_starts_a_topic_and_escape_gives_up(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("um");
+    desk.say(Event::Text("resposta".into()));
+    desk.say(Event::Done);
+    let session = desk.at();
+    desk.cx.simulate_keystrokes("ctrl-alt-n");
+    assert!(!desk.shows(("entry", 1usize)));
+    desk.cx.simulate_keystrokes("escape");
+    assert!(desk.shows(("entry", 1usize)));
+    desk.click(("answer", 0usize));
+    desk.cx.simulate_keystrokes("ctrl-alt-n");
+    desk.cx.simulate_input("outro assunto");
+    desk.send();
+    assert_eq!(
+        (desk.at(), desk.turns()[2].as_str()),
+        (session, "outro assunto")
+    );
+    assert!(desk.shows(("entry", 2usize)) && !desk.shows(("entry", 1usize)));
+
+    desk.visit(Spot::Thread(session.thread()));
+    desk.cx.simulate_keystrokes("ctrl-alt-n");
+    assert_eq!(desk.at(), Spot::Thread(session.thread()));
+}
+
+#[gpui_kit::test]
 fn a_reply_being_read_does_not_fold(cx: &mut TestAppContext) {
     let room = Room::new();
     let mut desk = open(&room, cx);
