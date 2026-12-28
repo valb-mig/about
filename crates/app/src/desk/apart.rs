@@ -107,6 +107,7 @@ impl Desk {
                     window.remove_window();
                 }
             }
+            Fresh::Asked(session) => return self.knock(*session, window, cx),
             _ => return,
         }
         cx.notify();
@@ -137,7 +138,8 @@ impl Desk {
         for (session, sheet) in left {
             if sheet.read(cx).blank(cx) {
                 let place = sheet.read(cx).place();
-                self.fleet.update(cx, |fleet, _| fleet.drop_sheet(session));
+                self.fleet
+                    .update(cx, |fleet, cx| fleet.drop_sheet(session, cx));
                 self.library.store.discard_session(place, session).ok();
                 continue;
             }

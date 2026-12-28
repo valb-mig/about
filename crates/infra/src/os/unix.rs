@@ -7,7 +7,13 @@ use std::os::unix::fs::DirBuilderExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{self, Command, Stdio};
 
+use raw_window_handle::HasWindowHandle;
+
+use super::Flag;
+
 pub use std::os::unix::net::{UnixListener, UnixStream};
+
+pub fn flag(_: &impl HasWindowHandle, _: Flag) {}
 
 pub fn pack(path: &Path) -> Vec<u8> {
     path.as_os_str().as_bytes().to_vec()

@@ -201,3 +201,11 @@ A lista de sessões do próprio Claude Code (`ListAgents`) também fica escondid
 **Decision.** A sessão que está na Home mostra um aviso, com "Anexar pasta" e "Fechar". Fechar, ou enviar pela janela com o aviso à vista, aceita o risco, e isso fica gravado na sessão (`warned`). Depois disso, em "Decide sozinho" a regra da Home não vale mais. Nos outros modos ela continua.
 
 **Consequences.** Em "Decide sozinho", o agente pode ler e rodar comandos em toda a Home, onde ficam senhas e chaves, só com o julgamento do próprio modo. Mensagem de fora, pelo terminal ou pelo MCP, não aceita o aviso: a sessão segue perguntando até alguém abri-la no app. Uma subsessão herda a escolha da sessão de onde saiu.
+
+## ADR-026: O estado das sessões no ícone da barra de tarefas
+
+**Context.** Com o about atrás de outra janela, não dava para saber se um agente ainda trabalhava, tinha terminado ou esperava uma permissão.
+
+**Decision.** No Windows, o ícone mostra o conjunto das sessões abertas, igual em todas as janelas. A barra de progresso corre enquanto há alguém trabalhando e fica amarela se só resta sessão pausada. O selo mostra os pedidos de permissão ("?" para um, o número para mais) ou um ponto quando chegou resposta que o usuário não viu. O ícone pisca só com pedido novo. O `Fleet` calcula o estado (`flag`), e `infra/src/os/taskbar.rs` fala com a `ITaskbarList3` numa thread própria, para o Explorer nunca travar a janela. O selo é desenhado na hora, no tamanho que o DPI pede.
+
+**Consequences.** É o primeiro `unsafe` do projeto, restrito a esse arquivo. Pergunta escrita no meio da resposta conta como resposta nova, porque o about só reconhece como pedido o que o agente manda como permissão. O Windows não mostra o selo com os ícones pequenos. No Linux nada muda. O estado é reenviado sempre que a janela ganha ou perde o foco, o que cobre a janela recém-aberta e o Explorer reiniciado.

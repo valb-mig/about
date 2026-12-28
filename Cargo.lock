@@ -30,11 +30,13 @@ name = "about-infra"
 version = "0.1.6"
 dependencies = [
  "about-core",
+ "raw-window-handle",
  "serde",
  "serde_json",
  "toml 1.2.3+spec-1.1.0",
  "uds_windows",
  "uuid",
+ "windows 0.62.2",
 ]
 
 [[package]]

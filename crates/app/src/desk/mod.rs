@@ -4,6 +4,7 @@ mod branch;
 mod caller;
 mod closing;
 mod context;
+mod flag;
 mod fleet;
 mod form;
 mod import;
@@ -26,6 +27,7 @@ use std::path::{Path, PathBuf};
 use about_core::attached::add;
 use about_core::session::{Errand, State};
 use about_core::store::Place;
+use about_infra::os::Flag;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::{
@@ -103,6 +105,7 @@ pub struct Desk {
     panel: Option<Panel>,
     viewer: Option<(Entity<Viewer>, Subscription)>,
     stood: HashMap<Uuid, Spot>,
+    flag: Flag,
     at: Spot,
     sidebar: bool,
     room: Size<Pixels>,
@@ -163,7 +166,12 @@ impl Desk {
         let me = cx.entity_id();
         fleet.update(cx, |fleet, _| fleet.enlist(me, deck));
         Self::guard(&fleet, window, cx);
-        cx.observe(&fleet, |_, _, cx| cx.notify()).detach();
+        cx.observe_in(&fleet, window, |desk, _, window, cx| {
+            desk.fly(false, window, cx);
+            cx.notify();
+        })
+        .detach();
+        cx.observe_window_activation(window, Self::turned).detach();
         cx.subscribe_in(&fleet, window, Self::heard).detach();
         cx.observe_self(Self::spread).detach();
         cx.observe_window_appearance(window, |_, _, cx| theme::dress(theme::tone(cx), cx))
@@ -183,6 +191,7 @@ impl Desk {
             panel: None,
             viewer: None,
             stood: HashMap::new(),
+            flag: Flag::default(),
             at,
             sidebar: true,
             room: Size::default(),
@@ -222,7 +231,8 @@ impl Desk {
         }
         match spot {
             Spot::Session(thread, session) => {
-                self.fleet.update(cx, |fleet, _| fleet.mark(session, true));
+                self.fleet
+                    .update(cx, |fleet, cx| fleet.mark(session, true, cx));
                 if let Some(sheet) = self.claim(thread, session, window, cx) {
                     Sheet::refocus(&sheet, window, cx);
                 }
@@ -242,7 +252,8 @@ impl Desk {
     }
 
     fn forget(&self, session: Uuid, cx: &mut Context<Self>) {
-        self.fleet.update(cx, |fleet, _| fleet.drop_sheet(session));
+        self.fleet
+            .update(cx, |fleet, cx| fleet.drop_sheet(session, cx));
     }
 
     fn leave(&mut self, next: Option<Spot>, cx: &mut Context<Self>) {
@@ -328,8 +339,13 @@ impl Desk {
             desk.library.note(thread, sheet.read(cx).head());
             let spot = Spot::Session(thread, session);
             let seen = desk.at == spot || desk.parent(desk.at) == Some(spot);
-            if matches!(event, Noted::Ended) && !seen {
-                desk.fleet.update(cx, |fleet, _| fleet.mark(session, false));
+            if matches!(event, Noted::Ended) {
+                let active = window.is_window_active();
+                desk.fleet.update(cx, |fleet, cx| match seen {
+                    false => fleet.mark(session, false, cx),
+                    true if !active => fleet.miss(session, cx),
+                    true => {}
+                });
             }
             let sign = desk.sign(session, cx);
             let asks = sheet.read(cx).requests().into_iter();
