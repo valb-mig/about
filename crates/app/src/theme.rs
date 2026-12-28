@@ -61,6 +61,8 @@ pub struct Palette {
     pub work: u32,
     pub work_soft: u32,
     pub work_firm: u32,
+    pub added: u32,
+    pub removed: u32,
 }
 
 pub const LIGHT: Palette = Palette {
@@ -90,6 +92,8 @@ pub const LIGHT: Palette = Palette {
     work: 0x8A5200,
     work_soft: 0xFBF0DA,
     work_firm: 0xF4DFB6,
+    added: 0x3B6E22,
+    removed: 0xB3372B,
 };
 
 const DARK: Palette = Palette {
@@ -119,6 +123,8 @@ const DARK: Palette = Palette {
     work: 0xD9A54A,
     work_soft: 0x38331F,
     work_firm: 0x4A4326,
+    added: 0x86B86A,
+    removed: 0xE5786D,
 };
 
 thread_local! {

@@ -19,7 +19,7 @@ flowchart LR
 | Crate | O que guarda |
 | --- | --- |
 | `crates/core` | Perfil, thread, contexto, sessão, falas e os ports `Agent` e `Store` |
-| `crates/infra` | `claude`: comando, protocolo e tradução. `acp`: o mesmo para quem fala Agent Client Protocol. `opencode`: comando e permissões dele, sobre o `acp`. `pipe`: o processo do agente. `tools`: as ferramentas que o about oferece aos agentes dele. `mcp`: o servidor MCP, para quem chega de fora. `disk`: arquivos |
+| `crates/infra` | `claude`: comando, protocolo e tradução. `acp`: o mesmo para quem fala Agent Client Protocol. `opencode`: comando e permissões dele, sobre o `acp`. `pipe`: o processo do agente. `tools`: as ferramentas que o about oferece aos agentes dele. `mcp`: o servidor MCP, para quem chega de fora. `disk`: arquivos. `git`: o que mudou numa pasta anexada |
 | `crates/app` | `desk`: janela, lateral e quadro. `session`: a folha. `library`: o que está aberto do disco. `cli`: o comando no terminal e as ferramentas do `about mcp` |
 
 ## Arquivos

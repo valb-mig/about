@@ -10,9 +10,10 @@ use gpui_kit::component::{Icon, Sizable as _, StyledExt as _};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
+use super::folder::Folder;
 use super::path::clipped;
 use super::shelf::Shelf;
-use super::{Glyph, confirm, short};
+use super::{Glyph, confirm};
 use crate::theme;
 
 pub(super) const GAP: Pixels = px(8.);
@@ -125,8 +126,28 @@ impl Files {
     }
 
     fn rows(&self, paths: &[PathBuf]) -> Vec<AnyElement> {
-        let rows = paths.iter().map(|path| self.menu(path, file(path), false));
+        let rows = paths.iter().map(|path| {
+            let body = match path.file_name() {
+                Some(name) if !path.is_dir() => {
+                    row(Glyph::File, name.to_string_lossy().into_owned())
+                }
+                _ => div().w_full().child(Folder {
+                    path: path.clone(),
+                    group: self.id(path),
+                    loose: self.loosens(path),
+                }),
+            };
+            self.menu(path, body, false)
+        });
         rows.collect()
+    }
+
+    fn id(&self, path: &Path) -> SharedString {
+        format!("{}:{}", self.scope, path.display()).into()
+    }
+
+    fn loosens(&self, path: &Path) -> bool {
+        self.detach.is_some() && self.loose.iter().any(|item| item == path)
     }
 
     pub(super) fn image(&self, index: usize, shape: impl Fn(Img) -> Img) -> AnyElement {
@@ -152,7 +173,7 @@ impl Files {
     }
 
     fn menu(&self, path: &Path, body: Div, picture: bool) -> AnyElement {
-        let id = SharedString::from(format!("{}:{}", self.scope, path.display()));
+        let id = self.id(path);
         let place = SharedString::from(clipped(path));
         let body =
             body.id(ElementId::Name(id.clone()))
@@ -162,8 +183,7 @@ impl Files {
                     Tooltip::element(move |_, _| div().max_w(TIP).truncate().child(place.clone()))
                         .build(window, cx)
                 });
-        let loose = self.loose.iter().any(|item| item == path);
-        let Some(detach) = self.detach.clone().filter(|_| loose) else {
+        let Some(detach) = self.detach.clone().filter(|_| self.loosens(path)) else {
             return body.into_any_element();
         };
         let farewell = (self.farewell)(path);
@@ -231,11 +251,7 @@ fn group(name: &'static str) -> Div {
     )
 }
 
-fn file(path: &Path) -> Div {
-    let (glyph, label) = match path.file_name() {
-        Some(name) if !path.is_dir() => (Glyph::File, name.to_string_lossy().into_owned()),
-        _ => (Glyph::Folder, short(path)),
-    };
+pub(super) fn row(glyph: Glyph, label: String) -> Div {
     div()
         .w_full()
         .flex()

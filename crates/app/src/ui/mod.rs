@@ -6,6 +6,7 @@ pub mod code;
 mod confirm;
 mod controls;
 mod files;
+mod folder;
 mod glyph;
 mod keys;
 mod margin;

@@ -3,6 +3,7 @@ use gpui_kit::component::Icon;
 #[derive(Clone, Copy, PartialEq)]
 pub enum Glyph {
     Folder,
+    Repository,
     Opened,
     File,
     Stop,
@@ -36,6 +37,7 @@ impl From<Glyph> for Icon {
     fn from(glyph: Glyph) -> Self {
         Icon::empty().data(match glyph {
             Glyph::Folder => include_bytes!("../../../../assets/icons/pasta.svg").as_slice(),
+            Glyph::Repository => include_bytes!("../../../../assets/icons/pasta-git.svg"),
             Glyph::Opened => include_bytes!("../../../../assets/icons/pasta-aberta.svg"),
             Glyph::File => include_bytes!("../../../../assets/icons/arquivo.svg"),
             Glyph::Pause => include_bytes!("../../../../assets/icons/pausar.svg"),

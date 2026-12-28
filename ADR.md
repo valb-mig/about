@@ -233,3 +233,11 @@ A lista de sessões do próprio Claude Code (`ListAgents`) também fica escondid
 **Decision.** O agente informa quanto do contexto usou e o tamanho da janela, e a barra de baixo mostra um anel com a porcentagem, que anda a cada passo dele. A partir de 80%, a barra oferece "Continuar em outra sessão". Quando o agente recusa por falta de espaço, o anel diz "Cheia" e um aviso com a mesma saída fica no lugar do "Responder". A porcentagem não vira 100% nesse caso, porque a recusa vem antes disso. A nova fica na mesma thread, com o mesmo agente, pastas e contextos, e a primeira mensagem leva o texto recente da anterior. Mensagem que ficou sem resposta vai para o campo da nova. O limite é 80% porque o Claude Code recusa antes de encher: numa janela de 200 mil, perto de 88%.
 
 **Consequences.** Nada troca sozinho, e a sessão antiga fica como está. O agente da nova não tem os arquivos que leu nem os comandos que rodou. O tamanho da janela só chega no fim de uma resposta, então o about guarda o último de cada modelo em `rooms.toml`: só a primeira resposta de um modelo nunca usado fica sem porcentagem. Um rascunho no "Responder" mantém o campo à vista mesmo com a conversa cheia. Vale também para agente por ACP que envia `usage_update`.
+
+## ADR-030: Pasta anexada mostra o que mudou no git
+
+**Context.** A lista de pastas anexadas não dizia se a pasta era um repositório nem se o agente tinha mexido nela. Para saber, era preciso abrir um terminal.
+
+**Decision.** Pasta com `.git` ganha um ícone próprio, e o caminho mostra quantos arquivos são novos (`+`), alterados (`~`) e apagados (`−`) desde o último commit (v8 do mocha). O about chama o `git` da máquina (`infra/src/git.rs`) em segundo plano, a cada três segundos, só enquanto a pasta está na tela. O intervalo cresce em repositório lento. A chamada usa `--no-optional-locks`, para nunca disputar o índice com o agente, e desliga o `core.fsmonitor`, que deixaria o repositório rodar um programa só por ter sido anexado.
+
+**Consequences.** Sem `git` na máquina, a contagem não aparece. Pasta nova inteira conta como um item, porque listar o conteúdo dela pode ser caro. Pasta dentro de um repositório mostra o que mudou nela, com o ícone comum.

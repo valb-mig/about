@@ -1806,6 +1806,34 @@ fn an_attached_image_opens_in_the_viewer(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn an_attached_repository_shows_what_changed(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let folder = room.0.join("loja");
+    fs::create_dir_all(&folder).unwrap();
+    let mut git = std::process::Command::new("git");
+    assert!(
+        git.arg("init")
+            .arg(&folder)
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+    let mut desk = open(&room, cx);
+    let thread = desk.at().thread();
+    desk.visit(Spot::Thread(thread));
+    let whole = desk.desk.clone();
+    whole.update(desk.cx, |desk, cx| {
+        desk.attach(thread, vec![folder.clone()], cx)
+    });
+    assert!(!desk.shows("added"));
+    fs::write(folder.join("nota.txt"), "").unwrap();
+    desk.cx.executor().advance_clock(Duration::from_secs(4));
+    desk.cx.run_until_parked();
+    assert!(desk.shows("added") && !desk.shows("changed") && !desk.shows("removed"));
+}
+
+#[gpui_kit::test]
 fn many_images_wait_for_the_scroll_to_show(cx: &mut TestAppContext) {
     let room = Room::new();
     fs::create_dir_all(&room.0).unwrap();
