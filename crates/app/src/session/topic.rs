@@ -271,10 +271,11 @@ impl Sheet {
         input.update(cx, |input, cx| input.set_value("", window, cx));
         let index = self.topics.iter().position(|item| item.id == topic);
         let start = index.and_then(|index| self.scroll.bounds_for_item(index + NEWEST));
-        let ready = self.session.write(&text, Some(topic));
+        self.release(cx);
+        self.session.hold(&text, Some(topic));
         self.save_draft(cx);
-        if ready.is_some() {
-            self.send(ready, cx);
+        self.hold(cx);
+        if self.session.free() {
             self.scroll.scroll_to(ListOffset {
                 item_ix: NEWEST,
                 offset_in_item: start
@@ -282,7 +283,6 @@ impl Sheet {
                     .max(px(0.)),
             });
         }
-        cx.notify();
     }
 }
 

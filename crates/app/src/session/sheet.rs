@@ -34,6 +34,7 @@ use crate::ui::{self, Verdict};
 
 pub const CONTEXT: &str = "Sheet";
 const PAUSE: Duration = Duration::from_millis(500);
+const GRACE: Duration = Duration::from_secs(1);
 const BLANK_ROWS: usize = 6;
 const ROWS: usize = 3;
 pub const NEWEST: usize = 1;
@@ -116,6 +117,7 @@ pub struct Sheet {
     listen: Option<Task<()>>,
     fresh: Option<String>,
     jotting: Option<Task<()>>,
+    holding: Option<Task<()>>,
     pub(super) tuning: Tuning,
     manner: String,
     inherit: bool,
@@ -185,6 +187,7 @@ impl Sheet {
             listen: None,
             fresh: None,
             jotting: None,
+            holding: None,
             place,
             head,
             loss,
@@ -260,6 +263,9 @@ impl Sheet {
     pub(super) fn shown(&self) -> Option<Uuid> {
         let known = |id: &Uuid| self.session.began(*id) || self.session.queued(*id);
         let first = self.topics.first().map(|topic| topic.id);
+        let waiting = self.session.queue().front();
+        let waiting = waiting.filter(|_| self.session.turns().is_empty());
+        let first = first.or(waiting.map(|queued| queued.topic));
         self.chosen.filter(known).or(first)
     }
 
@@ -321,7 +327,7 @@ impl Sheet {
     }
 
     pub fn blank(&self, cx: &App) -> bool {
-        self.session.turns().is_empty() && blank(&self.compose, cx)
+        !self.started() && blank(&self.compose, cx)
     }
 
     pub fn revise(&mut self, head: &Head) {
@@ -486,7 +492,7 @@ impl Sheet {
     }
 
     pub fn started(&self) -> bool {
-        !self.session.turns().is_empty()
+        !self.session.turns().is_empty() || !self.session.queue().is_empty()
     }
 
     pub fn compose(&mut self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -503,15 +509,86 @@ impl Sheet {
         if !self.stow(&text, cx) {
             return;
         }
-        let ready = self.session.write(&text, None);
+        self.release(cx);
+        let Some(topic) = self.session.hold(&text, None) else {
+            return;
+        };
         self.compose.update(cx, |compose, cx| {
             compose.set_value("", window, cx);
             compose.set_placeholder(MORE, window, cx);
         });
         self.save_draft(cx);
         self.compose(false, window, cx);
+        if self.session.free() {
+            self.pick(Some(topic));
+        }
         self.rise();
-        self.send(ready, cx);
+        self.hold(cx);
+    }
+
+    pub(super) fn hold(&mut self, cx: &mut Context<Self>) {
+        self.mirror(cx);
+        self.holding = Some(cx.spawn(async move |sheet, cx| {
+            cx.background_executor().timer(GRACE).await;
+            sheet.update(cx, |sheet, cx| sheet.release(cx)).ok();
+        }));
+        cx.notify();
+    }
+
+    pub(super) fn release(&mut self, cx: &mut Context<Self>) {
+        self.holding = None;
+        if self.session.held().is_none() {
+            return;
+        }
+        let here = self.shown().filter(|_| !self.composing());
+        let here = here.is_some_and(|topic| self.session.holding(topic));
+        let ready = self.session.release();
+        if here && ready.is_some() {
+            self.send(ready, cx);
+        } else {
+            self.head.warned |= self.homeless();
+            self.deliver(ready, cx);
+            self.keep(cx);
+        }
+        cx.notify();
+    }
+
+    pub(super) fn withdraw(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(queued) = self.session.withdraw(index) else {
+            return;
+        };
+        if self.session.held().is_none() {
+            self.holding = None;
+        }
+        let topic = Some(queued.topic).filter(|topic| self.session.began(*topic));
+        let field = match topic {
+            Some(topic) => {
+                self.pick(Some(topic));
+                self.editor(topic, window, cx);
+                self.answers.get_mut(&topic).map(|answer| {
+                    answer.fresh = true;
+                    answer.grown.set(true);
+                    answer.input.clone()
+                })
+            }
+            None => None,
+        };
+        self.composing = field.is_none();
+        let hint = if self.started() { MORE } else { BLANK };
+        self.compose
+            .update(cx, |compose, cx| compose.set_placeholder(hint, window, cx));
+        let field = field.unwrap_or_else(|| self.compose.clone());
+        field.update(cx, |field, cx| {
+            let text = match field.value().trim() {
+                "" => queued.text,
+                written => format!("{}\n\n{written}", queued.text),
+            };
+            field.set_value("", window, cx);
+            field.insert(text, window, cx);
+            field.focus(window, cx);
+        });
+        self.save_draft(cx);
+        self.mirror(cx);
         cx.notify();
     }
 
@@ -709,6 +786,7 @@ impl Sheet {
 
     pub fn leave(&mut self, cx: &mut Context<Self>) {
         self.talk = None;
+        self.holding = None;
         self.session.leave();
         self.keep(cx);
         self.save_draft(cx);
@@ -725,14 +803,17 @@ impl Sheet {
         };
         let bare = self.session.turns().is_empty();
         if bare {
-            self.head.sketch(text);
+            let waiting = self.session.queue().front();
+            self.head
+                .sketch(waiting.map_or(text, |queued| &queued.text));
         }
+        let sketched = bare && self.head.excerpt.is_some();
         let kept = self
             .store
             .save_draft(self.place, self.head.id, None, text)
-            .and_then(|()| match (bare, text) {
-                (true, text) if !text.is_empty() => self.store.save_session(self.place, &self.head),
-                _ => Ok(()),
+            .and_then(|()| match sketched {
+                true => self.store.save_session(self.place, &self.head),
+                false => Ok(()),
             });
         let answers = self.answers.iter_mut().filter(|(_, answer)| answer.fresh);
         let kept = answers.fold(kept, |kept, (topic, answer)| {
@@ -745,7 +826,7 @@ impl Sheet {
             kept.and(saved)
         });
         self.loss = kept.err().map(|loss| loss.to_string());
-        if bare && !text.is_empty() {
+        if sketched {
             cx.emit(Noted::Changed);
         }
     }
@@ -980,6 +1061,9 @@ impl Sheet {
     }
 
     pub(super) fn escape(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(index) = self.session.held() {
+            return self.withdraw(index, window, cx);
+        }
         if self.started() && self.composing() {
             return self.compose(false, window, cx);
         }
@@ -1145,7 +1229,7 @@ impl Sheet {
     fn arrange(&mut self) {
         let shown = self.shown();
         self.topics = topics(self.session.turns());
-        if self.topics.is_empty() {
+        if !self.started() {
             return;
         }
         if self.scroll.item_count() == NEWEST {

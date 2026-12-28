@@ -199,16 +199,17 @@ impl Sheet {
     }
 
     pub(super) fn waiting(&self, topic: Uuid, cx: &mut Context<Self>) -> Option<Div> {
-        let queue = self.session.queue().iter();
-        let mine = queue.filter(|queued| queued.topic == topic);
-        let texts = mine.map(|queued| queued.text.clone()).collect::<Vec<_>>();
+        let queue = self.session.queue().iter().enumerate();
+        let mine = queue.filter(|(_, queued)| queued.topic == topic);
+        let texts = mine.map(|(place, queued)| (place, queued.text.clone()));
+        let texts = texts.collect::<Vec<_>>();
         (!texts.is_empty()).then(|| {
             div()
                 .flex()
                 .flex_col()
                 .items_start()
                 .gap_2()
-                .children(texts.into_iter().enumerate().map(|(index, text)| {
+                .children(texts.into_iter().enumerate().map(|(index, (place, text))| {
                     let pictures = self.preview("queued", &self.cited(&text), cx);
                     div()
                         .id(("waiting", index))
@@ -218,13 +219,39 @@ impl Sheet {
                         .flex_col()
                         .gap_2()
                         .child(
-                            turn::written(div())
-                                .text_color(rgb(theme::palette().faded))
-                                .child(text),
+                            div()
+                                .flex()
+                                .items_start()
+                                .gap_2()
+                                .child(
+                                    turn::written(div())
+                                        .flex_1()
+                                        .min_w_0()
+                                        .text_color(rgb(theme::palette().faded))
+                                        .child(text),
+                                )
+                                .child(
+                                    Button::new(("withdraw", index))
+                                        .ghost()
+                                        .small()
+                                        .icon(Icon::from(Glyph::Close))
+                                        .tooltip("Cancelar envio")
+                                        .on_click(cx.listener(move |sheet, _, window, cx| {
+                                            sheet.withdraw(place, window, cx)
+                                        })),
+                                ),
                         )
                         .children(pictures)
                 }))
-                .child(if self.session.idle() {
+                .child(if self.session.holding(topic) {
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .child(ui::keys(&STOP))
+                        .child(note("Cancelar envio"))
+                        .into_any_element()
+                } else if self.session.idle() {
                     Button::new("resume")
                         .label("Enviar agora")
                         .on_click(cx.listener(move |sheet, _, _, cx| sheet.resume(topic, cx)))

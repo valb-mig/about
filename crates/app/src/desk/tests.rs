@@ -187,7 +187,17 @@ impl Bench<'_> {
             self.fresh();
         }
         self.cx.simulate_input(text);
+        self.send();
+    }
+
+    fn send(&mut self) {
         self.cx.simulate_keystrokes("ctrl-enter");
+        self.pass();
+    }
+
+    fn pass(&mut self) {
+        self.cx.executor().advance_clock(Duration::from_secs(1));
+        self.cx.run_until_parked();
     }
 
     fn say(&mut self, event: Event) {
@@ -461,6 +471,123 @@ fn escape_stops_only_while_working(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn escape_takes_back_a_first_message_before_it_goes(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.cx.simulate_input("um");
+    desk.cx.simulate_keystrokes("ctrl-enter");
+    assert!(desk.shows(("waiting", 0usize)) && !desk.shows("send"));
+    assert_eq!(desk.list(), [("um".into(), "enviando".into(), true)]);
+    assert_eq!(desk.draft(), "");
+    desk.cx.simulate_keystrokes("escape");
+    desk.pass();
+    assert!(desk.sent().is_empty() && desk.turns().is_empty());
+    assert_eq!(desk.draft(), "um");
+    assert!(desk.shows("send") && desk.list().is_empty());
+    desk.cx.simulate_input(" e meio");
+    desk.send();
+    assert_eq!(desk.sent(), ["um e meio"]);
+    assert_eq!(desk.fake.0.borrow().stops, 0);
+}
+
+#[gpui_kit::test]
+fn escape_takes_back_an_answer_to_its_own_field(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("um");
+    desk.click(("answer", 0usize));
+    desk.cx.simulate_input("dois");
+    desk.cx.simulate_keystrokes("ctrl-enter escape");
+    assert_eq!(desk.fake.0.borrow().stops, 0);
+    assert!(!desk.shows(("waiting", 0usize)) && desk.shows(("answer-send", 0usize)));
+    desk.say(Event::Done);
+    assert_eq!(desk.sent(), ["um"]);
+    desk.cx.simulate_keystrokes("ctrl-enter escape");
+    desk.pass();
+    assert_eq!(desk.sent(), ["um"]);
+    desk.send();
+    assert_eq!(desk.sent(), ["um", "dois"]);
+    desk.cx.simulate_keystrokes("escape");
+    assert_eq!(desk.fake.0.borrow().stops, 1);
+}
+
+#[gpui_kit::test]
+fn a_reply_that_ends_waits_for_the_message_on_hold(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("um");
+    desk.click(("answer", 0usize));
+    desk.cx.simulate_input("dois");
+    desk.cx.simulate_keystrokes("ctrl-enter");
+    desk.say(Event::Done);
+    assert_eq!(desk.sent(), ["um"]);
+    desk.pass();
+    assert_eq!(desk.sent(), ["um", "dois"]);
+}
+
+#[gpui_kit::test]
+fn a_second_message_lets_the_first_go(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.cx.simulate_input("um");
+    desk.cx.simulate_keystrokes("ctrl-enter");
+    desk.fresh();
+    desk.cx.simulate_input("dois");
+    desk.cx.simulate_keystrokes("ctrl-enter escape");
+    desk.pass();
+    assert_eq!(desk.sent(), ["um"]);
+    assert_eq!(desk.draft(), "dois");
+}
+
+#[gpui_kit::test]
+fn a_message_leaves_the_queue_and_comes_back_to_the_field(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.cx.simulate_resize(size(px(1800.), px(900.)));
+    desk.cx.run_until_parked();
+    desk.write("um");
+    desk.click(("answer", 0usize));
+    desk.cx.simulate_input("dois");
+    desk.send();
+    desk.cx.simulate_input("três");
+    desk.send();
+    desk.cx.simulate_input("quatro");
+    desk.click(("withdraw", 0usize));
+    assert!(desk.shows(("waiting", 0usize)) && !desk.shows(("waiting", 1usize)));
+    desk.say(Event::Done);
+    assert_eq!(desk.sent(), ["um", "três"]);
+    desk.say(Event::Done);
+    desk.send();
+    assert_eq!(desk.sent(), ["um", "três", "dois\n\nquatro"]);
+
+    desk.fresh();
+    desk.write("cinco");
+    desk.click(("index", 0usize));
+    desk.click(("withdraw", 0usize));
+    assert_eq!(desk.draft(), "cinco");
+    assert!(desk.shows("send"));
+    desk.say(Event::Done);
+    assert_eq!(desk.sent().len(), 3);
+}
+
+#[gpui_kit::test]
+fn a_message_on_hold_survives_closing_the_app(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.cx.simulate_input("um");
+    desk.cx.simulate_keystrokes("ctrl-enter");
+    let session = desk.at().id();
+    desk.sheet(|sheet, cx| sheet.leave(cx));
+    desk.pass();
+    assert!(desk.sent().is_empty());
+    let mut again = open(&room, cx);
+    again.click(ElementId::Uuid(session));
+    assert!(again.shows("resume"));
+    again.click("resume");
+    assert_eq!(again.sent(), ["um"]);
+}
+
+#[gpui_kit::test]
 fn a_permission_is_answered_by_its_buttons(cx: &mut TestAppContext) {
     let room = Room::new();
     let mut desk = open(&room, cx);
@@ -567,7 +694,8 @@ fn pasting_and_typing_reach_the_text_from_anywhere(cx: &mut TestAppContext) {
         .write_to_clipboard(ClipboardItem::new_string("colado".into()));
     desk.cx.simulate_keystrokes("ctrl-v");
     desk.click(("entry", 0usize));
-    desk.cx.simulate_keystrokes("a ctrl-enter");
+    desk.cx.simulate_keystrokes("a");
+    desk.send();
     assert_eq!(desk.turns()[2], "coladoa");
 }
 
@@ -1060,7 +1188,8 @@ fn an_answer_draft_survives_closing(cx: &mut TestAppContext) {
     let mut desk = open(&room, cx);
     desk.click(ElementId::Uuid(session));
     desk.click(("answer", 0usize));
-    desk.cx.simulate_keystrokes("end ctrl-enter");
+    desk.cx.simulate_keystrokes("end");
+    desk.send();
     assert_eq!(desk.sent(), ["metade"]);
 }
 
@@ -1442,7 +1571,8 @@ fn a_new_topic_is_an_empty_page_kept_as_a_draft(cx: &mut TestAppContext) {
     assert!(!desk.shows("send") && desk.shows(("entry", 0usize)));
     assert_eq!(desk.draft(), "dois");
     desk.click(("index", 0usize));
-    desk.cx.simulate_keystrokes("end ctrl-enter");
+    desk.cx.simulate_keystrokes("end");
+    desk.send();
     assert_eq!(desk.sent(), ["um", "dois"]);
     assert!(!desk.shows("send") && desk.shows(("entry", 1usize)));
     desk.click("add-topic");
@@ -1775,6 +1905,7 @@ fn a_session_goes_on_in_its_own_window_and_comes_back(cx: &mut TestAppContext) {
     desk.say(Event::Done);
     window.simulate_input("dois");
     window.simulate_keystrokes("ctrl-enter");
+    window.executor().advance_clock(Duration::from_secs(1));
     window.run_until_parked();
     assert_eq!(desk.sent(), ["um", "dois"]);
     assert_eq!(desk.fake.0.borrow().briefs.len(), 1);
@@ -1865,6 +1996,7 @@ fn windows_of_the_same_thread_follow_each_other(cx: &mut TestAppContext) {
     window.simulate_keystrokes("ctrl-n");
     window.simulate_input("dois");
     window.simulate_keystrokes("ctrl-enter");
+    window.executor().advance_clock(Duration::from_secs(1));
     window.run_until_parked();
     let heads = |desk: &mut Bench| {
         desk.desk.read_with(desk.cx, |desk, _| {
@@ -2111,7 +2243,8 @@ fn the_page_keeps_following_when_the_content_shrinks(cx: &mut TestAppContext) {
     desk.frames(3);
     desk.click(("answer", 0usize));
     desk.cx.simulate_input("dois");
-    desk.cx.simulate_keystrokes("enter enter enter ctrl-enter");
+    desk.cx.simulate_keystrokes("enter enter enter");
+    desk.send();
     desk.frames(3);
     desk.cx.simulate_input("três\n\n\n\n");
     desk.frames(3);
@@ -2278,7 +2411,7 @@ fn an_image_shows_before_it_is_sent(cx: &mut TestAppContext) {
     desk.click(("answer", 0usize));
     desk.cx.simulate_input("imagem-1.png");
     assert!(desk.shows(("answer-picture", 2usize)));
-    desk.cx.simulate_keystrokes("ctrl-enter");
+    desk.send();
     assert!(!desk.shows(("answer-picture", 2usize)));
     assert!(desk.shows(("queued", 2usize)));
 }
@@ -3103,7 +3236,7 @@ fn a_reply_folds_even_when_another_text_goes_next(cx: &mut TestAppContext) {
     desk.work("Vou ver.");
     desk.click(("answer", 0usize));
     desk.cx.simulate_input("dois");
-    desk.cx.simulate_keystrokes("ctrl-enter");
+    desk.send();
     desk.say(Event::Text("\n\nPronto.".into()));
     assert!(!desk.shows(("aside", 1usize)));
     desk.say(Event::Done);

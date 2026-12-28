@@ -58,14 +58,16 @@ impl Sheet {
             State::Working(_) if index == 0 => Some(Pulse::Working),
             _ if errands.any(Errand::running) => Some(Pulse::Working),
             State::Paused if index == 0 => Some(Pulse::Held("pausado")),
-            _ if self.session.queued(topic) => Some(Pulse::Held(self.line())),
+            _ if self.session.queued(topic) => Some(Pulse::Held(self.line(topic))),
             _ if self.session.left(topic) => Some(Pulse::Held("interrompido")),
             _ => None,
         }
     }
 
-    fn line(&self) -> &'static str {
-        if self.session.idle() {
+    fn line(&self, topic: Uuid) -> &'static str {
+        if self.session.free() && self.session.holding(topic) {
+            "enviando"
+        } else if self.session.idle() {
             "pendente"
         } else {
             "na fila"
@@ -102,7 +104,7 @@ impl Sheet {
         let queue = queue.map(|queued| Entry {
             topic: Some(queued.topic),
             name: flat(&queued.text),
-            fact: self.line().to_owned(),
+            fact: self.line(queued.topic).to_owned(),
             here: shown == Some(queued.topic),
             hue: Some(theme::palette().work),
             held: true,

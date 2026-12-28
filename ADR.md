@@ -217,3 +217,11 @@ A lista de sessões do próprio Claude Code (`ListAgents`) também fica escondid
 **Decision.** Cada resposta grava onde um comando entrou no texto (`cuts`). Quando ela termina, o que veio antes do último comando vira uma linha só, com a primeira frase do último passo e a contagem, e abre com um clique (opção C da v6 do mocha). O texto continua inteiro no `log.jsonl`. Trecho com mais de 480 letras conta como resposta, com tudo que vem depois dele, para um plano ou uma explicação grande nunca ficar escondido. Ao dobrar, a página rola o que a resposta encolheu, para o que está sendo lido não sair do lugar.
 
 **Consequences.** Resposta gravada antes disso não tem os cortes e aparece inteira. Conversa importada do Claude Code tem, porque o histórico dele guarda os comandos no meio do texto. Copiar a mensagem e ler pelo terminal ou pelo MCP trazem o texto inteiro, com os passos.
+
+## ADR-028: A mensagem espera um segundo antes de sair
+
+**Context.** Quem enviava cedo demais só podia parar o agente, com a mensagem já na conversa dele. Quem mudava de ideia sobre um texto na fila não tinha como tirá-lo de lá.
+
+**Decision.** Toda mensagem escrita na janela entra na fila e fica retida por um segundo. Nesse tempo, Esc tira da fila e devolve o texto ao campo de onde ele saiu; depois, Esc volta a parar o agente. O botão de cancelar ao lado de cada texto na fila faz o mesmo, sem prazo. Se o campo já tem outro texto, o que volta entra antes dele.
+
+**Consequences.** Todo envio pela janela demora um segundo a mais. Uma segunda mensagem dentro do prazo libera a primeira na hora. Se a resposta em curso termina durante o prazo, a fila espera ele acabar. Fechar o app nesse segundo deixa a mensagem pendente, com "Enviar agora". O que chega pelo terminal ou pelo MCP não passa pela espera. Imagem colada continua anexada à sessão mesmo que o envio seja cancelado.
