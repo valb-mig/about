@@ -126,6 +126,7 @@ fn everything_comes_back_as_it_was() {
         turn(Voice::Agent, "ok"),
     ];
     turns[1].agent = Some("outro".into());
+    turns[1].cuts = vec![1];
     turns[1].tools = vec![
         Step::Read("a.md".into()),
         Step::Peers,

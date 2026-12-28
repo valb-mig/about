@@ -129,6 +129,8 @@ pub struct TurnRecord {
     topic: Option<Uuid>,
     voice: VoiceRecord,
     text: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    cuts: Vec<usize>,
     #[serde(default)]
     at: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -307,6 +309,7 @@ impl TurnRecord {
             topic: self.topic.or(follows).unwrap_or(own),
             voice,
             text: self.text,
+            cuts: self.cuts,
             at: self.at,
             agent: self.agent.or(author),
             engine: self.model.map(|model| Engine { model, effort }),
@@ -321,6 +324,7 @@ impl From<&Turn> for TurnRecord {
             topic: Some(turn.topic),
             voice: turn.voice.into(),
             text: turn.text.clone(),
+            cuts: turn.cuts.clone(),
             at: turn.at,
             agent: turn.agent.clone(),
             model: turn.engine.as_ref().map(|engine| engine.model.clone()),

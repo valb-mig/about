@@ -216,3 +216,12 @@ fn every_conversation_of_this_machine_can_be_read() {
         assert!(past.folder.is_some() && !past.title.is_empty());
     }
 }
+
+#[test]
+fn what_was_said_before_a_tool_is_apart_from_the_answer() {
+    let room = Room::new();
+    let turns = room.keep("um", &[ASK, TOOL, RESULT, REPLY]).read("um");
+    let reply = turns.unwrap().remove(1);
+    assert_eq!(reply.asides(), ["Vou ver."]);
+    assert_eq!(reply.answer(), "Catuaí.");
+}

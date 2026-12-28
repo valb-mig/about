@@ -154,9 +154,10 @@ impl Exchange {
                     reply.text.push_str(text.trim());
                 }
                 Block::ToolUse { name, input } => {
-                    reply
-                        .tools
-                        .extend(Some(step(&name, &input)).filter(Step::tool));
+                    if let Some(step) = Some(step(&name, &input)).filter(Step::tool) {
+                        reply.cut();
+                        reply.tools.push(step);
+                    }
                 }
                 _ => {}
             }

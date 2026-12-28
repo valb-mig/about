@@ -1,3 +1,4 @@
+mod aside;
 mod errand;
 mod head;
 mod link;
@@ -13,6 +14,7 @@ use uuid::Uuid;
 
 use crate::agent::{Ask, End, Engine, Event, Kind, News, Step, Tuning};
 
+pub use aside::gist;
 pub use errand::Errand;
 pub use head::Head;
 pub use link::Link;
@@ -85,6 +87,12 @@ impl Session {
     pub fn lead(&mut self, tuning: &Tuning) {
         self.agent = Some(tuning.agent.clone());
         self.engine = Some(tuning.engine());
+    }
+
+    pub fn speaking(&self) -> bool {
+        let last = self.turns.last();
+        let mine = last.is_some_and(|turn| turn.voice == Voice::Agent);
+        mine && !self.idle() && self.waking.is_none()
     }
 
     pub fn turns(&self) -> &[Turn] {
@@ -302,7 +310,10 @@ impl Session {
         }
         let last = self.turns.last_mut();
         let last = last.filter(|turn| turn.voice == Voice::Agent && self.waking.is_none());
-        let tools = last.map_or(&mut self.tools, |turn| &mut turn.tools);
+        let tools = last.map_or(&mut self.tools, |turn| {
+            turn.cut();
+            &mut turn.tools
+        });
         tools.push(step.clone());
     }
 
