@@ -1115,6 +1115,13 @@ impl Element for TextView {
         cx: &mut App,
     ) -> Self::PrepaintState {
         let state = request_layout.state.clone();
+        if self.selectable {
+            let (adapter, scroll_offset) = {
+                let state = state.read(cx);
+                (state.selection_adapter.clone(), state.scroll_offset())
+            };
+            adapter.place(bounds.origin, scroll_offset, window, cx);
+        }
         let max_lines_active = state.read(cx).max_lines.is_some();
         if max_lines_active {
             if let Ok(mut line_spans) = state.read(cx).line_spans.lock() {
@@ -1195,6 +1202,10 @@ impl Element for TextView {
         cx: &mut App,
     ) {
         let state = &request_layout.state;
+        if self.selectable {
+            let adapter = state.read(cx).selection_adapter.clone();
+            adapter.settle(window, cx);
+        }
         let hit_test = state.read(cx).hit_testable.then(|| {
             let painted = window
                 .use_keyed_state(

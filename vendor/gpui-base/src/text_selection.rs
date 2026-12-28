@@ -1525,6 +1525,32 @@ impl TextSelectionHandle {
         };
         *self.0.read(cx).window_selection.borrow_mut() = Some(state.downgrade());
         state.read(cx).register_quietly(self, registration);
+        self.refresh(&state, cx);
+        schedule_selection_frame(&state, window, cx);
+    }
+
+    pub(crate) fn place(
+        &self,
+        origin: Point<Pixels>,
+        scroll_offset: Point<Pixels>,
+        window: &Window,
+        cx: &mut App,
+    ) {
+        if let Some(state) = WindowSelectionState::existing(window, cx) {
+            state.read(cx).place(self.entity_id(), origin, scroll_offset);
+            self.settle(window, cx);
+        }
+    }
+
+    pub(crate) fn settle(&self, window: &Window, cx: &mut App) {
+        if let Some(state) = WindowSelectionState::existing(window, cx)
+            && state.read(cx).drifted.get()
+        {
+            self.refresh(&state, cx);
+        }
+    }
+
+    fn refresh(&self, state: &Entity<WindowSelectionState>, cx: &mut App) {
         let snapshot = state.read(cx).participant_snapshot(self.entity_id());
         if self.snapshot(cx) != snapshot {
             // Plain text projects its runs immediately after registering.
@@ -1539,7 +1565,6 @@ impl TextSelectionHandle {
                 .borrow_mut()
                 .insert(self.entity_id(), self.downgrade());
         }
-        schedule_selection_frame(&state, window, cx);
     }
 
     /// Projects the current snapshot onto plain-text runs and caches their copy text.
@@ -1746,6 +1771,7 @@ struct ParticipantRegistration {
     registration: Rc<TextSelectionRegistration>,
     document_order: u64,
     generation: u64,
+    drift: Point<Pixels>,
 }
 
 #[derive(Clone)]
@@ -1778,7 +1804,8 @@ impl SelectionEndpoint {
         Some(
             self.point
                 + registration.registration.scroll_offset
-                + registration.registration.bounds.origin,
+                + registration.registration.bounds.origin
+                + registration.drift,
         )
     }
 
@@ -1913,6 +1940,7 @@ struct WindowSelectionState {
     /// run after the frame, including adapters which registered after paint.
     draw_changed: RefCell<HashMap<EntityId, WeakEntity<SelectableTextState>>>,
     refresh_held_cursor: Cell<bool>,
+    drifted: Cell<bool>,
     touch_edges_moved: Cell<bool>,
     #[cfg(test)]
     snapshot_visits: Cell<usize>,
@@ -2178,6 +2206,7 @@ impl WindowSelectionState {
         order.last = None;
         self.finish_frame_scheduled.set(false);
         self.layer_painted.set(false);
+        self.drifted.set(false);
         self.frame_generation.set(generation.wrapping_add(1));
         refresh
     }
@@ -2271,8 +2300,20 @@ impl WindowSelectionState {
                 registration: Rc::new(registration),
                 document_order,
                 generation,
+                drift: Point::default(),
             },
         );
+    }
+
+    fn place(&self, id: EntityId, origin: Point<Pixels>, scroll_offset: Point<Pixels>) {
+        if let Some(participant) = self.participants.borrow_mut().get_mut(&id) {
+            let last = &participant.registration;
+            participant.drift =
+                origin - last.hitbox.bounds.origin + scroll_offset - last.scroll_offset;
+            if participant.drift != Point::default() {
+                self.drifted.set(true);
+            }
+        }
     }
 
     #[cfg(test)]

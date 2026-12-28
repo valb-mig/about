@@ -301,6 +301,8 @@ impl Element for SelectableText {
         let hitbox = window.insert_hitbox(bounds, HitboxBehavior::Normal);
         if self.document_order.is_some() {
             self.register_selection(hitbox.clone(), bounds, handle, window, cx);
+        } else {
+            handle.place(bounds.origin, Point::default(), window, cx);
         }
         self.reveal(global_id, bounds, window, cx);
         hitbox

@@ -413,6 +413,20 @@ impl TextViewSelectionAdapter {
             .paint_touch_handles(layout, color, window, cx);
     }
 
+    pub(super) fn place(
+        &self,
+        origin: Point<Pixels>,
+        scroll_offset: Point<Pixels>,
+        window: &Window,
+        cx: &mut App,
+    ) {
+        self.selection.place(origin, scroll_offset, window, cx);
+    }
+
+    pub(super) fn settle(&self, window: &Window, cx: &mut App) {
+        self.selection.settle(window, cx);
+    }
+
     pub(super) fn record_table_cell(&self, bounds: Bounds<Pixels>, cx: &App) {
         self.selection.record_table_cell(bounds, cx);
     }

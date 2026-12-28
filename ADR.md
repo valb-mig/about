@@ -110,9 +110,9 @@ A lista de sessões do próprio Claude Code (`ListAgents`) também fica escondid
 
 **Context.** A seleção de texto é uma citação em potencial, e o desenho escolhido é um bloco arredondado com aspas nas pontas. O kit pinta retângulos retos dentro da `gpui-base`, sem ponto de extensão.
 
-**Decision.** Guardar a `gpui-base` 1.1.0 em `vendor/`, ligada por `[patch.crates-io]`, com uma mudança só: ela entrega as medidas da seleção, e `ui/selection.rs` desenha o contorno por cima do texto, com transparência. O que mudou está em `vendor/README.md`.
+**Decision.** Guardar a `gpui-base` 1.1.0 em `vendor/`, ligada por `[patch.crates-io]`, com uma mudança: ela entrega as medidas da seleção, e `ui/selection.rs` desenha o contorno por cima do texto, com transparência. O que mudou está em `vendor/README.md`.
 
-**Consequences.** Atualizar o kit pede refazer quatro chamadas na versão nova. O repositório ganha 7 MB de código de terceiros, com licença Apache-2.0. A seleção dentro dos campos de escrever continua a do kit.
+**Consequences.** Atualizar o kit pede refazer quatro chamadas na versão nova, e a correção do ADR-033. O repositório ganha 7 MB de código de terceiros, com licença Apache-2.0. A seleção dentro dos campos de escrever continua a do kit.
 
 ## ADR-015: Movimento curto e só na entrada
 
@@ -264,4 +264,4 @@ A lista de sessões do próprio Claude Code (`ListAgents`) também fica escondid
 
 **Decision.** `ui/follow.rs` guarda a seleção do quadro anterior e leva cada borda até a nova em 120 ms. Uma linha nova cresce a partir do lado do texto que já estava selecionado, as aspas vão direto de um ponto ao outro, e uma seleção que começa surge com transparência. Limpar a seleção some na hora, e a linha que sai dela também, como no ADR-015. Só anima o que o mouse acabou de mudar, com clique ou arrasto: quando é a página que anda, o bloco vai junto sem atraso. O deslize é o mesmo do cursor de texto (`Slide`, em `ui/motion.rs`).
 
-**Consequences.** Só o desenho atrasa: o texto selecionado e copiado é sempre o de debaixo do mouse. Arrastar pede quadros até 120 ms depois do último movimento, e parado não redesenha nada. O movimento reduzido desliga tudo. A seleção dentro dos campos de escrever continua a do kit, sem animação.
+**Consequences.** Só o desenho atrasa: o texto selecionado e copiado é sempre o de debaixo do mouse. Arrastar pede quadros até 120 ms depois do último movimento, e parado não redesenha nada. O movimento reduzido desliga tudo. A seleção dentro dos campos de escrever continua a do kit, sem animação. A cópia da `gpui-base` ganhou uma segunda mudança: o kit media a seleção pela posição do quadro anterior e, com a página rolando, marcava o texto errado por instantes. O que mudou está em `vendor/README.md`.

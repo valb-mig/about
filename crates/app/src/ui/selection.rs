@@ -236,10 +236,71 @@ fn toward(from: Point<Pixels>, to: Point<Pixels>, by: Pixels) -> Point<Pixels> {
 
 #[cfg(test)]
 mod tests {
-    use gpui_kit::base::selection_rects::SelectionRect;
-    use gpui_kit::{Bounds, point, px, size};
+    use gpui_kit::base::SelectableText;
+    use gpui_kit::base::selection_rects::{SelectionRect, collect, take};
+    use gpui_kit::component::Root;
+    use gpui_kit::component::text::{TextView, TextViewState};
+    use gpui_kit::prelude::*;
+    use gpui_kit::test::TestWindowExt as _;
+    use gpui_kit::{
+        Bounds, Context, Entity, IntoElement, Pixels, Render, TestAppContext, Window, div, point,
+        px, size,
+    };
 
     use super::{blocks, corners, rows};
+
+    struct Page {
+        top: Pixels,
+        reply: Entity<TextViewState>,
+    }
+
+    impl Render for Page {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let asked = SelectableText::new("asked", "uma pergunta").in_paint_order();
+            div()
+                .w(px(300.))
+                .pt(self.top)
+                .child(asked)
+                .child(TextView::new(&self.reply))
+        }
+    }
+
+    #[gpui_kit::test]
+    fn it_stays_on_its_text_when_the_page_moves(cx: &mut TestAppContext) {
+        cx.update(gpui_kit::init);
+        let mut made = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let text = "primeira linha\n\nsegunda linha\n\nterceira linha\n\nquarta linha";
+            let reply = cx.new(|cx| TextViewState::markdown(text, cx));
+            let top = px(200.);
+            let page = cx.new(|_| Page { top, reply });
+            made = Some(page.clone());
+            Root::new(page, window, cx)
+        });
+        let page = made.unwrap();
+        cx.run_until_parked();
+        collect();
+        cx.update(|window, cx| {
+            window.render_frame(cx);
+            window.drag(point(px(20.), px(210.)), point(px(60.), px(290.)), cx);
+        });
+        cx.run_until_parked();
+        let mut frame = |top: Pixels| {
+            cx.update(|window, cx| {
+                page.update(cx, |page, _| page.top = top);
+                take();
+                window.render_frame(cx);
+                take().iter().map(|rect| rect.bounds).collect::<Vec<_>>()
+            })
+        };
+        let before = frame(px(200.));
+        assert!(before.len() > 2, "{before:?}");
+        for top in [px(170.), px(290.)] {
+            let by = point(px(0.), top - px(200.));
+            let moved = before.iter().map(|rect| *rect + by).collect::<Vec<_>>();
+            assert_eq!(frame(top), moved);
+        }
+    }
 
     fn rect(left: f32, top: f32, width: f32) -> SelectionRect {
         let bounds = Bounds::new(point(px(left), px(top)), size(px(width), px(27.)));
