@@ -6,7 +6,9 @@ use super::sheet::{ROW, Sheet};
 use crate::theme;
 
 const STRIDE: f32 = ROW * 2.;
+const LINE: Pixels = px(20.);
 const DRAG: Duration = Duration::from_millis(70);
+const EDGE: Pixels = px(1.);
 const STILL: Pixels = px(0.5);
 
 pub struct Glide {
@@ -43,7 +45,21 @@ impl Sheet {
         if self.composing() {
             return false;
         }
-        let by = theme::pixels(STRIDE, cx) * strides;
+        self.slide(theme::pixels(STRIDE, cx) * strides, cx);
+        true
+    }
+
+    pub(super) fn wheel(&mut self, event: &ScrollEvent, cx: &mut Context<Self>) {
+        match event.delta {
+            ScrollDelta::Lines(lines) if lines.y != 0. && !cx.reduce_motion() => {
+                self.slide(-LINE * lines.y, cx);
+                cx.stop_propagation();
+            }
+            _ => self.trail.glide = None,
+        }
+    }
+
+    fn slide(&mut self, by: Pixels, cx: &mut Context<Self>) {
         if cx.reduce_motion() {
             self.shift(by);
         } else if let Some(glide) = &mut self.trail.glide {
@@ -53,7 +69,6 @@ impl Sheet {
             self.trail.glide = Some(Glide::new(by, now));
         }
         cx.notify();
-        true
     }
 
     pub(super) fn glide(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -62,12 +77,17 @@ impl Sheet {
             return;
         };
         let by = glide.step(now);
-        if glide.left == px(0.) {
-            self.trail.glide = None;
-        } else {
-            window.request_animation_frame();
-        }
+        let going = glide.left != px(0.);
+        let before = self.scroll.logical_scroll_top();
         self.shift(by);
+        let after = self.scroll.logical_scroll_top();
+        let still =
+            after.item_ix == before.item_ix && after.offset_in_item == before.offset_in_item;
+        if going && !(still && by.abs() >= EDGE) {
+            window.request_animation_frame();
+        } else {
+            self.trail.glide = None;
+        }
     }
 
     fn shift(&mut self, by: Pixels) {

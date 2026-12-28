@@ -46,7 +46,7 @@ impl Sheet {
     fn item(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let content = match index {
             NEWEST => self.topic(window, cx),
-            REST => return div().h(self.room.height / 2.).into_any_element(),
+            REST => Some(div().h(self.room.height / 2.).into_any_element()),
             _ => Some(
                 div()
                     .pt_8()
@@ -56,6 +56,7 @@ impl Sheet {
         };
         div()
             .pl(self.left())
+            .on_scroll(cx.listener(|sheet, event, _, cx| sheet.wheel(event, cx)))
             .child(div().w(self.column()).children(content))
             .into_any_element()
     }

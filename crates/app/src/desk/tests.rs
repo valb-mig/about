@@ -3306,6 +3306,53 @@ fn the_arrows_glide_and_stay_where_they_stop(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn the_wheel_glides_and_the_touchpad_does_not(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("um");
+    desk.say(Event::Text("linha\n\n".repeat(60)));
+    desk.say(Event::Done);
+    desk.frames(4);
+    desk.cx.update(|_, cx| cx.set_reduce_motion(false));
+    let wait = |desk: &mut Bench, frames: usize| {
+        for _ in 0..frames {
+            desk.cx.executor().advance_clock(Duration::from_millis(16));
+            desk.frames(1);
+        }
+    };
+    wait(&mut desk, 60);
+    let entry = ("entry", 1usize);
+    let start = desk.top(entry);
+    let wheel = |desk: &mut Bench, lines| {
+        desk.cx.simulate_event(ScrollEvent {
+            position: point(px(700.), px(400.)),
+            delta: ScrollDelta::Lines(point(0., lines)),
+            ..Default::default()
+        });
+    };
+    wheel(&mut desk, 3.);
+    wheel(&mut desk, 3.);
+    wait(&mut desk, 2);
+    let early = desk.top(entry) - start;
+    assert!(early > px(0.) && early < px(80.), "{early:?}");
+    wait(&mut desk, 60);
+    let whole = desk.top(entry) - start;
+    assert!((whole - px(120.)).abs() < px(1.), "{whole:?}");
+    desk.roll(50.);
+    let moved = desk.top(entry) - start - whole;
+    assert!((moved - px(50.)).abs() < px(1.), "{moved:?}");
+    let start = desk.top(entry);
+    wheel(&mut desk, 3000.);
+    wait(&mut desk, 4);
+    let top = desk.top(entry);
+    assert!(top > start, "{top:?}");
+    wheel(&mut desk, -3.);
+    wait(&mut desk, 60);
+    let back = top - desk.top(entry);
+    assert!((back - px(60.)).abs() < px(1.), "{back:?}");
+}
+
+#[gpui_kit::test]
 fn each_reply_keeps_the_model_that_wrote_it(cx: &mut TestAppContext) {
     let room = Room::new();
     let mut desk = open(&room, cx);
