@@ -8,7 +8,8 @@ use super::menu::Writing;
 use super::motion::ease;
 use crate::theme;
 
-const WIDTH: Pixels = px(2.);
+const WIDTH: Pixels = px(1.5);
+const ARM: Pixels = px(3.5);
 const GLIDE: Duration = Duration::from_millis(80);
 const NEAR: Pixels = px(160.);
 const STILL: Pixels = px(0.1);
@@ -86,13 +87,15 @@ impl Pen {
         }
         let shape = Bounds::new(point(left, caret.top()), size(WIDTH, caret.size.height));
         let mask = field.extend(Edges {
-            left: WIDTH,
-            right: WIDTH,
+            left: ARM + WIDTH,
+            right: ARM + WIDTH,
             ..Default::default()
         });
         window.with_content_mask(Some(ContentMask { bounds: mask }), |window| {
             let ink = rgb(theme::palette().pencil).opacity(light);
-            window.paint_quad(fill(shape, ink).corner_radii(WIDTH / 2.));
+            if let Some(beam) = beam(shape) {
+                window.paint_path(beam, ink);
+            }
         });
         match next {
             _ if gliding => window.request_animation_frame(),
@@ -107,6 +110,25 @@ impl Pen {
             Next::Rest => {}
         }
     }
+}
+
+fn beam(shape: Bounds<Pixels>) -> Option<Path> {
+    let middle = shape.center().x;
+    let mut path = PathBuilder::default().with_style(PathStyle::Stroke(StrokeOptions {
+        line_width: WIDTH.into(),
+        line_cap: LineCap::Round,
+        line_join: LineJoin::Round,
+        ..Default::default()
+    }));
+    for side in [-1., 1.] {
+        let tip = middle + ARM * side;
+        let (top, bottom) = (shape.top() + WIDTH / 2., shape.bottom() - WIDTH / 2.);
+        path.move_to(point(tip, top));
+        path.curve_to(point(middle, top + ARM), point(middle, top));
+        path.line_to(point(middle, bottom - ARM));
+        path.curve_to(point(tip, bottom), point(middle, bottom));
+    }
+    path.build().ok()
 }
 
 #[derive(Debug, PartialEq)]

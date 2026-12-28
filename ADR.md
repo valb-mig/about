@@ -126,7 +126,7 @@ A lista de sessões do próprio Claude Code (`ListAgents`) também fica escondid
 
 **Context.** O cursor do kit tem 1 px, pula de letra em letra e pisca sem parar. A largura é fixa no código do kit, mas a posição dele é pública (`prepaint_caret_geometry`).
 
-**Decision.** `ui/caret.rs` desenha o cursor por cima do campo, dentro de `ui::field`, sem mudar a cópia da `gpui-base`. Ele tem 2 px, desliza por 80 ms na mesma linha e pula direto quando troca de linha ou vai longe. A letra aparece na hora, sem animação. Ele pisca com transição e para, aceso, depois de 9,6 s sem uso. É uma exceção ao ADR-015, e o movimento reduzido desliga tudo. O cursor do kit fica quase transparente (`theme::unseen`), porque transparência total é lida como cor não definida.
+**Decision.** `ui/caret.rs` desenha o cursor por cima do campo, dentro de `ui::field`, sem mudar a cópia da `gpui-base`. Ele tem a forma do cursor de texto do macOS: haste de 1,5 px e pontas curvas em cima e embaixo, sem o traço do meio, que encostava nas letras vizinhas. Desliza por 80 ms na mesma linha e pula direto quando troca de linha ou vai longe. A letra aparece na hora, sem animação. Ele pisca com transição e para, aceso, depois de 9,6 s sem uso. É uma exceção ao ADR-015, e o movimento reduzido desliga tudo. O cursor do kit fica quase transparente (`theme::unseen`), porque transparência total é lida como cor não definida.
 
 **Consequences.** Todo campo novo precisa passar por `ui::field`, senão fica sem cursor visível. Cada tecla pede alguns quadros a mais, então o que roda ao desenhar o campo precisa ser barato: a busca de imagens citadas passou a descartar cedo as palavras sem ponto. `prepaint_caret_geometry` não aparece na documentação do kit e pode mudar numa atualização.
 
