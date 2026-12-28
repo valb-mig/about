@@ -1,6 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use about_core::store::Place;
+use about_infra::os::{Bar, Flag, Seal};
 use gpui_kit::*;
 use uuid::Uuid;
 
@@ -11,6 +12,7 @@ use crate::session::Sheet;
 pub enum Fresh {
     Shelf(Place, EntityId),
     Profiles(EntityId),
+    Asked(Uuid),
 }
 
 impl EventEmitter<Fresh> for Fleet {}
@@ -35,6 +37,7 @@ pub struct Fleet {
     berths: HashMap<Uuid, Berth>,
     decks: HashMap<EntityId, Deck>,
     unseen: HashSet<Uuid>,
+    missed: HashSet<Uuid>,
     queue: Vec<(Uuid, String)>,
 }
 
@@ -64,19 +67,23 @@ impl Fleet {
         owner: EntityId,
         heard: Subscription,
     ) {
+        let before = self.berths.get(&session);
+        let sign = before.map_or(Sign::Quiet, |berth| berth.sign);
         let berth = Berth {
             sheet,
             owner,
-            sign: Sign::Quiet,
+            sign,
             _heard: heard,
         };
         self.berths.insert(session, berth);
     }
 
-    pub fn drop_sheet(&mut self, session: Uuid) {
+    pub fn drop_sheet(&mut self, session: Uuid, cx: &mut Context<Self>) {
         self.berths.remove(&session);
         self.unseen.remove(&session);
+        self.missed.remove(&session);
         self.queue.retain(|(id, _)| *id != session);
+        cx.notify();
     }
 
     pub fn queue(&self) -> &[(Uuid, String)] {
@@ -121,12 +128,50 @@ impl Fleet {
         self.unseen.contains(&session)
     }
 
-    pub fn mark(&mut self, session: Uuid, seen: bool) {
-        if seen {
-            self.unseen.remove(&session);
+    pub fn mark(&mut self, session: Uuid, seen: bool, cx: &mut Context<Self>) {
+        let changed = if seen {
+            self.missed.remove(&session) | self.unseen.remove(&session)
         } else {
-            self.unseen.insert(session);
+            self.unseen.insert(session)
+        };
+        if changed {
+            cx.notify();
         }
+    }
+
+    pub fn miss(&mut self, session: Uuid, cx: &mut Context<Self>) {
+        if self.missed.insert(session) {
+            cx.notify();
+        }
+    }
+
+    pub fn greet(&mut self, desk: EntityId, cx: &mut Context<Self>) {
+        let before = self.missed.len();
+        let berths = &self.berths;
+        self.missed.retain(|session| {
+            let berth = berths.get(session);
+            berth.is_some_and(|berth| berth.owner != desk)
+        });
+        if self.missed.len() != before {
+            cx.notify();
+        }
+    }
+
+    pub fn flag(&self) -> Flag {
+        let any = |sign| self.berths.values().any(|berth| berth.sign == sign);
+        let bar = if any(Sign::Working) {
+            Bar::Working
+        } else if any(Sign::Paused) {
+            Bar::Paused
+        } else {
+            Bar::Empty
+        };
+        let seal = match self.queue.len() {
+            0 if self.unseen.is_empty() && self.missed.is_empty() => Seal::Bare,
+            0 => Seal::Fresh,
+            count => Seal::Asks(count),
+        };
+        Flag { bar, seal }
     }
 
     pub fn signal(&mut self, session: Uuid, sign: Sign, asks: Vec<String>, cx: &mut Context<Self>) {
@@ -142,6 +187,7 @@ impl Fleet {
             let entry = (session, ask);
             if !self.queue.contains(&entry) {
                 self.queue.push(entry);
+                cx.emit(Fresh::Asked(session));
                 changed = true;
             }
         }

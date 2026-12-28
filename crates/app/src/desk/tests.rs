@@ -18,6 +18,7 @@ use about_core::session::{Link, Turn, Voice};
 use about_core::store::{Kept, Loss, Place, Store as _};
 use about_core::tone::Tone;
 use about_infra::disk::{Disk, Visit};
+use about_infra::os::{Bar, Flag, Seal};
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
@@ -2728,4 +2729,63 @@ fn an_imported_conversation_that_is_gone_or_changes_agent_is_told_again(cx: &mut
     let log = desk.fake.0.borrow();
     assert_eq!(log.briefs.last().unwrap().start, Start::New);
     assert!(log.sent.last().unwrap().contains("pergunta"));
+}
+
+fn flag(desk: &mut Bench) -> Flag {
+    desk.desk
+        .read_with(desk.cx, |desk, cx| desk.fleet.read(cx).flag())
+}
+
+fn focus(desk: &mut Bench) {
+    desk.cx.update(|window, _| window.activate_window());
+    desk.cx.run_until_parked();
+}
+
+#[gpui_kit::test]
+fn the_taskbar_follows_work_and_requests(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    focus(&mut desk);
+    assert_eq!(flag(&mut desk), Flag::default());
+    desk.write("um");
+    desk.say(Event::Text("olá".into()));
+    assert_eq!(flag(&mut desk).bar, Bar::Working);
+    desk.say(ask());
+    assert_eq!(flag(&mut desk).seal, Seal::Asks(1));
+    let kept = desk.desk.read_with(desk.cx, |desk, _| desk.flag);
+    assert_eq!(kept.seal, Seal::Asks(1));
+    desk.click("allow");
+    assert_eq!(flag(&mut desk).seal, Seal::Bare);
+    assert_eq!(flag(&mut desk).bar, Bar::Working);
+    desk.say(Event::Done);
+    assert_eq!(flag(&mut desk), Flag::default());
+}
+
+#[gpui_kit::test]
+fn the_taskbar_tells_an_answer_that_came_while_away(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    focus(&mut desk);
+    desk.write("um");
+    desk.cx.deactivate_window();
+    desk.say(Event::Text("olá".into()));
+    desk.say(Event::Done);
+    assert_eq!(flag(&mut desk).seal, Seal::Fresh);
+    focus(&mut desk);
+    assert_eq!(flag(&mut desk), Flag::default());
+}
+
+#[gpui_kit::test]
+fn the_taskbar_keeps_the_work_when_its_window_closes(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("um");
+    desk.say(Event::Text("olá".into()));
+    let session = desk.at();
+    let (other, mut window) = desk.part(session);
+    drop(other);
+    window.update(|window, _| window.remove_window());
+    desk.cx.run_until_parked();
+    assert!(desk.owns(session.id()));
+    assert_eq!(flag(&mut desk).bar, Bar::Working);
 }

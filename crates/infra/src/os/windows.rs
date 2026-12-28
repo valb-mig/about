@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::OnceLock;
 
+pub use super::taskbar::flag;
 pub use uds_windows::{UnixListener, UnixStream};
 
 const HIDDEN: u32 = 0x0800_0000;
