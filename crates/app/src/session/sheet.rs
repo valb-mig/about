@@ -25,6 +25,7 @@ use gpui_kit::*;
 use uuid::Uuid;
 
 use super::field::Field;
+use super::gaze::Gaze;
 use super::post::Wait;
 use super::request::Sight;
 use super::topic::{Answer, blank};
@@ -92,6 +93,7 @@ pub struct Sheet {
     pub(super) topics: Vec<Topic>,
     pub(super) chosen: Option<Uuid>,
     pub(super) trail: Trail,
+    pub(super) gaze: Gaze,
     pub(super) fresh_from: usize,
     pub(super) peeking: bool,
     pub(super) answers: HashMap<Uuid, Answer>,
@@ -202,6 +204,7 @@ impl Sheet {
             room: Size::default(),
             zoom: theme::zoom(cx),
             trail: Trail::over(&scroll),
+            gaze: Gaze::default(),
             scroll,
             topics: Vec::new(),
             chosen: None,

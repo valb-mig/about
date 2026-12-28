@@ -2,6 +2,7 @@ mod aside;
 mod errand;
 mod field;
 mod fork;
+mod gaze;
 mod glide;
 mod index;
 mod post;

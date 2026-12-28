@@ -80,6 +80,7 @@ impl Sheet {
             } else {
                 entry.into_any_element()
             };
+            let entry = self.gaze.light(*index, entry).into_any_element();
             let stem = self.stem(*index, cx).map(Div::into_any_element);
             [entry].into_iter().chain(stem)
         });
@@ -95,6 +96,7 @@ impl Sheet {
             })
         });
         let id = topic.id;
+        let (sheet, spans) = (cx.entity(), self.gaze.spans.clone());
         let page = div()
             .pb_12()
             .children(entries)
@@ -103,7 +105,14 @@ impl Sheet {
             .children(self.errands_of(id, cx))
             .children(self.proposals(id, cx))
             .children(self.waiting(id, cx).map(|queue| queue.pt_10()))
-            .child(foot);
+            .child(foot)
+            .on_prepaint(move |bounds, _, cx| {
+                let spans = spans.take();
+                cx.defer(move |cx| {
+                    let page = bounds.top()..bounds.bottom();
+                    sheet.update(cx, |sheet, cx| sheet.look(page, &spans, cx));
+                });
+            });
         Some(ui::rise(ElementId::Uuid(id), page))
     }
 

@@ -249,3 +249,11 @@ A lista de sessões do próprio Claude Code (`ListAgents`) também fica escondid
 **Decision.** Qualquer resposta pode virar uma branch: uma sessão completa, no mesmo nível da original, com a conversa até ali (v9 do mocha). O about grava o id de cada resposta e corta a conversa do Claude nele com `--resume-session-at`. Resposta antiga, sem id, é procurada pelo texto no arquivo que o Claude guarda. Sem id nenhum, o agente recebe o que foi dito como texto, como numa conversa perdida. A branch começa com o nome da original e troca pela primeira mensagem escrita nela.
 
 **Consequences.** A branch volta a conversa, não os arquivos: as duas sessões mexem na mesma pasta, que fica como está. Git worktree por branch ficou de fora. Na sessão com vários tópicos vem tudo o que foi dito até aquele momento, porque a memória do agente é uma só. `--resume-session-at` não aparece na ajuda do Claude Code e pode mudar; se falhar, vale o caminho do texto. No opencode é sempre o texto. Uma subsessão não gera branch, e nada volta da branch para a original.
+
+## ADR-032: A mensagem em foco fica acesa
+
+**Context.** Numa conversa longa, todo o texto tem o mesmo peso, e quem rola perde de vista o que estava lendo. A roda do mouse pulava de três em três linhas.
+
+**Decision.** Ao rolar, a mensagem que passa por uma linha a um terço da tela fica com a cor de sempre, e as outras caem para 60% (opção A da v10 do mocha). Perto do começo e do fim da página, a linha anda junto com a rolagem, para a primeira e a última também entrarem em foco. Enquanto o agente escreve e a página o acompanha, o foco é dele. A roda do mouse usa o mesmo deslize das setas (`glide.rs`); o touchpad já manda o movimento contínuo e passa direto.
+
+**Consequences.** O foco é por mensagem, não por parágrafo: uma resposta que enche a tela fica toda acesa. Página que cabe na tela não apaga nada, e "Responder", pedidos e avisos nunca apagam. Com as animações desligadas no sistema, o foco continua, mas troca sem transição, e a roda volta a pular. Não há opção para desligar o foco.
