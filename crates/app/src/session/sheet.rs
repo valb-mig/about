@@ -26,6 +26,7 @@ use uuid::Uuid;
 
 use super::field::Field;
 use super::post::Wait;
+use super::request::Sight;
 use super::topic::{Answer, blank};
 use super::trail::Trail;
 use crate::theme;
@@ -89,6 +90,8 @@ pub struct Sheet {
     pub(super) peeking: bool,
     pub(super) answers: HashMap<Uuid, Answer>,
     pub(super) revealing: bool,
+    pub(super) sight: Sight,
+    pub(super) pressed: bool,
     pub(super) landing: bool,
     composing: bool,
     pub(super) reading: HashSet<String>,
@@ -195,6 +198,8 @@ impl Sheet {
             answers: HashMap::new(),
             moving: false,
             revealing: false,
+            sight: Sight::default(),
+            pressed: false,
             landing: false,
             composing: false,
             reading: HashSet::new(),

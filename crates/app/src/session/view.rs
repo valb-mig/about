@@ -3,7 +3,7 @@ use std::rc::Rc;
 
 use about_core::agent::Mode;
 use about_core::session::{State, Voice};
-use gpui_kit::base::input::{Paste, Textarea};
+use gpui_kit::base::input::{Enter, Paste, Textarea, TextareaState};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::popover::Popover;
@@ -195,7 +195,7 @@ impl Sheet {
         let id = ask.id.clone();
         let reply =
             cx.listener(move |sheet: &mut Self, allow: &bool, _, cx| sheet.answer(&id, *allow, cx));
-        Some(work::asking(ask, "ask", reply))
+        Some(work::asking(ask, "ask", self.sight(ask), reply))
     }
 
     pub(super) fn waiting(&self, topic: Uuid, cx: &mut Context<Self>) -> Option<Div> {
@@ -469,15 +469,34 @@ impl Sheet {
             .content(move |_, _, cx| sheet.update(cx, |sheet, cx| sheet.details(cx)))
     }
 
+    fn writing_in(&self, window: &Window, cx: &App) -> Option<&Entity<TextareaState>> {
+        let answers = self.answers.values().map(|answer| &answer.input);
+        answers
+            .chain([&self.compose])
+            .find(|input| input.focus_handle(cx).is_focused(window))
+    }
+
+    fn vacant(&self, window: &Window, cx: &App) -> bool {
+        self.writing_in(window, cx)
+            .is_some_and(|input| input.read(cx).value().is_empty())
+    }
+
     fn typed(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let stroke = &event.keystroke;
-        let answers = self.answers.values().map(|answer| &answer.input);
-        let writing = answers
-            .chain([&self.compose])
-            .any(|input| input.focus_handle(cx).is_focused(window));
-        if writing || stroke.modifiers.control || stroke.modifiers.alt || stroke.modifiers.platform
+        if self.writing_in(window, cx).is_some()
+            || stroke.modifiers.control
+            || stroke.modifiers.alt
+            || stroke.modifiers.platform
         {
             return;
+        }
+        let plain = !stroke.modifiers.shift && !window.default_prevented();
+        let used = match stroke.key.as_str() {
+            "enter" if plain => self.consent(cx),
+            _ => false,
+        };
+        if used {
+            return cx.stop_propagation();
         }
         let Some(text) = stroke.key_char.as_ref() else {
             return;
@@ -494,6 +513,7 @@ impl Render for Sheet {
         if std::mem::take(&mut self.revealing) {
             cx.on_next_frame(window, |sheet, _, cx| sheet.reveal(cx));
         }
+        self.sight.set(None);
         let (left, column) = (self.left(), self.column());
         div()
             .image_cache(retain_all("pictures"))
@@ -512,7 +532,14 @@ impl Render for Sheet {
                 sheet.bring(paths.paths().to_vec(), window, cx)
             }))
             .on_action(cx.listener(|sheet, _: &Paste, window, cx| sheet.paste(window, cx)))
+            .capture_action(cx.listener(|sheet, enter: &Enter, window, cx| {
+                let plain = !enter.secondary && !enter.shift;
+                if plain && sheet.vacant(window, cx) && sheet.consent(cx) {
+                    cx.stop_propagation();
+                }
+            }))
             .on_key_down(cx.listener(Self::typed))
+            .capture_key_up(cx.listener(|sheet, _: &KeyUpEvent, _, _| sheet.pressed = false))
             .flex()
             .flex_col()
             .size_full()

@@ -1,11 +1,14 @@
 use std::rc::Rc;
 
 use about_core::agent::{Ask, Step};
+use gpui_kit::base::ElementExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::text::TextView;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
+use super::request::Sight;
+use crate::ui::Key;
 use crate::{theme, ui};
 
 const PLAN: Pixels = px(420.);
@@ -22,6 +25,7 @@ pub fn line(text: impl IntoElement) -> Div {
 pub fn asking(
     ask: &Ask,
     scope: impl Into<ElementId>,
+    sight: Option<Sight>,
     reply: impl Fn(&bool, &mut Window, &mut App) + 'static,
 ) -> Div {
     let (allow, deny) = replies(&ask.step);
@@ -32,12 +36,20 @@ pub fn asking(
             .label(label)
             .on_click(move |_, window, cx| reply(&allow, window, cx))
     };
+    let accept = button("allow", allow, true).primary();
+    let accept = match sight {
+        Some(sight) => div()
+            .child(ui::keyed(accept, &[Key::Enter]))
+            .on_prepaint(move |bounds, _, _| sight.set(Some(bounds))),
+        None => div().child(accept),
+    };
     body(ask).child(
         div()
             .id(scope)
             .flex()
+            .items_center()
             .gap_2()
-            .child(button("allow", allow, true).primary())
+            .child(accept)
             .child(button("deny", deny, false).ghost()),
     )
 }

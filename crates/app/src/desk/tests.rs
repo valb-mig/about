@@ -22,9 +22,9 @@ use about_infra::os::{Bar, Flag, Seal};
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
-    AppContext as _, ClipboardItem, Context, ElementId, Entity, Image, ImageFormat, Modifiers,
-    MouseButton, Pixels, Point, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, point,
-    px, size,
+    AppContext as _, ClipboardItem, Context, ElementId, Entity, Image, ImageFormat, KeyUpEvent,
+    Keystroke, Modifiers, MouseButton, Pixels, Point, ScrollDelta, ScrollEvent, TestAppContext,
+    VisualTestContext, point, px, size,
 };
 use uuid::Uuid;
 
@@ -2788,4 +2788,140 @@ fn the_taskbar_keeps_the_work_when_its_window_closes(cx: &mut TestAppContext) {
     desk.cx.run_until_parked();
     assert!(desk.owns(session.id()));
     assert_eq!(flag(&mut desk).bar, Bar::Working);
+}
+
+impl Bench<'_> {
+    fn press(&mut self, key: &'static str) {
+        let keystroke = Keystroke::parse(key).unwrap();
+        self.cx.simulate_keystrokes(key);
+        self.cx.simulate_event(KeyUpEvent { keystroke });
+        self.frames(2);
+    }
+
+    fn answers(&self) -> Vec<(String, bool)> {
+        self.fake.0.borrow().answers.clone()
+    }
+}
+
+#[gpui_kit::test]
+fn enter_allows_the_request_in_sight(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("leia");
+    desk.say(ask());
+    desk.frames(2);
+    desk.press("enter");
+    assert_eq!(desk.answers(), [("a1".to_owned(), true)]);
+    desk.press("enter");
+    assert_eq!(desk.answers().len(), 1);
+
+    desk.say(ask());
+    desk.click("deny");
+    desk.say(ask());
+    desk.frames(2);
+    desk.press("enter");
+    assert_eq!(desk.answers().len(), 3);
+    assert!(desk.answers()[2].1);
+}
+
+#[gpui_kit::test]
+fn enter_held_down_allows_only_one_request(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("leia");
+    desk.say(ask());
+    desk.say(ask());
+    desk.frames(2);
+    for _ in 0..3 {
+        desk.cx.simulate_keystrokes("enter");
+        desk.frames(2);
+    }
+    assert_eq!(desk.answers().len(), 1);
+    desk.press("enter");
+    desk.press("enter");
+    assert_eq!(desk.answers().len(), 2);
+}
+
+#[gpui_kit::test]
+fn enter_in_a_field_allows_only_while_it_is_empty(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("leia");
+    desk.say(ask());
+    desk.frames(2);
+    desk.click(("answer", 0usize));
+    desk.cx.simulate_input("espera");
+    desk.press("enter");
+    assert!(desk.answers().is_empty());
+    desk.cx.simulate_keystrokes("ctrl-a backspace");
+    desk.frames(2);
+    desk.press("enter");
+    assert_eq!(desk.answers(), [("a1".to_owned(), true)]);
+}
+
+#[gpui_kit::test]
+fn enter_leaves_a_request_out_of_sight_alone(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("um");
+    desk.say(Event::Text("linha\n\n".repeat(90)));
+    desk.say(ask());
+    desk.frames(3);
+    desk.roll(9000.);
+    desk.press("enter");
+    assert!(desk.answers().is_empty());
+    desk.roll(-9000.);
+    desk.roll(300.);
+    desk.press("enter");
+    assert_eq!(desk.answers().len(), 1);
+
+    desk.say(Event::Done);
+    desk.write("dois");
+    desk.say(ask());
+    desk.pick(1);
+    desk.press("enter");
+    assert_eq!(desk.answers().len(), 1);
+}
+
+#[gpui_kit::test]
+fn enter_allows_what_a_background_agent_asks(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("um");
+    desk.say(errand(News::Began(Kind::Agent, "Olhar".into())));
+    desk.say(Event::Done);
+    for id in ["a1", "a2"] {
+        desk.say(errand(News::Ask(Ask {
+            id: id.into(),
+            step: Step::Run("Listar".into()),
+            detail: "ls".into(),
+        })));
+    }
+    desk.frames(2);
+    desk.press("enter");
+    desk.press("enter");
+    let allowed = ["a1", "a2"].map(|id| (id.to_owned(), true));
+    assert_eq!(desk.answers(), allowed);
+}
+
+#[gpui_kit::test]
+fn enter_on_the_deny_button_denies(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = open(&room, cx);
+    desk.write("leia");
+    desk.say(ask());
+    desk.frames(2);
+    let focused = |desk: &mut Bench| {
+        desk.cx.update(|window, cx| {
+            window.render_frame(cx);
+            window.find("deny").focused() == Some(true)
+        })
+    };
+    let reached = (0..40).any(|_| {
+        desk.press("tab");
+        focused(&mut desk)
+    });
+    assert!(reached);
+    desk.press("enter");
+    assert_eq!(desk.answers(), [("a1".to_owned(), false)]);
 }

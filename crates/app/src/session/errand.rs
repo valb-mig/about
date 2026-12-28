@@ -78,11 +78,11 @@ impl Sheet {
             });
         let asks = errand.asks.iter().map(|ask| {
             let (errand, ask) = (errand.id.clone(), ask.clone());
-            let id = ask.id.clone();
+            let (id, sight) = (ask.id.clone(), self.sight(&ask));
             let reply = cx.listener(move |sheet: &mut Self, allow: &bool, _, cx| {
                 sheet.attend(&errand, &id, *allow, cx)
             });
-            work::asking(&ask, ("errand", index), reply).mt_2()
+            work::asking(&ask, ("errand", index), sight, reply).mt_2()
         });
         div()
             .pt_4()
