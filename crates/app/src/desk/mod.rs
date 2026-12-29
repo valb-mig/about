@@ -24,6 +24,7 @@ mod tests;
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use about_core::attached::add;
 use about_core::session::{Errand, State};
@@ -40,6 +41,7 @@ use uuid::Uuid;
 
 use crate::library::Library;
 use crate::session::{Desktop, Noted, Sheet};
+use crate::shell;
 use crate::theme;
 use crate::ui::{self, Glyph, Key, Viewer, ago, viewer};
 use fork::glyph;
@@ -55,6 +57,7 @@ const BAR: f32 = 34.;
 const SIDEBAR: Pixels = px(296.);
 const NOTCH: i16 = 10;
 const NARROW: Pixels = px(860.);
+const REST: Duration = Duration::from_millis(500);
 const UNTITLED: &str = "Sem título";
 const SESSION: [Key; 2] = [Key::Ctrl, Key::Letter("N")];
 const THREAD: [Key; 3] = [Key::Ctrl, Key::Shift, Key::Letter("N")];
@@ -120,6 +123,7 @@ pub struct Desk {
     at: Spot,
     sidebar: bool,
     room: Size<Pixels>,
+    moving: Option<Task<()>>,
     focus: FocusHandle,
 }
 
@@ -183,6 +187,9 @@ impl Desk {
         })
         .detach();
         cx.observe_window_activation(window, Self::turned).detach();
+        if scope == Scope::Whole {
+            cx.observe_window_bounds(window, Self::moved).detach();
+        }
         cx.subscribe_in(&fleet, window, Self::heard).detach();
         cx.observe_self(Self::spread).detach();
         cx.observe_window_appearance(window, |_, _, cx| theme::dress(theme::tone(cx), cx))
@@ -206,8 +213,19 @@ impl Desk {
             at,
             sidebar: true,
             room: Size::default(),
+            moving: None,
             focus,
         }
+    }
+
+    fn moved(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.moving = Some(cx.spawn_in(window, async move |desk, cx| {
+            cx.background_executor().timer(REST).await;
+            let saved = desk.update_in(cx, |desk, window, cx| {
+                desk.library.save_frame(&shell::frame(window, cx));
+            });
+            saved.ok();
+        }));
     }
 
     fn go(&mut self, spot: Spot, window: &mut Window, cx: &mut Context<Self>) {

@@ -13,6 +13,7 @@ use about_core::agent::{
 };
 use about_core::archive::{Archive, Past};
 use about_core::context::Context as Note;
+use about_core::frame::{Area, Frame};
 use about_core::post::{Echo, Post, Target};
 use about_core::profile::Profile;
 use about_core::session::{Link, Turn, Voice};
@@ -23,9 +24,9 @@ use about_infra::os::{Bar, Flag, Seal};
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
-    AppContext as _, ClipboardItem, Context, ElementId, Entity, Image, ImageFormat, KeyUpEvent,
-    Keystroke, Modifiers, MouseButton, Pixels, Point, ScrollDelta, ScrollEvent, TestAppContext,
-    VisualTestContext, point, px, size,
+    AppContext as _, Bounds, ClipboardItem, Context, ElementId, Entity, Image, ImageFormat,
+    KeyUpEvent, Keystroke, Modifiers, MouseButton, Pixels, Point, ScrollDelta, ScrollEvent,
+    TestAppContext, VisualTestContext, WindowBounds, point, px, size,
 };
 use uuid::Uuid;
 
@@ -35,6 +36,7 @@ use super::scope::Scope;
 use super::spot::Spot;
 use super::{Desk, bind};
 use crate::session::{self, Desktop, Sheet};
+use crate::shell;
 use crate::theme;
 
 #[derive(Default)]
@@ -3541,4 +3543,77 @@ fn the_page_stays_in_place_when_a_reply_folds(cx: &mut TestAppContext) {
     assert!(desk.top(("aside", 1usize)) < px(0.));
     let after = end(&mut desk);
     assert!((after - before).abs() < px(1.), "{before:?} {after:?}");
+}
+
+fn opened(room: &Room, cx: &mut TestAppContext) -> WindowBounds {
+    let (disk, kept) = (Disk::new(&room.0), Disk::new(&room.0).frame());
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        shell::open(kept, cx, |window, cx| {
+            let desktop = Desktop {
+                crew: Crew::new(Rc::new(Fake(Rc::default(), "fake")), Vec::new()),
+                store: Rc::new(disk),
+                home: PathBuf::new(),
+            };
+            Desk::new(desktop, None, window, cx)
+        });
+    });
+    cx.run_until_parked();
+    let window = cx.windows()[0];
+    window
+        .update(cx, |_, window, _| window.window_bounds())
+        .unwrap()
+}
+
+fn kept(area: Area, screen: Option<Uuid>, maximized: bool) -> Room {
+    let room = Room::new();
+    let frame = Frame {
+        area,
+        maximized,
+        screen,
+    };
+    Disk::new(&room.0).save_frame(&frame).unwrap();
+    room
+}
+
+const MOVED: Area = Area {
+    x: 40.,
+    y: 60.,
+    width: 900.,
+    height: 700.,
+};
+
+#[gpui_kit::test]
+fn the_first_window_opens_centered_and_inside_the_screen(cx: &mut TestAppContext) {
+    let bounds = Bounds::new(point(px(320.), px(110.)), size(px(1280.), px(860.)));
+    assert_eq!(opened(&Room::new(), cx), WindowBounds::Windowed(bounds));
+}
+
+#[gpui_kit::test]
+fn the_window_opens_where_it_was_left(cx: &mut TestAppContext) {
+    let screen = cx.update(|cx| cx.primary_display().unwrap().uuid().unwrap());
+    let room = kept(MOVED, Some(screen), false);
+    let bounds = Bounds::new(point(px(40.), px(60.)), size(px(900.), px(700.)));
+    assert_eq!(opened(&room, cx), WindowBounds::Windowed(bounds));
+}
+
+#[gpui_kit::test]
+fn a_window_left_on_a_screen_that_is_gone_opens_as_the_first(cx: &mut TestAppContext) {
+    let room = kept(MOVED, Some(Uuid::now_v7()), true);
+    let bounds = Bounds::new(point(px(320.), px(110.)), size(px(1280.), px(860.)));
+    assert_eq!(opened(&room, cx), WindowBounds::Windowed(bounds));
+}
+
+#[gpui_kit::test]
+fn the_window_keeps_its_size_once_it_rests(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let desk = open(&room, cx);
+    desk.cx.simulate_resize(size(px(1000.), px(640.)));
+    desk.cx.simulate_resize(size(px(1010.), px(650.)));
+    assert_eq!(Disk::new(&room.0).frame(), None);
+    desk.cx.executor().advance_clock(Duration::from_secs(1));
+    desk.cx.run_until_parked();
+    let frame = Disk::new(&room.0).frame().unwrap();
+    assert_eq!((frame.area.width, frame.area.height), (1010., 650.));
+    assert!(!frame.maximized);
 }

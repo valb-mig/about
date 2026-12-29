@@ -5,6 +5,7 @@ use std::rc::Rc;
 use about_core::archive::Past;
 use about_core::attached::add;
 use about_core::context::{Context, Denied, Proposal, propose};
+use about_core::frame::Frame;
 use about_core::profile::Profile;
 use about_core::session::{Head, Link, Trunk, Turn};
 use about_core::store::{Kept, Place, Store};
@@ -123,6 +124,10 @@ impl Library {
 
     pub fn save_glass(&mut self, glass: u8) {
         self.keep(self.store.save_glass(glass));
+    }
+
+    pub fn save_frame(&mut self, frame: &Frame) {
+        self.keep(self.store.save_frame(frame));
     }
 
     pub fn save_profile(&mut self, profile: &Profile) {

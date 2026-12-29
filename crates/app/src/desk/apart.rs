@@ -46,8 +46,10 @@ impl Desk {
     pub fn launch(&self, scope: Scope, first: Spot, cx: &mut Context<Self>) {
         let (desktop, fleet) = (self.desktop.clone(), self.fleet.clone());
         let profile = self.library.profile.id;
+        let main = scope == Scope::Whole;
+        let kept = main.then(|| self.library.store.frame()).flatten();
         cx.defer(move |cx| {
-            shell::open(cx, move |window, cx| {
+            shell::open(kept, cx, move |window, cx| {
                 let library = Library::open(desktop.store.clone(), Some(profile));
                 let at = Spot::Thread(first.thread());
                 let mut desk = Self::build(desktop, fleet, library, scope, at, window, cx);

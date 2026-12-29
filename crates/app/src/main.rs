@@ -13,6 +13,7 @@ use std::rc::Rc;
 use gpui_kit::base::async_util::unbounded;
 use gpui_kit::component::set_locale;
 
+use about_core::store::Store as _;
 use about_infra::crew;
 use about_infra::disk::{Disk, Entry};
 use about_infra::os;
@@ -57,7 +58,7 @@ fn main() -> ExitCode {
                 }
             })
             .detach();
-            shell::open(cx, move |window, cx| {
+            shell::open(disk.frame(), cx, move |window, cx| {
                 let desktop = Desktop {
                     crew,
                     store: Rc::new(disk),
