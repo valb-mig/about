@@ -77,6 +77,11 @@ jobs:
           Shot 'janela'
           & "$app\bin\about.exe" --quit
           if ($LASTEXITCODE) { throw 'o app não fechou' }
+          Start-Process release\about-setup.exe -ArgumentList ($quiet + '/REOPEN')
+          Start-Sleep 20
+          if (-not (Get-Process about -ErrorAction SilentlyContinue)) { throw 'não abriu depois de atualizar' }
+          & "$app\bin\about.exe" --quit
+          if ($LASTEXITCODE) { throw 'o app não fechou depois de atualizar' }
           $run = Start-Process "$app\unins000.exe" -ArgumentList $quiet -Wait -PassThru
           if ($run.ExitCode -or (Test-Path "$app\about.exe")) { throw 'não desinstalou' }
       - if: always()

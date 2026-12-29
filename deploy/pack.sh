@@ -13,6 +13,15 @@ tar -czf "$out/about-linux-x86_64.tar.gz" -C "$stage" about
 cp "$root/deploy/install.sh" "$out/install.sh"
 
 previous=$(git -C "$root" describe --tags --abbrev=0 2>/dev/null || true)
+changes() {
+  git -C "$root" log --no-merges --pretty=%s ${previous:+"$previous..HEAD"} |
+    sed -nE "s/^$1(\([^)]*\))?!?: (.)/- \u\2/p"
+}
+
+section() {
+  [ -z "$2" ] || printf '### %s\n\n%s\n\n' "$1" "$2"
+}
+
 {
   cat <<'EOF'
 No Linux:
@@ -32,5 +41,6 @@ O instalador ainda não é assinado, então o SmartScreen pode avisar: "Mais inf
 ## Mudanças
 
 EOF
-  git -C "$root" log --no-merges --pretty='- %s' ${previous:+$previous..HEAD}
+  section Novo "$(changes feat)"
+  section Corrigido "$(changes fix)"
 } > "$out/notes.md"

@@ -87,14 +87,19 @@ function SetTimer(Wnd: HWND; Id: NativeUInt; Elapse: LongWord; Func: NativeInt):
 function KillTimer(Wnd: HWND; Id: NativeUInt): Integer; external 'KillTimer@user32.dll stdcall';
 function DwmSetWindowAttribute(Wnd: HWND; Attr: LongWord; var Value: Integer; Size: LongWord): Integer; external 'DwmSetWindowAttribute@dwmapi.dll stdcall delayload';
 
-function Quiet: Boolean;
+function Given(Option: String): Boolean;
 var
   I: Integer;
 begin
   Result := False;
   for I := 1 to ParamCount do
-    if CompareText(ParamStr(I), '/VERYSILENT') = 0 then
+    if CompareText(ParamStr(I), Option) = 0 then
       Result := True;
+end;
+
+function Quiet: Boolean;
+begin
+  Result := Given('/VERYSILENT');
 end;
 
 procedure Dress;
@@ -495,8 +500,12 @@ begin
 end;
 
 procedure DeinitializeSetup;
+var
+  Rc: Integer;
 begin
   Halt;
+  if Given('/REOPEN') then
+    Exec(ExpandConstant('{localappdata}\Programs\about\about.exe'), '', '', SW_SHOWNORMAL, ewNoWait, Rc);
 end;
 
 procedure ToggleClick(Sender: TObject);
