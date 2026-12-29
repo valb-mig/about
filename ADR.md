@@ -56,7 +56,7 @@ A lista de sessões do próprio Claude Code (`ListAgents`) também fica escondid
 
 **Decision.** Embutir Schibsted Grotesk, Source Serif 4 e JetBrains Mono em arquivos de peso fixo, gerados das fontes variáveis do Google Fonts com o `instancer` do fontTools. As três têm licença OFL, guardada ao lado delas.
 
-**Consequences.** Um peso novo pede um arquivo novo.
+**Consequences.** Um peso novo pede um arquivo novo. Ao gerar a Source Serif 4, o tamanho óptico (`opsz`) na tabela `STAT` precisa ficar marcado como opcional no nome (`Flags` 2). Sem isso, o Windows chama a família de "Source Serif 4 17pt", não acha "Source Serif 4" e mostra as respostas na fonte do sistema.
 
 ## ADR-008: Escrita no topo, conversa de cima para baixo
 
