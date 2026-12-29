@@ -21,6 +21,7 @@ mod sidebar;
 mod spot;
 #[cfg(test)]
 mod tests;
+mod update;
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -189,6 +190,7 @@ impl Desk {
         cx.observe_window_activation(window, Self::turned).detach();
         if scope == Scope::Whole {
             cx.observe_window_bounds(window, Self::moved).detach();
+            Self::attune(window, cx);
         }
         cx.subscribe_in(&fleet, window, Self::heard).detach();
         cx.observe_self(Self::spread).detach();

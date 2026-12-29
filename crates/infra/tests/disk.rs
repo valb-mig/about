@@ -11,6 +11,7 @@ use about_core::session::{Head, Link, Origin, Queued, Trunk, Turn, Voice};
 use about_core::store::{Place, Store};
 use about_core::thread::Thread;
 use about_core::tone::Tone;
+use about_core::update::{Marks, Version};
 use about_infra::disk::Disk;
 use uuid::Uuid;
 
@@ -164,6 +165,12 @@ fn everything_comes_back_as_it_was() {
         screen: Some(Uuid::now_v7()),
     };
     disk.save_frame(&frame).unwrap();
+    assert_eq!(disk.marks(), Marks::default());
+    let marks = Marks {
+        ran: Some(Version(0, 1, 7)),
+        later: Some(Version(0, 2, 0)),
+    };
+    disk.save_marks(&marks).unwrap();
     let tuning = head.tuning.clone().unwrap();
     disk.save_room(&tuning, 200).unwrap();
     disk.save_thread(profile.id, &thread).unwrap();
@@ -178,6 +185,7 @@ fn everything_comes_back_as_it_was() {
     assert_eq!(disk.tone(), Tone::Dark);
     assert_eq!(disk.glass(), Some(30));
     assert_eq!(disk.frame(), Some(frame));
+    assert_eq!(disk.marks(), marks);
     assert_eq!(disk.room(&tuning), Some(200));
     let other = Tuning {
         model: "outro".into(),

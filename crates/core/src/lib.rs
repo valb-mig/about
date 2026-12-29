@@ -12,3 +12,4 @@ pub mod session;
 pub mod store;
 pub mod thread;
 pub mod tone;
+pub mod update;

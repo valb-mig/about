@@ -12,6 +12,7 @@ use super::spot::Spot;
 use super::{Desk, SIDEBAR};
 use crate::theme;
 use crate::ui::{self, Glyph};
+use crate::upkeep::Upkeep;
 
 type Act = Box<dyn Fn(&mut Desk, &mut Window, &mut Context<Desk>)>;
 
@@ -81,6 +82,19 @@ impl Desk {
             "Novo perfil",
             Box::new(|desk, window, cx| desk.new_profile(window, cx)),
         ));
+        let held = Upkeep::held(cx);
+        if let Some(version) = held.as_ref().and_then(|held| held.read(cx).waits()) {
+            rows.push(extra(
+                "update-show",
+                Glyph::Enter,
+                &format!("Atualizar para a {version}"),
+                Box::new(|_, _, cx| {
+                    if let Some(held) = Upkeep::held(cx) {
+                        held.update(cx, Upkeep::show);
+                    }
+                }),
+            ));
+        }
         rows.push(extra(
             "edit-profile",
             Glyph::Gear,

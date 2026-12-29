@@ -136,7 +136,7 @@ impl Desk {
     }
 }
 
-fn card() -> Div {
+pub fn card() -> Div {
     div()
         .rounded(px(10.))
         .border_1()

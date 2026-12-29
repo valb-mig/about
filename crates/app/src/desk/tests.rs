@@ -1,9 +1,10 @@
 use std::cell::RefCell;
 use std::env::temp_dir;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
 
@@ -19,6 +20,7 @@ use about_core::profile::Profile;
 use about_core::session::{Link, Turn, Voice};
 use about_core::store::{Kept, Loss, Place, Store as _};
 use about_core::tone::Tone;
+use about_core::update::{Asset, Marks, Notes, Release, Slip, Supply, Version, Way};
 use about_infra::disk::{Disk, Visit};
 use about_infra::os::{Bar, Flag, Seal};
 use gpui_kit::component::Root;
@@ -38,6 +40,7 @@ use super::{Desk, bind};
 use crate::session::{self, Desktop, Sheet};
 use crate::shell;
 use crate::theme;
+use crate::upkeep::{State, Upkeep};
 
 #[derive(Default)]
 struct Log {
@@ -3616,4 +3619,176 @@ fn the_window_keeps_its_size_once_it_rests(cx: &mut TestAppContext) {
     let frame = Disk::new(&room.0).frame().unwrap();
     assert_eq!((frame.area.width, frame.area.height), (1010., 650.));
     assert!(!frame.maximized);
+}
+
+struct Shop {
+    way: Way,
+    got: Result<PathBuf, Slip>,
+    applied: Arc<AtomicUsize>,
+}
+
+impl Shop {
+    fn new(way: Way) -> Self {
+        Self {
+            way,
+            got: Ok("pacote".into()),
+            applied: Arc::default(),
+        }
+    }
+}
+
+impl Supply for Shop {
+    fn way(&self) -> Way {
+        self.way
+    }
+
+    fn releases(&self) -> Vec<Release> {
+        let release = |version, new: &str| Release {
+            version,
+            page: "https://example.com".into(),
+            notes: Notes {
+                new: vec![new.into()],
+                fixed: Vec::new(),
+            },
+            assets: vec![Asset {
+                name: "pacote".into(),
+                url: String::new(),
+                size: 1,
+                digest: None,
+            }],
+        };
+        vec![
+            release(Version(0, 2, 0), "Da 0.2"),
+            release(Version(0, 10, 0), "Da 0.10"),
+        ]
+    }
+
+    fn fetch(&self, _: &Asset, _: &dyn Fn(u64), _: &AtomicBool) -> Result<PathBuf, Slip> {
+        self.got.clone()
+    }
+
+    fn apply(&self, _: &Path) -> Result<(), Slip> {
+        self.applied.fetch_add(1, Ordering::Relaxed);
+        Err(Slip::Apply)
+    }
+
+    fn sweep(&self) {}
+}
+
+fn stocked<'a>(room: &Room, shop: Shop, now: &str, cx: &'a mut TestAppContext) -> Bench<'a> {
+    let store = Rc::new(Disk::new(&room.0));
+    cx.update(|cx| Upkeep::install(Arc::new(shop), store, now, cx));
+    let bench = open(room, cx);
+    bench.cx.run_until_parked();
+    bench
+}
+
+fn state(bench: &mut Bench) -> State {
+    let held = bench.cx.update(|_, cx| Upkeep::held(cx).unwrap());
+    held.read_with(bench.cx, |upkeep, _| upkeep.state.clone())
+}
+
+#[gpui_kit::test]
+fn a_new_version_is_offered_until_put_off(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = stocked(&room, Shop::new(Way::Own("pacote")), "0.2.0", cx);
+    assert_eq!(state(&mut desk), State::Fresh);
+    assert!(desk.shows("update-pull"));
+    desk.click("update-later");
+    assert!(!desk.shows("update-pull"));
+    let marks = Disk::new(&room.0).marks();
+    assert_eq!(marks.ran, Some(Version(0, 2, 0)));
+    assert_eq!(marks.later, Some(Version(0, 10, 0)));
+    desk.click("persona");
+    desk.click("update-show");
+    assert!(desk.shows("update-pull"));
+}
+
+#[gpui_kit::test]
+fn a_version_put_off_stays_quiet_next_time(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let marks = Marks {
+        ran: Some(Version(0, 2, 0)),
+        later: Some(Version(0, 10, 0)),
+    };
+    Disk::new(&room.0).save_marks(&marks).unwrap();
+    let mut desk = stocked(&room, Shop::new(Way::Own("pacote")), "0.2.0", cx);
+    assert!(!desk.shows("update-pull"));
+}
+
+#[gpui_kit::test]
+fn the_newest_version_has_nothing_to_offer(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = stocked(&room, Shop::new(Way::Page), "0.10.0", cx);
+    assert_eq!(state(&mut desk), State::Idle);
+    assert!(!desk.shows("update-page"));
+    assert!(!desk.shows("update-read"));
+}
+
+#[gpui_kit::test]
+fn each_way_of_installing_updates_its_own_way(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let mut desk = stocked(
+        &room,
+        Shop::new(Way::Command("scoop update about")),
+        "0.2.0",
+        cx,
+    );
+    assert!(!desk.shows("update-pull"));
+    desk.click("update-copy");
+    let copied = desk.cx.read_from_clipboard().and_then(|item| item.text());
+    assert_eq!(copied.as_deref(), Some("scoop update about"));
+}
+
+#[gpui_kit::test]
+fn a_download_ends_in_the_swap_and_a_failure_can_be_tried_again(cx: &mut TestAppContext) {
+    let (room, shop) = (Room::new(), Shop::new(Way::Own("pacote")));
+    let applied = shop.applied.clone();
+    let mut desk = stocked(&room, shop, "0.2.0", cx);
+    desk.click("update-pull");
+    assert_eq!(state(&mut desk), State::Fail(Slip::Apply));
+    assert_eq!(applied.load(Ordering::Relaxed), 1);
+    desk.click("update-pull");
+    assert_eq!(applied.load(Ordering::Relaxed), 2);
+}
+
+#[gpui_kit::test]
+fn a_download_that_fails_swaps_nothing(cx: &mut TestAppContext) {
+    let (room, mut shop) = (Room::new(), Shop::new(Way::Own("pacote")));
+    shop.got = Err(Slip::Digest);
+    let applied = shop.applied.clone();
+    let mut desk = stocked(&room, shop, "0.2.0", cx);
+    desk.click("update-pull");
+    assert_eq!(state(&mut desk), State::Fail(Slip::Digest));
+    assert_eq!(applied.load(Ordering::Relaxed), 0);
+}
+
+#[gpui_kit::test]
+fn an_agent_at_work_is_never_cut_by_the_update(cx: &mut TestAppContext) {
+    let (room, shop) = (Room::new(), Shop::new(Way::Own("pacote")));
+    let applied = shop.applied.clone();
+    let mut desk = stocked(&room, shop, "0.2.0", cx);
+    desk.write("trabalha");
+    desk.click("update-pull");
+    assert_eq!(state(&mut desk), State::Ready("pacote".into()));
+    desk.click("update-swap");
+    assert_eq!(applied.load(Ordering::Relaxed), 0);
+    desk.click("ok");
+    assert_eq!(applied.load(Ordering::Relaxed), 1);
+}
+
+#[gpui_kit::test]
+fn what_changed_shows_once_after_the_update(cx: &mut TestAppContext) {
+    let room = Room::new();
+    let marks = Marks {
+        ran: Some(Version(0, 2, 0)),
+        later: None,
+    };
+    Disk::new(&room.0).save_marks(&marks).unwrap();
+    let mut desk = stocked(&room, Shop::new(Way::Page), "0.10.0", cx);
+    assert!(desk.shows("update-read"));
+    assert_eq!(Disk::new(&room.0).marks().ran, Some(Version(0, 2, 0)));
+    desk.click("update-read");
+    assert!(!desk.shows("update-read"));
+    assert_eq!(Disk::new(&room.0).marks().ran, Some(Version(0, 10, 0)));
 }

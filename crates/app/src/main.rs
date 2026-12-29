@@ -5,21 +5,25 @@ mod session;
 mod shell;
 mod theme;
 mod ui;
+mod upkeep;
 
 use std::env;
 use std::process::ExitCode;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use gpui_kit::base::async_util::unbounded;
 use gpui_kit::component::set_locale;
 
-use about_core::store::Store as _;
+use about_core::store::Store;
 use about_infra::crew;
 use about_infra::disk::{Disk, Entry};
 use about_infra::os;
+use about_infra::supply::Github;
 use cli::Next;
 use desk::Desk;
 use session::Desktop;
+use upkeep::Upkeep;
 
 fn main() -> ExitCode {
     let disk = Disk::user();
@@ -58,10 +62,15 @@ fn main() -> ExitCode {
                 }
             })
             .detach();
-            shell::open(disk.frame(), cx, move |window, cx| {
+            let frame = disk.frame();
+            let supply = Github::new(os::way(), disk.update());
+            let store: Rc<dyn Store> = Rc::new(disk);
+            let version = env!("CARGO_PKG_VERSION");
+            Upkeep::install(Arc::new(supply), store.clone(), version, cx);
+            shell::open(frame, cx, move |window, cx| {
                 let desktop = Desktop {
                     crew,
-                    store: Rc::new(disk),
+                    store,
                     home: env::home_dir().unwrap_or_default(),
                 };
                 let desk = Desk::new(desktop, folder, window, cx);

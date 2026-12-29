@@ -9,6 +9,7 @@ pub mod os;
 mod pipe;
 mod program;
 mod rpc;
+pub mod supply;
 mod tools;
 
 pub use acp::bridge;

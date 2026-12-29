@@ -18,6 +18,7 @@ use about_core::session::{Head, Turn};
 use about_core::store::{Kept, Place, Store};
 use about_core::thread::Thread;
 use about_core::tone::Tone;
+use about_core::update::Marks;
 use uuid::Uuid;
 
 use crate::os;
@@ -25,7 +26,8 @@ use crate::os;
 pub use door::{Door, Entry, Line, Visit};
 pub use file::{files, loss, parent};
 use record::{
-    FrameRecord, HeadRecord, ProfileRecord, ProposalRecord, Rooms, ThreadRecord, TurnRecord,
+    FrameRecord, HeadRecord, MarksRecord, ProfileRecord, ProposalRecord, Rooms, ThreadRecord,
+    TurnRecord,
 };
 
 const CODES: &str = "codes";
@@ -34,6 +36,8 @@ const ZOOM: &str = "zoom";
 const TONE: &str = "tone";
 const GLASS: &str = "glass";
 const FRAME: &str = "frame.toml";
+const MARKS: &str = "update.toml";
+const UPDATE: &str = "update";
 const ROOMS: &str = "rooms.toml";
 const TEXT: &str = "context.md";
 const PROPOSAL: &str = "proposal.toml";
@@ -61,6 +65,10 @@ impl Disk {
 
     pub fn post(&self, post: &Post, wake: impl FnOnce() -> io::Result<()>) -> io::Result<Line> {
         door::post(&self.root, post, wake)
+    }
+
+    pub fn update(&self) -> PathBuf {
+        self.root.join(UPDATE)
     }
 
     pub fn quit(&self, force: bool) -> io::Result<Option<String>> {
@@ -154,6 +162,11 @@ impl Store for Disk {
         Some(record.into())
     }
 
+    fn marks(&self) -> Marks {
+        let record: Option<MarksRecord> = file::load(&self.root.join(MARKS));
+        record.map(Marks::from).unwrap_or_default()
+    }
+
     fn room(&self, tuning: &Tuning) -> Option<u64> {
         let rooms: Rooms = file::load(&self.root.join(ROOMS))?;
         rooms.get(&tuning.agent)?.get(&tuning.model).copied()
@@ -243,6 +256,10 @@ impl Store for Disk {
 
     fn save_frame(&self, frame: &Frame) -> Kept<()> {
         file::store(&self.root.join(FRAME), &FrameRecord::from(frame))
+    }
+
+    fn save_marks(&self, marks: &Marks) -> Kept<()> {
+        file::store(&self.root.join(MARKS), &MarksRecord::from(marks))
     }
 
     fn save_room(&self, tuning: &Tuning, size: u64) -> Kept<()> {

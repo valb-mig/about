@@ -50,6 +50,8 @@ scoop bucket add about https://github.com/valb-mig/about
 scoop install about/about
 ```
 
+O about procura versão nova no GitHub ao abrir e a cada 4 horas. Quando sai uma, a lateral mostra o que mudou e o botão "Atualizar"; nada é instalado sem o seu clique.
+
 ```sh
 about       # abre onde você parou
 about ./    # abre a thread desta pasta, ou cria uma
