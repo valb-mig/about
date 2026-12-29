@@ -78,7 +78,13 @@ claude mcp add --scope user about-mcp -- about mcp
 
 Dê ao servidor um nome diferente de `about`, que é o das ferramentas que os agentes já recebem dentro do app.
 
-No Windows, remova em Configurações, Aplicativos; o desinstalador pergunta se as conversas também saem. No Linux, apague `~/.local/bin/about`, `~/.local/lib/about`, `~/.local/share/applications/about.desktop` e `~/.local/share/icons/hicolor/scalable/apps/io.github.valb-mig.about.svg`. As suas sessões ficam em `~/.local/share/about`.
+No Windows, remova em Configurações, Aplicativos; o desinstalador pergunta se as conversas também saem. No Linux, rode:
+
+```sh
+curl -fsSL https://github.com/valb-mig/about/releases/latest/download/install.sh | bash -s -- --remove
+```
+
+As suas sessões ficam em `~/.local/share/about`.
 
 ## Desenvolvimento
 

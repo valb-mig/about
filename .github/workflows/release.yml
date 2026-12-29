@@ -28,6 +28,7 @@ jobs:
         with:
           rustflags: ""
       - uses: extractions/setup-just@v4
+      - run: shellcheck -S warning deploy/*.sh
       - run: just check
       - run: just test
       - run: just build
@@ -84,6 +85,13 @@ jobs:
           if ($LASTEXITCODE) { throw 'o app não fechou depois de atualizar' }
           $run = Start-Process "$app\unins000.exe" -ArgumentList $quiet -Wait -PassThru
           if ($run.ExitCode -or (Test-Path "$app\about.exe")) { throw 'não desinstalou' }
+      - name: instala e desinstala por comando
+        shell: powershell
+        run: |
+          deploy/install.ps1
+          if (-not (Test-Path "$env:LOCALAPPDATA\Programs\about\about.exe")) { throw 'não instalou' }
+          deploy/install.ps1 -Remove
+          if (Test-Path "$env:LOCALAPPDATA\Programs\about\about.exe") { throw 'não desinstalou' }
       - if: always()
         uses: actions/upload-artifact@v7
         with:
