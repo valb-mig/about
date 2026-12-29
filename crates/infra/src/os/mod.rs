@@ -1,3 +1,5 @@
+#[cfg(unix)]
+mod swap;
 #[cfg(windows)]
 mod taskbar;
 #[cfg(unix)]

@@ -9,6 +9,7 @@ use about_core::profile::Profile;
 use about_core::session::{Head, Link, Origin, Queued, Trunk, Turn, Voice};
 use about_core::thread::{Folder, Thread};
 use about_core::tone::Tone;
+use about_core::update::{Marks, Version};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -73,6 +74,33 @@ impl From<FrameRecord> for Frame {
             },
             maximized: record.maximized,
             screen: record.screen,
+        }
+    }
+}
+
+#[derive(Deserialize, Serialize)]
+pub struct MarksRecord {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ran: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    later: Option<String>,
+}
+
+impl From<&Marks> for MarksRecord {
+    fn from(marks: &Marks) -> Self {
+        Self {
+            ran: marks.ran.map(|version| version.to_string()),
+            later: marks.later.map(|version| version.to_string()),
+        }
+    }
+}
+
+impl From<MarksRecord> for Marks {
+    fn from(record: MarksRecord) -> Self {
+        let read = |text: Option<String>| Version::read(&text?);
+        Self {
+            ran: read(record.ran),
+            later: read(record.later),
         }
     }
 }

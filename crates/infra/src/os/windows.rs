@@ -4,12 +4,16 @@ use std::fs::{self, DirBuilder};
 use std::io;
 use std::os::windows::process::CommandExt as _;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{self, Command, Stdio};
 use std::sync::OnceLock;
+
+use about_core::update::Way;
 
 pub use super::taskbar::flag;
 pub use uds_windows::{UnixListener, UnixStream};
 
+const SETUP: &str = "about-setup.exe";
+const SCOOP: &str = "scoop update about";
 const HIDDEN: u32 = 0x0800_0000;
 const APART: u32 = 0x0000_0200;
 const PICTURES: &str = r"C:\Users\Public\AccountPictures";
@@ -95,4 +99,42 @@ fn portrait() -> Option<PathBuf> {
         let sized = found.find(|path| path.to_string_lossy().contains(size));
         sized.cloned()
     })
+}
+
+pub fn way() -> Way {
+    let own = env::current_exe().unwrap_or_default();
+    let own = own.to_string_lossy().to_lowercase();
+    let home = data().join("Programs").join("about");
+    let home = home.to_string_lossy().to_lowercase();
+    if own.starts_with(&format!("{home}\\")) {
+        Way::Own(SETUP)
+    } else if own.contains(r"\scoop\apps\about\") {
+        Way::Command(SCOOP)
+    } else {
+        Way::Page
+    }
+}
+
+pub fn digest(file: &Path) -> Option<String> {
+    let mut asked = command("certutil");
+    let said = asked.arg("-hashfile").arg(file).arg("SHA256");
+    let said = said.stdin(Stdio::null()).output().ok()?;
+    let said = String::from_utf8_lossy(&said.stdout).into_owned();
+    let mut lines = said.lines().map(|line| line.replace(' ', ""));
+    lines.find(|line| line.len() == 64 && line.bytes().all(|byte| byte.is_ascii_hexdigit()))
+}
+
+pub fn renew(setup: &Path) -> io::Result<()> {
+    let heir = format!(
+        "Wait-Process -Id {} -Timeout 30 -ErrorAction SilentlyContinue; \
+         Start-Process -FilePath '{}' -ArgumentList \
+         '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/REOPEN'",
+        process::id(),
+        setup.to_string_lossy().replace('\'', "''"),
+    );
+    let mut shell = Command::new("powershell");
+    shell.args(["-NoProfile", "-NonInteractive", "-Command", &heir]);
+    let quiet = shell.creation_flags(HIDDEN | APART).stdin(Stdio::null());
+    let quiet = quiet.stdout(Stdio::null()).stderr(Stdio::null());
+    quiet.spawn().map(|_| ())
 }

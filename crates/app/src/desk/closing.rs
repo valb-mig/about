@@ -61,7 +61,7 @@ impl Desk {
     }
 }
 
-fn warn(
+pub fn warn(
     fleet: &Entity<Fleet>,
     leave: fn(&mut Window, &mut App),
     window: &mut Window,
@@ -77,7 +77,7 @@ fn warn(
     true
 }
 
-fn busy(fleet: &Entity<Fleet>, cx: &App) -> Vec<String> {
+pub fn busy(fleet: &Entity<Fleet>, cx: &App) -> Vec<String> {
     let sheets = fleet.read(cx).sheets().into_iter();
     let busy = sheets.filter(|sheet| sheet.read(cx).busy());
     let names = busy.map(|sheet| match sheet.read(cx).head().title.as_str() {

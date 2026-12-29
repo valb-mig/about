@@ -56,6 +56,9 @@ impl Desk {
                     .map(|this| self.tree(this, cx)),
             )
             .children(self.stack(cx))
+            .when(self.scope == Scope::Whole, |this| {
+                this.children(self.notice(cx))
+            })
             .child(match self.scope {
                 Scope::Whole => self.persona(cx).into_any_element(),
                 _ => self.homeward(cx).into_any_element(),
