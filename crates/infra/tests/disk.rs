@@ -5,6 +5,7 @@ use std::path::PathBuf;
 
 use about_core::agent::{Effort, Mode, Step, Tuning};
 use about_core::context::{Context, Known, Proposal};
+use about_core::frame::{Area, Frame};
 use about_core::profile::Profile;
 use about_core::session::{Head, Link, Origin, Queued, Trunk, Turn, Voice};
 use about_core::store::{Place, Store};
@@ -151,6 +152,18 @@ fn everything_comes_back_as_it_was() {
     disk.save_zoom(120).unwrap();
     disk.save_tone(Tone::Dark).unwrap();
     disk.save_glass(30).unwrap();
+    assert_eq!(disk.frame(), None);
+    let frame = Frame {
+        area: Area {
+            x: -1800.5,
+            y: 40.,
+            width: 1000.,
+            height: 700.,
+        },
+        maximized: true,
+        screen: Some(Uuid::now_v7()),
+    };
+    disk.save_frame(&frame).unwrap();
     let tuning = head.tuning.clone().unwrap();
     disk.save_room(&tuning, 200).unwrap();
     disk.save_thread(profile.id, &thread).unwrap();
@@ -164,6 +177,7 @@ fn everything_comes_back_as_it_was() {
     assert_eq!(disk.zoom(), Some(120));
     assert_eq!(disk.tone(), Tone::Dark);
     assert_eq!(disk.glass(), Some(30));
+    assert_eq!(disk.frame(), Some(frame));
     assert_eq!(disk.room(&tuning), Some(200));
     let other = Tuning {
         model: "outro".into(),

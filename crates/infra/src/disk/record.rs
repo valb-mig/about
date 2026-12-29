@@ -4,6 +4,7 @@ use std::path::PathBuf;
 
 use about_core::agent::{Effort, Engine, Load, Mode, Step, Tuning};
 use about_core::context::{Context, Known, Proposal};
+use about_core::frame::{Area, Frame};
 use about_core::profile::Profile;
 use about_core::session::{Head, Link, Origin, Queued, Trunk, Turn, Voice};
 use about_core::thread::{Folder, Thread};
@@ -28,6 +29,52 @@ pub fn word(tone: Tone) -> &'static str {
 pub fn tone(text: &str) -> Tone {
     let known = Tone::ALL.into_iter().find(|tone| word(*tone) == text);
     known.unwrap_or_default()
+}
+
+#[derive(Deserialize, Serialize)]
+pub struct FrameRecord {
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
+    #[serde(default)]
+    maximized: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    screen: Option<Uuid>,
+}
+
+impl From<&Frame> for FrameRecord {
+    fn from(frame: &Frame) -> Self {
+        let Area {
+            x,
+            y,
+            width,
+            height,
+        } = frame.area;
+        Self {
+            x,
+            y,
+            width,
+            height,
+            maximized: frame.maximized,
+            screen: frame.screen,
+        }
+    }
+}
+
+impl From<FrameRecord> for Frame {
+    fn from(record: FrameRecord) -> Self {
+        Self {
+            area: Area {
+                x: record.x,
+                y: record.y,
+                width: record.width,
+                height: record.height,
+            },
+            maximized: record.maximized,
+            screen: record.screen,
+        }
+    }
 }
 
 #[derive(Deserialize, Serialize)]

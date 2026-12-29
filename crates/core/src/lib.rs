@@ -3,6 +3,7 @@ pub mod archive;
 pub mod attached;
 pub mod context;
 pub mod drift;
+pub mod frame;
 pub mod image;
 pub mod place;
 pub mod post;

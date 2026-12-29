@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 
 use about_core::agent::Tuning;
 use about_core::context::Context;
+use about_core::frame::Frame;
 use about_core::post::Post;
 use about_core::profile::Profile;
 use about_core::session::{Head, Turn};
@@ -23,13 +24,16 @@ use crate::os;
 
 pub use door::{Door, Entry, Line, Visit};
 pub use file::{files, loss, parent};
-use record::{HeadRecord, ProfileRecord, ProposalRecord, Rooms, ThreadRecord, TurnRecord};
+use record::{
+    FrameRecord, HeadRecord, ProfileRecord, ProposalRecord, Rooms, ThreadRecord, TurnRecord,
+};
 
 const CODES: &str = "codes";
 const CURRENT: &str = "current";
 const ZOOM: &str = "zoom";
 const TONE: &str = "tone";
 const GLASS: &str = "glass";
+const FRAME: &str = "frame.toml";
 const ROOMS: &str = "rooms.toml";
 const TEXT: &str = "context.md";
 const PROPOSAL: &str = "proposal.toml";
@@ -145,6 +149,11 @@ impl Store for Disk {
         file::text(&self.root.join(GLASS)).trim().parse().ok()
     }
 
+    fn frame(&self) -> Option<Frame> {
+        let record: FrameRecord = file::load(&self.root.join(FRAME))?;
+        Some(record.into())
+    }
+
     fn room(&self, tuning: &Tuning) -> Option<u64> {
         let rooms: Rooms = file::load(&self.root.join(ROOMS))?;
         rooms.get(&tuning.agent)?.get(&tuning.model).copied()
@@ -230,6 +239,10 @@ impl Store for Disk {
 
     fn save_glass(&self, glass: u8) -> Kept<()> {
         file::save(&self.root.join(GLASS), format!("{glass}\n"))
+    }
+
+    fn save_frame(&self, frame: &Frame) -> Kept<()> {
+        file::store(&self.root.join(FRAME), &FrameRecord::from(frame))
     }
 
     fn save_room(&self, tuning: &Tuning, size: u64) -> Kept<()> {

@@ -265,3 +265,11 @@ A lista de sessões do próprio Claude Code (`ListAgents`) também fica escondid
 **Decision.** `ui/follow.rs` guarda a seleção do quadro anterior e leva cada borda até a nova em 120 ms. Uma linha nova cresce a partir do lado do texto que já estava selecionado, as aspas vão direto de um ponto ao outro, e uma seleção que começa surge com transparência. Limpar a seleção some na hora, e a linha que sai dela também, como no ADR-015. Só anima o que o mouse acabou de mudar, com clique ou arrasto: quando é a página que anda, o bloco vai junto sem atraso. O deslize é o mesmo do cursor de texto (`Slide`, em `ui/motion.rs`).
 
 **Consequences.** Só o desenho atrasa: o texto selecionado e copiado é sempre o de debaixo do mouse. Arrastar pede quadros até 120 ms depois do último movimento, e parado não redesenha nada. O movimento reduzido desliga tudo. A seleção dentro dos campos de escrever continua a do kit, sem animação. A cópia da `gpui-base` ganhou uma segunda mudança: o kit media a seleção pela posição do quadro anterior e, com a página rolando, marcava o texto errado por instantes. O que mudou está em `vendor/README.md`.
+
+## ADR-034: A janela abre dentro da área útil e volta para onde estava
+
+**Context.** O about não dizia o tamanho da janela, e o GPUI abre com 1536×1095 cortado pelo monitor inteiro. No Windows, isso cobre a barra de tarefas. Nada era guardado entre uma abertura e outra.
+
+**Decision.** A primeira janela tem 1280×860, ou 90% da área útil onde isso não cabe, e abre no centro. Tamanho, posição, maximizada e monitor ficam em `frame.toml`, gravados meio segundo depois da última mudança. Na abertura, `core/frame.rs` traz a janela para dentro da área útil do mesmo monitor; se ela não cabe mais ou o monitor sumiu, abre como a primeira. Só a janela principal grava. As que saem dela seguem a janela ativa, como antes.
+
+**Consequences.** No Wayland o app não sabe nem escolhe a posição: só o tamanho volta, e a primeira abertura usa o menor monitor, porque não dá para saber em qual vai abrir. O Hyprland diz que toda janela está maximizada, então esse estado só vale onde o ambiente também minimiza. No X11, uma janela fechada maximizada volta maximizada, mas sem o tamanho de antes.
